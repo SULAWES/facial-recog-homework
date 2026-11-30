@@ -1,0 +1,1694 @@
+% !TeX program = xelatex
+% !TeX encoding = UTF-8
+% 隐私保护人脸表情识别文献综述
+% 编译：在本目录运行 xelatex main.tex 两次。
+
+\documentclass[10pt,a4paper]{article}
+\usepackage{iftex}
+\ifXeTeX\else\PackageError{main}{Please compile with XeLaTeX}{Choose XeLaTeX as the compiler.}\fi
+\usepackage{fontspec}
+\setmainfont{NotoSerifSC-Regular.otf}[
+ Path=fonts/,
+ BoldFont=NotoSerifSC-Regular.otf,
+ BoldFeatures={FakeBold=1.5},
+ ItalicFont=NotoSerifSC-Regular.otf,
+ ItalicFeatures={FakeSlant=0.18},
+ BoldItalicFont=NotoSerifSC-Regular.otf,
+ BoldItalicFeatures={FakeBold=1.5,FakeSlant=0.18}]
+\XeTeXlinebreaklocale "zh"
+\XeTeXlinebreakskip=0pt plus 0.1em
+\XeTeXcharclass`'=0
+\pdfpagewidth=210mm
+\pdfpageheight=297mm
+\setlength{\textwidth}{172mm}
+\setlength{\textheight}{252mm}
+\setlength{\oddsidemargin}{\dimexpr19mm-1in\relax}
+\setlength{\evensidemargin}{\dimexpr19mm-1in\relax}
+\setlength{\topmargin}{\dimexpr17mm-1in\relax}
+\setlength{\headheight}{14pt}
+\setlength{\headsep}{10pt}
+\setlength{\footskip}{22pt}
+\usepackage{color}
+\usepackage{url}
+\usepackage[unicode,colorlinks=true,linkcolor=LinkBlue,urlcolor=LinkBlue,bookmarksopen=true,bookmarksnumbered=false]{hyperref}
+\definecolor{Ink}{rgb}{0.090,0.157,0.227}
+\definecolor{Muted}{rgb}{0.337,0.408,0.471}
+\definecolor{LinkBlue}{rgb}{0.153,0.357,0.576}
+\definecolor{Teal}{rgb}{0.098,0.510,0.471}
+\definecolor{PaleBlue}{rgb}{0.918,0.945,0.973}
+\definecolor{RuleColor}{rgb}{0.839,0.882,0.922}
+\color{Ink}
+\hypersetup{pdftitle={隐私保护人脸表情识别文献地图},pdfauthor={facial-recog research},pdfsubject={隐私保护人脸表情识别文献综述（121篇）}}
+\urlstyle{same}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\linespread{1.12}\selectfont
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{1}
+\renewcommand{\contentsname}{目录}
+\renewcommand{\arraystretch}{1.28}
+\newcommand{\toprule}{\noalign{\hrule height 0.8pt\vspace{2pt}}}
+\newcommand{\midrule}{\noalign{\vspace{2pt}{\color{RuleColor}\hrule height 0.4pt}\vspace{2pt}}}
+\newcommand{\bottomrule}{\noalign{\vspace{2pt}\hrule height 0.8pt}}
+\newcommand{\Needspace}[1]{%
+ \par\ifdim\pagegoal<\maxdimen
+  \ifdim\dimexpr\pagegoal-\pagetotal\relax<#1\relax\newpage\fi
+ \fi}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{5pt}{13pt}{\LARGE\bfseries\color{Ink}}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{11pt}{5pt}{\large\bfseries\color{LinkBlue}}}
+\def\ps@fancy{%
+ \def\@oddhead{\vbox to\headheight{\vss\hbox to\textwidth{{\footnotesize\color{Muted}FACIAL-RECOG / RESEARCH MAP\hfill 2026-11-30}}\vskip3pt{\color{RuleColor}\hrule height 0.4pt}}}%
+ \let\@evenhead\@oddhead
+ \def\@oddfoot{\vbox{{\color{RuleColor}\hrule height 0.4pt}\vskip4pt\hbox to\textwidth{{\footnotesize\color{Muted}隐私保护人脸表情识别 · 文献地图\hfill\thepage}}}}%
+ \let\@evenfoot\@oddfoot}
+\def\ps@plain{%
+ \let\@oddhead\@empty\let\@evenhead\@empty
+ \def\@oddfoot{\vbox{{\color{RuleColor}\hrule height 0.4pt}\vskip4pt\hbox to\textwidth{{\footnotesize\color{Muted}隐私保护人脸表情识别 · 文献地图\hfill\thepage}}}}%
+ \let\@evenfoot\@oddfoot}
+\makeatother
+\pagestyle{fancy}
+\newcommand{\field}[2]{\par\textcolor{LinkBlue}{#1：}#2}
+\newcommand{\paperstart}[2]{%
+ \Needspace{15.5\baselineskip}%
+ \par\vspace{8pt}\hypertarget{#1}{}%
+ \pdfbookmark[1]{#1 / #2}{bookmark-#1}%
+ {\small\color{Teal}#1 / #2\par}}
+\newcommand{\paperend}{\par\vspace{5pt}{\color{RuleColor}\hrule}\vspace{4pt}}
+
+\begin{document}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\/\do\-\do\_\do\.\do\=\do\?\do\&\do\%\do\:\do\a\do\b\do\c\do\d\do\e\do\f\do\g\do\h\do\i\do\j\do\k\do\l\do\m\do\n\do\o\do\p\do\q\do\r\do\s\do\t\do\u\do\v\do\w\do\x\do\y\do\z\do\A\do\B\do\C\do\D\do\E\do\F\do\G\do\H\do\I\do\J\do\K\do\L\do\M\do\N\do\O\do\P\do\Q\do\R\do\S\do\T\do\U\do\V\do\W\do\X\do\Y\do\Z\do\0\do\1\do\2\do\3\do\4\do\5\do\6\do\7\do\8\do\9}
+% ==================== 封面与索引 ====================
+\thispagestyle{plain}
+\pdfbookmark[0]{封面与分类索引}{cover}
+\vspace*{6mm}
+{\small\bfseries\color{Teal}RESEARCH MAP / NOVEMBER 2026\par}
+\vspace{7mm}
+{\fontsize{27}{37}\selectfont\bfseries 隐私保护人脸表情识别\\文献地图\par}
+\vspace{4mm}
+
+面向智能座舱的 facial-recog 项目\par
+{\color{Muted}文献整理截至 2026 年 11 月 30 日}\par\vspace{5mm}
+
+\noindent\colorbox{PaleBlue}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+\vspace{4pt}
+\begin{tabular}{p{53mm}p{53mm}p{53mm}}
+{\Large\bfseries 121} & {\Large\bfseries 53} & {\Large\bfseries 10}\\
+论文与技术报告 & 2024—2026 文献 & 研究类别
+\end{tabular}
+\vspace{4pt}}}\par\vspace{3mm}
+
+围绕人脸身份识别、图像级人脸匿名化、人脸表情识别三个模块，收录121篇相关论文与技术报告（其中2024—2026年文献53篇），覆盖领域综述与基准工具、生成式图像匿名化、隐私表情与特征解耦、离散与细粒度表情识别、身份识别、隐私攻击与评估、形式化隐私保护、生成模型基础以及数据集与质量指标。
+
+\subsection*{任务要求与实验范围}
+
+系统由身份识别、人脸匿名化与表情识别三部分组成。匿名化模块需输出脱敏人脸图像，并在相同测试设置下对比原图与匿名图的身份识别性能及表情预测一致性。核心数据集为 CelebA-HQ、FER-2013 与 Pins Face Recognition。实验体系在固定模型基准评测之上，进一步涵盖跨模型泛化验证与适应性重识别攻击评估。
+
+\subsection*{分类索引}
+
+\begin{tabular}{@{}p{112mm}p{22mm}p{30mm}@{}}\toprule 分类 & 数量 & 编号\\\midrule
+01 综述与工具 & 5 篇 & R001—R005\\
+02 图像匿名化 & 33 篇 & R006—R038\\
+03 隐私表情与解耦 & 7 篇 & R039—R045\\
+04 表情识别 & 16 篇 & R046—R061\\
+05 细粒度表情与视频 & 9 篇 & R062—R070\\
+06 身份识别 & 12 篇 & R071—R082\\
+07 隐私攻击与评估 & 9 篇 & R083—R091\\
+08 形式化隐私与相邻保护 & 8 篇 & R092—R099\\
+09 生成模型基础 & 11 篇 & R100—R110\\
+10 数据与质量指标 & 11 篇 & R111—R121\\
+\bottomrule\end{tabular}
+
+\clearpage\tableofcontents\clearpage
+
+% ==================== 研究导读 ====================
+
+\section{核心文献结论与技术判断}
+
+\subsection*{01　核心任务是效用保持型生成式人脸去身份化}
+
+GANonymization、PPRL-VGAN、CIAGAN 及 2026 年表情与光照保持匿名化方法直接支撑任务保持型生成器设计。特征层脱敏、联邦学习、常规换脸以及保留机器可识别性的隐私保护人脸识别（PPFR）可用于借鉴解耦机制与损失函数，但无法直接替代图像级匿名化输出。 \hyperlink{R010}{[R010]} \hyperlink{R042}{[R042]} \hyperlink{R015}{[R015]} \hyperlink{R006}{[R006]}
+
+\subsection*{02　前沿重心从生成质量转向细粒度效用与可控脱敏}
+
+FAMS、NullFace、ID2Face 及局部扩散修补聚焦身份表征与非身份属性条件的解耦。调节匿名强度时需同步评测表情类别、头部姿态、面部动作单元（AU）与视觉质量；保留眼口局部区域或密集几何特征时，需定量评估其携带的身份残余信息。 \hyperlink{R009}{[R009]} \hyperlink{R007}{[R007]} \hyperlink{R011}{[R011]} \hyperlink{R017}{[R017]}
+
+\subsection*{03　独立评估器与适应性攻击是衡量真实隐私水平的关键}
+
+A False Sense of Privacy、Fantômas 与 FaceLinkGen 表明，单一固定或判别力不足的识别器易漏检残余身份线索。完整评测需先验证识别器在原图上的基线精度，再对比不同初始化、不同网络架构的独立评估器，以及在原图—匿名图配对数据上重训练的适应性攻击模型。 \hyperlink{R084}{[R084]} \hyperlink{R085}{[R085]} \hyperlink{R083}{[R083]} \hyperlink{R086}{[R086]}
+
+\subsection*{04　表情一致率需结合真实标签精度与细粒度指标}
+
+同一分类器在原图与匿名图上输出相同类别可能包含共同误判，且难以反映表情强度衰减。评测时除报告预测一致率外，还需报告基于真实标签的准确率、Macro-F1（或 UAR）与逐类混淆矩阵，并引入 AU 强度或效价—唤醒度（Valence-Arousal）指标检验细粒度情感保真度。 \hyperlink{R063}{[R063]} \hyperlink{R064}{[R064]} \hyperlink{R113}{[R113]} \hyperlink{R002}{[R002]}
+
+\subsection*{05　免训练推理与从零随机初始化训练需严格区分}
+
+NullFace、FLUID 等免训练（Training-Free）方法无需微调匿名化网络，但依赖大规模预训练扩散模型与人脸特征提取器；FAMS 基于 Stable Diffusion 初始化；CLEX、OTP-NS 等表情识别方法默认采用 MS-Celeb-1M 预训练骨干。实验对比中需将核心模型从零训练与预训练先验迁移分列评估。 \hyperlink{R007}{[R007]} \hyperlink{R018}{[R018]} \hyperlink{R009}{[R009]} \hyperlink{R049}{[R049]} \hyperlink{R051}{[R051]}
+
+\clearpage
+
+\section{核心精读文献路线（15篇）}
+
+按任务契合度、架构可实现性与评估协议完整性选取15篇核心文献。
+
+{\small\begin{tabular}{@{}p{20mm}p{42mm}p{102mm}@{}}\toprule
+\textbf{顺序 / 编号} & \textbf{论文简称} & \textbf{核心参考价值}\\\midrule
+
+01 / \hyperlink{R010}{R010} & GANonymization & 从高层几何表示生成匿名人脸并专门评估表情保留效果，提供结构条件生成器与隐私—效用联合评估范式。\\\midrule
+
+02 / \hyperlink{R042}{R042} & PPRL-VGAN & 基于变分生成对抗网络实现身份与表情表征分离、图像重建及对抗脱敏的完整闭环。\\\midrule
+
+03 / \hyperlink{R015}{R015} & CIAGAN & 明确虚拟身份条件与面部几何先验注入生成器的架构接口与对抗训练损失。\\\midrule
+
+04 / \hyperlink{R084}{R084} & A False Sense of Privacy & 系统剖析生物特征匿名化评估中的弱攻击者误区，指导设计可靠的独立与适应性评测协议。\\\midrule
+
+05 / \hyperlink{R014}{R014} & FALCO & 在 StyleGAN 潜空间联合优化身份特征距离与 FaRL 属性特征匹配，提供潜空间优化强基线。\\\midrule
+
+06 / \hyperlink{R009}{R009} & FAMS & 利用双 ReferenceNet 与去噪 UNet 分离身份和驱动特征，仅用重建损失实现可控强度扩散匿名化。\\\midrule
+
+07 / \hyperlink{R007}{R007} & NullFace & 基于扩散反演、负身份嵌入引导与局部区域掩码的免训练可控人脸匿名化方案。\\\midrule
+
+08 / \hyperlink{R011}{R011} & ID2Face & 通过身份 VAE、同身份样本对解耦与软门控融合，在扩散模型训练期实现身份与属性分离。\\\midrule
+
+09 / \hyperlink{R006}{R006} & 表情与光照保持（2026） & 结合密集面部关键点与光照肤色后处理，针对性提升脱敏图像的表情保真度与光度真实感。\\\midrule
+
+10 / \hyperlink{R083}{R083} & FaceLinkGen & 基于成对样本特征蒸馏构建适应性重识别攻击，检验脱敏图像中的残余可关联身份信息。\\\midrule
+
+11 / \hyperlink{R002}{R002} & HiFD / UtilFace & 构建涵盖身份抑制、分层任务效用与图像质量的统一评测指标体系与基准。\\\midrule
+
+12 / \hyperlink{R048}{R048} & SCN & 通过样本置信度加权与低秩重标注抑制表情标签噪声，适合作为 FER-2013 稳健分类基线。\\\midrule
+
+13 / \hyperlink{R047}{R047} & LA-Net & 引入面部关键点构造邻域标签分布与对比损失，提升噪声标签与跨域条件下的表情识别鲁棒性。\\\midrule
+
+14 / \hyperlink{R064}{R064} & LibreFace 2.0 & 提供开源 AU 检测、强度估计与表情分析工具，支持超越离散七分类的细粒度表情保真度评测。\\\midrule
+
+15 / \hyperlink{R039}{R039} & Knowledge Priors & 利用同视频与跨视频先验实现无身份标签的开放集解耦与表情补偿，支撑视频与未知身份扩展实验。\\\bottomrule
+
+\end{tabular}}
+
+优先级定义——P0：核心基线与主方案直接参考；P1：架构对比、损失设计与评估方法参考；P2：基础理论与扩展方向参考。
+
+\clearpage\section{技术路线与实现边界}
+
+\subsection*{主线方案：自训练条件生成对抗网络}
+
+以表达表情的几何结构或解耦特征结合随机虚拟身份向量驱动轻量生成器，逐步引入身份正交分离、表情感知保持与特征多样性约束。
+
+\field{边界}{2D关键点坐标可能携带个体脸型比例等身份特征；前端检测器与训练期辅助监督网络的权重来源需明确隔离。}
+
+{\small 文献：\hyperlink{R010}{[R010]} \hyperlink{R042}{[R042]} \hyperlink{R015}{[R015]} \hyperlink{R101}{[R101]} \hyperlink{R100}{[R100]}}
+
+\subsection*{进阶方案：条件扩散模型或流匹配模型}
+
+在中低分辨率随机初始化骨干上验证身份与表情双条件控制目标，或基于预训练潜扩散模型引入结构控制分支，对比采样步数、推理延迟与脱敏质量。
+
+\field{边界}{随机初始化小规模扩散模型与基于大规模文生图先验微调的模型在生成纹理质量与算力需求上存在显著差异，需分轨对比。}
+
+{\small 文献：\hyperlink{R105}{[R105]} \hyperlink{R104}{[R104]} \hyperlink{R103}{[R103]} \hyperlink{R009}{[R009]} \hyperlink{R011}{[R011]} \hyperlink{R109}{[R109]}}
+
+\subsection*{预训练强基线对照}
+
+利用预训练 StyleGAN 潜空间优化或预训练扩散模型反演引导作为外部上限对照，量化预训练生成先验对高分辨率细节与姿态保持的增益。
+
+\field{边界}{依赖大规模外部人脸或通用图像预训练权重，且逐图潜空间优化或多步扩散反演的单帧推理开销较高。}
+
+{\small 文献：\hyperlink{R014}{[R014]} \hyperlink{R009}{[R009]} \hyperlink{R007}{[R007]} \hyperlink{R018}{[R018]}}
+
+\subsection*{时序视频扩展}
+
+面向连续座舱视频流，联合考察虚拟身份跨帧一致性、动态表情传递、帧间闪烁抑制及跨片段防关联能力。
+
+\field{边界}{维持单段视频内虚拟身份稳定会增加序列级轨迹可链接性，需分别评估帧间时间一致性与跨会话重识别风险。}
+
+{\small 文献：\hyperlink{R008}{[R008]} \hyperlink{R039}{[R039]} \hyperlink{R070}{[R070]} \hyperlink{R088}{[R088]}}
+
+\subsection*{从零训练与预训练先验的划分标准}
+
+实验体系将“核心模型从零随机初始化训练（From-Scratch）”与“预训练迁移/免训练推理（Pretrained）”严格区分。在从零训练组中，身份识别器、匿名化生成器与表情分类器均采用随机初始化训练；前端预处理使用的关键点检测、三维人脸参数回归或人脸解析模型，以及评测阶段引入的独立第三方评估器，均作为固定外部组件统一管理。
+
+\subsection*{几何条件与表情表征的泄漏控制}
+
+面部关键点、3DMM形变参数及高维表情潜变量并非与身份完全正交。系统设计需通过剔除3D形状主成分、仅保留表情动作系数或施加身份对抗/互信息最小化约束来阻断几何通道的身份泄漏，并在同一测试集上绘制“隐私保护强度—表情保留效用”权衡曲线。 \hyperlink{R088}{[R088]} \hyperlink{R039}{[R039]} \hyperlink{R002}{[R002]}
+
+\clearpage\section{数据与评价协议}
+
+三个核心数据集在分辨率、色彩通道与标注维度上存在差异，需通过统一的空间对齐与跨域桥接协议构建联合评测流水线。
+
+\subsection*{CelebA-HQ · 匿名化生成训练与质量评估}
+
+采用 256×256 分辨率 RGB 人脸图像（30,000 张）。用于匿名化生成网络训练、图像生成质量（FID/KID/LPIPS）评估，以及基于面部二值属性（如 Smiling、Mouth\_Slightly\_Open）的表情与属性保持评估。\par {\footnotesize 来源：\url{https://www.kaggle.com/datasets/badasstechie/celebahq-resized-256x256}}
+
+\subsection*{FER-2013 · 表情分类训练与评估}
+
+包含 48×48 紧致内脸灰度图（训练集 28,709 张，验证/测试集共 7,178 张），标注 7 类基本表情。跨数据集评测时，需对高分辨率原图与匿名图采用相同的内脸边界框锁定裁剪并转换为灰度分布后再输入分类器。\par {\footnotesize 来源：\url{https://www.kaggle.com/datasets/msambare/fer2013}}
+
+\subsection*{Pins Face Recognition · 身份识别与联合评测}
+
+包含 105 类人物身份、共 17,534 张 RGB 人脸图像。需先执行近似重复图聚类清洗，再按分层抽样划分训练集、注册集（Gallery）与测试集（Probe），作为同时具备真实身份标签与高分辨率面部细节的主联合测试集。\par {\footnotesize 来源：\url{https://www.kaggle.com/datasets/hereisburak/pins-face-recognition}}
+
+\subsection*{跨数据集联合评价指标体系}
+
+{\small\begin{tabular}{@{}p{40mm}p{126mm}@{}}\toprule
+\textbf{评估维度} & \textbf{评测方法与报告指标}\\\midrule
+
+基准身份保护（固定模型） & 原图与匿名图输入同一冻结身份识别模型，采用相同对齐与测试集划分，报告原图与匿名图的 Top-1 / Top-5 识别准确率及配对特征余弦相似度。\\\midrule
+
+开集身份验证与检索 & 固定原图 Gallery，以匿名图作为 Probe，报告 1:1 验证的 TAR@FAR=1\%、EER、ROC/AUC 及 1:N 检索的 Recall@K。\\\midrule
+
+跨模型与适应性重识别攻击 & 测试未参与生成训练的异构识别器（CNN 与 ViT）；进一步在独立训练集原图—匿名图配对样本上训练特征蒸馏或分类攻击网络，评估适应性攻击下的重识别率。\\\midrule
+
+表情保留效用（分类一致性） & 报告原图与匿名图在真实标签测试集上的分类准确率、Macro-F1，以及跨域测试集上的预测表情一致率（ECR）、宏平均一致率（Macro-ECR）、预测概率 JS 散度与类别转移矩阵。\\\midrule
+
+细粒度表情与几何属性 & 利用独立工具检测面部动作单元（AU）余弦相似度、连续效价—唤醒度（VA）误差及头部姿态角保持率。\\\midrule
+
+图像生成质量与多样性 & 固定预处理与抗混叠缩放规则，报告 FID、KID、LPIPS 以及不同随机虚拟身份向量驱动下的多样本多样性（Diversity LPIPS）。\\\midrule
+
+检测成功率与统计稳健性 & 统计匿名图像的人脸再检测成功率，固定随机种子并报告多次实验均值与标准差。\\\bottomrule
+
+\end{tabular}}
+
+{\small 核心参考：\hyperlink{R084}{[R084]} \hyperlink{R085}{[R085]} \hyperlink{R083}{[R083]} \hyperlink{R002}{[R002]} \hyperlink{R064}{[R064]} \hyperlink{R119}{[R119]} \hyperlink{R116}{[R116]} \hyperlink{R117}{[R117]}}
+
+% ==================== 完整文献目录 ====================
+
+\clearpage\section{01 综述与工具}
+
+{\small\color{Muted}5篇。梳理人脸去身份化与面部隐私保护的技术分类、威胁模型及统一评测基准。}
+
+\paperstart{R001}{FDeID-Toolbox}
+{\large\bfseries FDeID-Toolbox: Face De-Identification Toolbox\par}
+{\small\color{Muted}2026 · arXiv:2603.13121 · 技术报告 · P0\par}
+\begingroup\small
+\field{方法}{构建统一的数据加载、匿名化推理以及隐私保护、任务效用、图像质量三类指标的标准化评测工具箱。}
+\field{项目关联}{提供匿名化实验流水线接口设计与多基线统一对比的代码组织参考。}
+\field{从零训练}{评测管线可直接复用；工具箱内置的各匿名化基线与评估器包含预训练权重。}
+\field{边界}{侧重评测接口标准化，被测方法本身的训练分布差异与安全界需独立分析。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2603.13121}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/infraface/FDeID-Toolbox}}\par}
+\endgroup\paperend
+
+\paperstart{R002}{HiFD / UtilFace}
+{\large\bfseries How Private is Private? A Comparative Study for Face De-Identification\par}
+{\small\color{Muted}2026 · NeurIPS 2026 Datasets and Benchmarks Track · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{融合分层任务效用、身份抑制率与图像生成质量构建 HiFD 综合指标，并提出 UtilFace 横向评测基准。}
+\field{项目关联}{直接指导项目建立“隐私—分层效用—视觉质量”三维评价体系与分项报告规范。}
+\field{从零训练}{评估协议可直接采用；其中属性与身份估计器基于预训练模型。}
+\field{边界}{综合加权得分受各维度权重设定与预训练估计器精度影响，需同时报告各分项原始指标。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2610.10334}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/infraface/hifd}}\par}
+\endgroup\paperend
+
+\paperstart{R003}{Domain-centric survey}
+{\large\bfseries Face De-Identification: A Domain-Centric Survey from Capture to Processing\par}
+{\small\color{Muted}2026 · IEEE TPAMI 48(11) · 综述论文 · P1\par}
+\begingroup\small
+\field{方法}{从物理遮挡、光学传感器成像到数字域图像生成系统梳理人脸去身份化技术、评价标准与开放挑战。}
+\field{项目关联}{界定数字图像域、效用保持型人脸去身份化在整体隐私保护谱系中的技术定位。}
+\field{从零训练}{综述文献，用于理论框架与技术分类梳理。}
+\field{边界}{涵盖物理域与传感器硬件级改造，本项目仅涉及数字图像域算法。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2607.25926}}\par}
+\endgroup\paperend
+
+\paperstart{R004}{Facial privacy survey}
+{\large\bfseries Facial privacy in the digital era: A comprehensive survey on methods, evaluation, and future directions\par}
+{\small\color{Muted}2025 · Computer Science Review, 100785 · 综述论文 · P1\par}
+\begingroup\small
+\field{方法}{按视觉外观混淆、身份替换、可逆脱敏与识别系统保护四大范式梳理面部隐私方法与评估指标。}
+\field{项目关联}{厘清图像去身份化（消除身份识别能力）与视觉隐藏（隐藏人眼外观但保留机器身份识别）的目标差异。}
+\field{从零训练}{综述文献，支撑文献综述分类与评估指标选型。}
+\field{边界}{不同隐私范式的优化目标互斥，保留身份可识别性的特征加密方案不可作为去身份化基线。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1016/j.cosrev.2025.100785}}\par}
+\endgroup\paperend
+
+\paperstart{R005}{PPFR Survey}
+{\large\bfseries Toward a Privacy-Preserving Face Recognition System: A Survey of Leakages and Solutions\par}
+{\small\color{Muted}2025 · ACM Computing Surveys 57(6), Article 147 · 综述论文 · P1\par}
+\begingroup\small
+\field{方法}{围绕人脸识别系统的数据采集、特征提取、模板存储与模型训练全链路，综述隐私泄漏面与防护机制。}
+\field{项目关联}{明确威胁模型分类（黑盒反演、成员推理、重识别关联），界定系统级隐私与图像级脱敏的边界。}
+\field{从零训练}{综述文献，提供威胁模型与攻击分类参考。}
+\field{边界}{核心面向保持身份识别精度的安全识别系统（PPFR），而非消除图像身份信息的匿名化生成。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1145/3673224}}\par}
+\endgroup\paperend
+
+\clearpage\section{02 图像匿名化}
+
+{\small\color{Muted}33篇。从原始人脸生成替换身份后的匿名人脸图像，同时保持面部表情、头部姿态与场景光照一致性。}
+
+\paperstart{R006}{Expression and photometric preservation}
+{\large\bfseries Face anonymization preserving facial expressions and photometric realism\par}
+{\small\color{Muted}2026 · arXiv:2603.17567 · 预印本 · P0\par}
+\begingroup\small
+\field{方法}{扩展 DeepPrivacy 架构，利用高密度面部关键点维持表情几何形变，并引入轻量级光度后处理保持光照方向与肤色一致性。}
+\field{项目关联}{与本项目任务高度契合，直接在 CelebA-HQ 上验证，提供密集几何条件控制与光照一致性校正方案。}
+\field{从零训练}{生成器采用条件 GAN 架构，支持从零训练；前端依赖密集关键点检测器。}
+\field{边界}{高密度 2D 关键点会保留个体颅面几何比例，需对关键点稀疏化或脸型轮廓解耦进行消融。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2603.17567}}\par}
+\endgroup\paperend
+
+\paperstart{R007}{NullFace}
+{\large\bfseries NullFace: Training-Free Localized Face Anonymization\par}
+{\small\color{Muted}2026 · FG 2026 (Oral) · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{对预训练扩散模型进行反演，利用负身份嵌入、双路径去噪与无分类器引导（CFG）偏转身份特征，支持结合掩码保留指定面部局部。}
+\field{项目关联}{代表性的免训练扩散匿名化强基线，支持连续调节匿名强度并分析局部区域保留对表情与重识别的影响。}
+\field{从零训练}{免额外训练（Training-Free），推理直接依赖预训练文生图扩散模型与预训练人脸识别编码器。}
+\field{边界}{保留眼口等真实局部像素区域在提升表情一致率的同时会显著增加重识别风险，需评估完整隐私—效用曲线。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://hanweikung.github.io/nullface/}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/hanweikung/nullface}}\par}
+\endgroup\paperend
+
+\paperstart{R008}{AnonNET}
+{\large\bfseries Now You See Me, Now You Don't: A Unified Framework for Expression Consistent Anonymization in Talking Head Videos\par}
+{\small\color{Muted}2025 · ICCV Workshops 2025 (CV4BIOM) · Workshop · P0\par}
+\begingroup\small
+\field{方法}{结合扩散人脸修补、高层属性控制与运动感知表情迁移，通过视频驱动动画模块生成时序连续的匿名说话人视频。}
+\field{项目关联}{面向座舱连续视频流扩展的核心参考，解决单帧匿名器在视频序列上的跨帧闪烁与动态表情失真问题。}
+\field{从零训练}{级联多个预训练扩散、身份识别与面部动画驱动模块，属于预训练集成路线。}
+\field{边界}{多模块级联管线推理延迟较高，针对说话人视频设计，静态单帧任务无需引入时序驱动分支。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/ICCV2025W/CV4BIOM/html/Egin_Now_You_See_Me_Now_You_Dont_A_Unified_Framework_ICCVW_2025_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R009}{FAMS}
+{\large\bfseries Face Anonymization Made Simple\par}
+{\small\color{Muted}2025 · WACV 2025 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{采用双 ReferenceNet 与去噪 UNet 分别提取身份与非身份驱动特征，仅使用单一图像重建损失训练，推理时通过调节身份引导强度实现可控匿名化。}
+\field{项目关联}{高优先级扩散匿名化基线，其免复杂对抗损失的训练机制与连续强度调节方式极具借鉴价值。}
+\field{从零训练}{基于 Stable Diffusion 2.1 初始化，并依赖人脸聚类与换脸模型构造跨身份同表情训练样本对。}
+\field{边界}{训练依赖预训练潜扩散底座与合成配对数据集，模型参数量与迭代算力开销较大。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/WACV2025/html/Kung_Face_Anonymization_Made_Simple_WACV_2025_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/hanweikung/face_anon_simple}}\par}
+\endgroup\paperend
+
+\paperstart{R010}{GANonymization}
+{\large\bfseries GANonymization: A GAN-based Face Anonymization Framework for Preserving Emotional Expressions\par}
+{\small\color{Muted}2025 · ACM TOMM 21(1) · 期刊论文 · P0\par}
+\begingroup\small
+\field{方法}{提取人脸高层几何关键点表征并擦除原始纹理背景，通过条件 GAN（pix2pix 架构）合成保持原始情感表情的匿名人脸图像。}
+\field{项目关联}{与本项目任务最匹配的基线方案之一，完整涵盖几何条件生成、多表情数据集评测与身份去识别实验。}
+\field{从零训练}{生成器采用标准条件 GAN 架构并提供完整从零训练流程；前端依赖面部关键点提取器。}
+\field{边界}{2D关键点空间布局仍保留部分个体骨相特征，且缺乏显式的随机多虚拟身份多样性控制。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2305.02143}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/hcmlab/GANonymization}}\par}
+\endgroup\paperend
+
+\paperstart{R011}{ID2Face}
+{\large\bfseries Beyond Inference Intervention: Identity-Decoupled Diffusion for Face Anonymization\par}
+{\small\color{Muted}2025 · arXiv:2510.24213 · 预印本 · P0\par}
+\begingroup\small
+\field{方法}{构建身份 VAE，利用同身份不同姿态/表情样本对进行属性解耦，结合双向潜空间对齐与软门控融合将身份控制嵌入扩散训练过程。}
+\field{项目关联}{展示如何通过正交身份映射与训练期特征解耦彻底消除源身份残余，可迁移至 GAN 或小型扩散网络损失设计。}
+\field{从零训练}{解耦损失与软门控模块可独立从零训练；完整生成底座基于潜扩散模型（LDM）。}
+\field{边界}{训练期解耦依赖同一身份多张不同表情图像的配对采样，在无身份分组的数据集上需先构造伪配对或自监督增广。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2510.24213}}\par}
+\endgroup\paperend
+
+\paperstart{R012}{Disguise}
+{\large\bfseries Disguise without Disruption: Utility-Preserving Face De-Identification\par}
+{\small\color{Muted}2024 · AAAI 2024 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{通过变分自编码机制采样替代身份潜变量，并联合多个任务专家网络监督以解耦和保留表情、姿态等属性。}
+\field{项目关联}{提供“变分身份重采样 + 多属性专家网络联合约束”的模块化架构设计参考。}
+\field{从零训练}{变分身份采样分支与生成器可从零训练；多任务属性监督依赖预训练专家网络。}
+\field{边界}{联合优化多个专家监督损失对权重超参数较敏感，潜空间高斯扰动不等同于严格像素级差分隐私。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2303.13269}}\par}
+\endgroup\paperend
+
+\paperstart{R013}{IDDiffuse}
+{\large\bfseries IDDiffuse: Dual-Conditional Diffusion Model for Enhanced Facial Image Anonymization\par}
+{\small\color{Muted}2024 · ACCV 2024 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{以合成虚拟身份与原图非身份条件共同驱动条件扩散，引入时间步相关的身份斥力损失，并支持视频跨帧虚拟身份锁定。}
+\field{项目关联}{提供双条件（虚拟身份 + 非身份属性）共同调制去噪网络的实现范式。}
+\field{从零训练}{双条件融合结构可移植至轻量网络；原方案依赖预训练扩散骨干与多个人脸识别约束模型。}
+\field{边界}{固定虚拟身份虽能保证视频跨帧外观稳定，但会保留同一序列内的身份可链接性。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/ACCV2024/papers/Shaheryar_IDDiffuse_Dual-Conditional_Diffusion_Model_for_Enhanced_Facial_Image_Anonymization_ACCV_2024_paper.pdf}}\par}
+\endgroup\paperend
+
+\paperstart{R014}{FALCO}
+{\large\bfseries Attribute-Preserving Face Dataset Anonymization via Latent Code Optimization\par}
+{\small\color{Muted}2023 · CVPR 2023 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{直接在预训练 StyleGAN2 潜空间中优化潜码，拉大与原图的身份特征距离，同时通过 FaRL 视觉语言特征匹配保留面部属性与表情。}
+\field{项目关联}{代表性的预训练 GAN 潜空间优化基线，展示如何无需重新训练生成器即可实现高画质属性保持脱敏。}
+\field{从零训练}{依赖预训练 StyleGAN2 与预训练 FaRL 编码器，适合作为预训练组对照基线。}
+\field{边界}{逐图迭代优化潜码导致单张图像推理耗时较长，不适用于实时座舱流式处理。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2023/html/Barattin_Attribute-Preserving_Face_Dataset_Anonymization_via_Latent_Code_Optimization_CVPR_2023_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/chi0tzp/FALCO}}\par}
+\endgroup\paperend
+
+\paperstart{R015}{CIAGAN}
+{\large\bfseries CIAGAN: Conditional Identity Anonymization Generative Adversarial Networks\par}
+{\small\color{Muted}2020 · CVPR 2020 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{将面部关键点掩码、背景上下文与独热虚拟身份向量输入条件 GAN，结合孪生身份判别器生成指定虚拟身份的匿名人脸。}
+\field{项目关联}{从零训练条件 GAN 匿名器的经典架构基线，确立了“几何关键点 + 显式虚拟身份控制 + 身份对抗损失”的标准框架。}
+\field{从零训练}{生成器与判别器均从零随机初始化训练，前端仅需常规面部关键点提取。}
+\field{边界}{原始论文侧重人脸检测与多目标跟踪效用，直接采用稀疏2D轮廓关键点对细微表情的保真度有限。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content_CVPR_2020/html/Maximov_CIAGAN_Conditional_Identity_Anonymization_Generative_Adversarial_Networks_CVPR_2020_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/dvl-tum/ciagan}}\par}
+\endgroup\paperend
+
+\paperstart{R016}{Channel importance / hierarchical VAE}
+{\large\bfseries A face anonymization framework based on channel importance and hierarchical VAE\par}
+{\small\color{Muted}2026 · Neurocomputing 664, 132138 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{基于分层变分自编码器（NVAE）评估潜空间各通道对身份与属性的重要度，通过邻近流形采样与通道级局部插值实现匿名化。}
+\field{项目关联}{提供除 GAN 与扩散模型外的第三类生成架构思路，利用通道重要度实现可解释的身份—表情通道解耦。}
+\field{从零训练}{NVAE 主干与轻量身份/属性分类头均支持自训练，但高分辨率 NVAE 收敛所需算力较高。}
+\field{边界}{主要验证二值面部属性保持，针对七类离散表情与细微肌肉动作的通道分离度需额外验证。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.sciencedirect.com/science/article/abs/pii/S0925231225028103}}\par}
+\endgroup\paperend
+
+\paperstart{R017}{Controllable Localized Diffusion Inpainting}
+{\large\bfseries Controllable Localized Face Anonymization Via Diffusion Inpainting\par}
+{\small\color{Muted}2026 · ICASSP 2026 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{在潜扩散局部修补过程中引入自适应属性梯度引导，并支持通过语义掩码保留指定面部器官区域。}
+\field{项目关联}{可用于对比“全脸重生成”与“保留眼口局部区域修补”在表情一致率与身份重识别率上的定量得失。}
+\field{从零训练}{基于预训练潜扩散模型（LDM）在推理期施加梯度引导，属于预训练基线。}
+\field{边界}{保留原始眼部或嘴部像素区域易被适应性识别器提取局部生物特征，导致隐私保护强度下降。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2509.14866}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/parham1998/Face-Anonymization}}\par}
+\endgroup\paperend
+
+\paperstart{R018}{FLUID}
+{\large\bfseries FLUID: Training-Free Face De-identification via Latent Identity Substitution\par}
+{\small\color{Muted}2026 · arXiv:2511.17005 · 预印本 · P1\par}
+\begingroup\small
+\field{方法}{在冻结扩散模型的中间语义特征空间（h-space）估计身份编辑方向，对比线性偏置与沿流形切向投影的身份替换轨迹。}
+\field{项目关联}{揭示在生成模型瓶颈层沿流形切向移动可减少对非身份属性（如表情与光照）的干扰。}
+\field{从零训练}{依赖预训练无条件人脸扩散模型，无需重训生成网络。}
+\field{边界}{推理期需执行多步扩散反演与梯度求解，单图处理耗时高于前馈 GAN 模型。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2511.17005}}\par}
+\endgroup\paperend
+
+\paperstart{R019}{Geometry-preserving two-stage anonymization}
+{\large\bfseries Geometry-preserving facial anonymization via two-stage identity disentanglement and expression editing\par}
+{\small\color{Muted}2026 · Computer Vision and Image Understanding, 104769 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{采用两阶段身份解耦与显式表情编辑策略，在保持三维几何结构的同时主动替换表情以消除表情动作中残留的身份线索。}
+\field{项目关联}{从反面论证了面部表情形变本身携带身份特征，分析几何结构保持与强隐私约束之间的内在冲突。}
+\field{从零训练}{基于预训练 StyleGAN 与 3D 面部先验构建。}
+\field{边界}{该方案第二阶段主动改变原始表情以追求极致匿名，与本项目“保持原始表情不变”的目标相悖，仅作机理对照。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.sciencedirect.com/science/article/abs/pii/S1077314226001360}}\par}
+\endgroup\paperend
+
+\paperstart{R020}{StructFormer}
+{\large\bfseries StructFormer: Structure-Consistent Face De-Identification under Strong Privacy Constraints\par}
+{\small\color{Muted}2026 · WACV Workshops 2026 (GAPBio) · Workshop · P1\par}
+\begingroup\small
+\field{方法}{设计 Transformer-GAN 双流架构，通过交叉注意力融合面部关键点/分割掩码结构先验与外观特征，并提供连续隐私强度调节系数。}
+\field{项目关联}{提供结构条件 GAN 的近期架构参考，支持单模型通过控制系数输出完整的隐私—表情权衡曲线。}
+\field{从零训练}{双流编码器与融合生成器结构清晰，适合缩小通道规模后在 CelebA-HQ 上从零训练。}
+\field{边界}{依赖准确的语义分割掩码与关键点输入，极端姿态或遮挡下前端结构提取误差会直接传递至生成图像。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/WACV2026W/GAPBio/html/Zhu_StructFormer_Structure-Consistent_Face_De-Identification_under_Strong_Privacy_Constraints_WACVW_2026_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R021}{Vision-language guided diffusion}
+{\large\bfseries Enhancing usability in face privacy protection via vision-language guided diffusion model\par}
+{\small\color{Muted}2026 · Information Sciences 725, 122736 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{联合视觉语言语义保持模块与身份抑制模块引导扩散生成，利用细粒度文本与跨模态特征保留离散表情标签之外的面部细节。}
+\field{项目关联}{说明仅约束七分类标签不足以保持微表情强度，可借鉴高维语义特征对齐损失提升表情保真度。}
+\field{从零训练}{依赖大规模预训练视觉语言模型（VLM）与扩散先验，属于预训练迁移路线。}
+\field{边界}{跨模态图文嵌入中可能混杂年龄、性别、种族等准身份特征，需控制语义引导强度以防身份泄漏。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.sciencedirect.com/science/article/pii/S0020025525008722}}\par}
+\endgroup\paperend
+
+\paperstart{R022}{Latent diffusion identity/attribute decoupling}
+{\large\bfseries Latent Diffusion-based Face Anonymization with Identity and Attribute Decoupling\par}
+{\small\color{Muted}2025 · IEEE ICME 2025 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{在潜扩散框架中利用自注意力特征注入与可控加噪保持非身份属性，同时通过独立身份解耦模块替换身份表征。}
+\field{项目关联}{为扩散模型中“自注意力保持空间结构与表情 + 交叉注意力替换身份”的双路控制提供设计参考。}
+\field{从零训练}{建立在预训练潜扩散主干之上，仅微调解耦与控制分支。}
+\field{边界}{自注意力特征图在高时间步仍可能残留源图像的轮廓几何信息。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://ieeexplore.ieee.org/abstract/document/11209269}}\par}
+\endgroup\paperend
+
+\paperstart{R023}{VerA}
+{\large\bfseries VerA: Versatile Anonymization Applicable to Clinical Facial Photographs\par}
+{\small\color{Muted}2025 · WACV 2025 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{面向临床医疗面部图像，支持指定面部语义区域保留，并确保同一受试者的多张图像映射至同一虚拟替代身份。}
+\field{项目关联}{为眼口关键表情区域局部保留策略及同一驾驶员多帧身份一致性锁定提供方法参考。}
+\field{从零训练}{包含预训练生成先验与定制反演编码器，属于预训练路线。}
+\field{边界}{直接保留局部真实解剖区域会降低抵御局部特征重识别攻击的能力。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/WACV2025/html/Helou_VerA_Versatile_Anonymization_Applicable_to_Clinical_Facial_Photographs_WACV_2025_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R024}{CAMOUFLaGE}
+{\large\bfseries Latent Diffusion Models for Attribute-Preserving Image Anonymization\par}
+{\small\color{Muted}2024 · arXiv:2403.14790 · 预印本 · P1\par}
+\begingroup\small
+\field{方法}{Base 版通过多 ControlNet 组合保持深度、姿态与场景语义，Light 版采用轻量 Adapter 实现人脸与上下文同步匿名化。}
+\field{项目关联}{展示如何利用预训练扩散模型结合空间结构控制分支（ControlNet/Adapter）构建高画质匿名化管线。}
+\field{从零训练}{依赖预训练 Stable Diffusion 与 ControlNet，适合作为预训练扩散组对照方案。}
+\field{边界}{通用场景属性描述偏粗粒度，对细微面部肌肉动作的保持需额外引入高精度面部几何或表情特征条件。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2403.14790}}\par}
+\endgroup\paperend
+
+\paperstart{R025}{Diff-Privacy}
+{\large\bfseries Diff-Privacy: Diffusion-based Face Privacy Protection\par}
+{\small\color{Muted}2024 · IEEE TCSVT 34(11) · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{训练多尺度图像反演模块提取条件嵌入，在扩散去噪过程中结合能量引导函数，分别实现去身份匿名化与视觉身份隐藏两种模式。}
+\field{项目关联}{其能量引导去噪机制可用于在推理期动态平衡身份特征斥力与表情属性引力。}
+\field{从零训练}{依赖预训练扩散底座，多尺度反演编码器需在人脸数据集上单独训练。}
+\field{边界}{其“视觉身份隐藏”模式旨在让机器仍能识别原身份，与本项目消除机器身份识别的目标相反，仅参考其“匿名化”模式。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2309.05330}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/LearningHx/Diff-Privacy}}\par}
+\endgroup\paperend
+
+\paperstart{R026}{G2Face}
+{\large\bfseries G2Face: High-Fidelity Reversible Face Anonymization via Generative and Geometric Priors\par}
+{\small\color{Muted}2024 · IEEE TIFS 19, 8872–8884 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{融合 3DMM 三维面部几何先验与预训练 GAN 生成先验，通过身份感知多尺度特征调制保持表情、姿态与光照，并支持密钥可逆恢复。}
+\field{项目关联}{直接支撑技术方案中“利用 3DMM 分离三维身份形状与三维表情系数，驱动生成网络合成匿名图像”的核心路线。}
+\field{从零训练}{原方案使用预训练 3D 重建网络与 StyleGAN 先验；其 3DMM 参数条件调制机制可移植至从零训练的 SPADE-GAN。}
+\field{边界}{3DMM 线性基底对极端夸张表情或眼部细微纹理的表达能力有限，需配合局部表观特征或表情感知损失。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2408.09458}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/Harxis/G2Face}}\par}
+\endgroup\paperend
+
+\paperstart{R027}{DeepPrivacy2}
+{\large\bfseries DeepPrivacy2: Towards Realistic Full-Body Anonymization\par}
+{\small\color{Muted}2023 · WACV 2023 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{构建基于 StyleGAN 架构的条件修补网络，结合多模态检测与姿态关键点管线，实现自然场景下人脸与全身的真实感匿名化修补。}
+\field{项目关联}{工程完备度极高的遮挡重绘式匿名化基线，可检验完全擦除内脸像素仅靠稀疏关键点重绘时的表情丢失程度。}
+\field{从零训练}{提供完整 GAN 训练代码，可缩小网络规模在裁剪人脸数据集上从零训练。}
+\field{边界}{擦除全脸像素且仅输入稀疏姿态点时，原始面部的细粒度表情信息大量丢失，表情一致率较低。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/WACV2023/html/Hukkelas_DeepPrivacy2_Towards_Realistic_Full-Body_Anonymization_WACV_2023_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/hukkelas/deep_privacy2}}\par}
+\endgroup\paperend
+
+\paperstart{R028}{IDeudemon}
+{\large\bfseries Divide and Conquer: a Two-Step Method for High Quality Face De-identification with Model Explainability\par}
+{\small\color{Muted}2023 · ICCV 2023 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{分两步执行：先在参数化 NeRF 空间中定向扰动 3D 身份编码以消除三维骨相身份，再通过 GAN 与感知相似性约束恢复非身份外观属性。}
+\field{项目关联}{从机理上阐明仅修改表面纹理无法消除三维脸型身份，支持“三维几何脱敏 + 二维纹理合成”的分步解耦思想。}
+\field{从零训练}{依赖预训练 3D 参数化 NeRF 与 GAN 先验，全流程从零训练复杂度高。}
+\field{边界}{两阶段推理涉及 3D 渲染与 GAN 反演，计算开销较大，且发际线与肤色保留仍可能构成软生物特征泄漏。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/ICCV2023/html/Wen_Divide_and_Conquer_a_Two-Step_Method_for_High_Quality_Face_ICCV_2023_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R029}{LDFA}
+{\large\bfseries LDFA: Latent Diffusion Face Anonymization for Self-Driving Applications\par}
+{\small\color{Muted}2023 · CVPR Workshops 2023 (E2EAD) · Workshop · P1\par}
+\begingroup\small
+\field{方法}{面向车载视觉场景，检测人脸区域后调用潜空间扩散修补模型生成匿名新脸，评估脱敏数据对目标检测与实例分割的影响。}
+\field{项目关联}{智能汽车场景下的扩散修补基线，证明在缺乏表情条件引导时，单纯的框内扩散重绘无法保持原始表情。}
+\field{从零训练}{直接调用预训练 Stable Diffusion Inpainting 模型，属于免训练预训练基线。}
+\field{边界}{针对车外街景远距离小人脸设计，无显式表情控制输入，重绘结果的面部表情具有随机性。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2023W/E2EAD/html/Klemp_LDFA_Latent_Diffusion_Face_Anonymization_for_Self-Driving_Applications_CVPRW_2023_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/KIT-MRT/latent_diffusion_face_anonymization}}\par}
+\endgroup\paperend
+
+\paperstart{R030}{A3GAN}
+{\large\bfseries A3GAN: Attribute-Aware Anonymization Networks for Face De-identification\par}
+{\small\color{Muted}2022 · ACM Multimedia 2022 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{将人脸匿名化建模为身份语义抑制与目标属性可控注入的联合对抗生成任务，利用双路编码分别处理身份擦除与属性重注入。}
+\field{项目关联}{直接启发本项目隐空间解耦 GAN（AAD-GAN）中“抑制原始身份特征 + 注入表情与虚拟身份调制”的双分支生成器结构。}
+\field{从零训练}{标准编码器—解码器 GAN 架构，适合在 CelebA-HQ 上从零随机初始化训练。}
+\field{边界}{训练期使用固定属性分类器提供梯度监督，评测时需更换独立的表情识别器以检验泛化性能。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://ink.library.smu.edu.sg/sis_research/7495/}}\par}
+\endgroup\paperend
+
+\paperstart{R031}{FICGAN}
+{\large\bfseries FICGAN: Facial Identity Controllable GAN for De-identification\par}
+{\small\color{Muted}2021 · arXiv:2110.00740 · 预印本 · P1\par}
+\begingroup\small
+\field{方法}{通过自编码条件 GAN 解耦身份潜变量与属性潜变量，并在身份特征流形上支持单目标替换、角度偏转及 k-Same 聚类混合。}
+\field{项目关联}{提供在特征空间对身份向量施加可控角度旋转（余弦正交约束）以连续调节匿名强度的数学形式。}
+\field{从零训练}{网络结构精简，支持联合身份与属性双编码器从零训练。}
+\field{边界}{潜空间向量求平均仅近似闭集 k-匿名思想，在开放集特征空间中不具备严格的 1/k 理论重识别上界。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2110.00740}}\par}
+\endgroup\paperend
+
+\paperstart{R032}{DeepPrivacy}
+{\large\bfseries DeepPrivacy: A Generative Adversarial Network for Face Anonymization\par}
+{\small\color{Muted}2019 · ISVC 2019 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{将人脸边界框内部像素完全置零，仅以周围背景上下文与 7 个稀疏面部关键点作为条件输入 U-Net 生成器合成新脸。}
+\field{项目关联}{遮挡重绘类生成式匿名化的奠基工作，可作为验证“彻底抹除原始像素对隐私保护与表情损失极端权衡”的下限基线。}
+\field{从零训练}{模型轻量，支持从零训练；前端仅需边界框与 7 点关键点输入。}
+\field{边界}{7 个稀疏关键点无法编码眉眼与嘴部的细微肌肉形变，导致生成图像难以保持原始复杂表情。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1909.04538}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/hukkelas/DeepPrivacy}}\par}
+\endgroup\paperend
+
+\paperstart{R033}{FairAnon}
+{\large\bfseries FairAnon: Demographically fair face anonymization via orthogonal semantic guidance\par}
+{\small\color{Muted}2026 · Information Fusion, 104282 · 期刊论文 · P2\par}
+\begingroup\small
+\field{方法}{对人口统计学属性语义向量施加正交引导约束，结合 SimPO 偏好优化提升生成画质，减少匿名化过程中的群体偏差。}
+\field{项目关联}{提示在评估匿名化系统时可按性别、年龄或肤色子群统计表情保持率与身份脱敏率的一致性。}
+\field{从零训练}{基于预训练扩散模型与偏好对齐微调，属于预训练扩展路线。}
+\field{边界}{正交语义引导主要针对人口统计学属性偏移，对细粒度面部表情动作无专门增强约束。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.sciencedirect.com/science/article/abs/pii/S1566253526001612}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/dusrb37/FairAnon}}\par}
+\endgroup\paperend
+
+\paperstart{R034}{Generative BlendPose-LDM}
+{\large\bfseries Generative BlendPose-LDM: Utility-preserving face image anonymization via k-anonymous latent diffusion\par}
+{\small\color{Muted}2026 · Machine Learning with Applications 24, 100881 · 期刊论文 · P2\par}
+\begingroup\small
+\field{方法}{检索姿态对齐且属性一致的 k 个近邻样本混合后输入潜扩散模型，结合文本条件重绘生成兼顾 k-匿名与自然度的图像。}
+\field{项目关联}{展示如何用潜扩散模型消除传统 k-Same 像素混合带来的重影伪影。}
+\field{从零训练}{依赖预训练潜扩散模型与候选图库检索。}
+\field{边界}{推理期需维护同姿态、同表情的候选人脸库以执行 k 近邻检索，受候选库规模与分布覆盖度限制。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.sciencedirect.com/science/article/pii/S2666827026000460}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/Mohammed-Horbi/Generative-BlendPose-LDM}}\par}
+\endgroup\paperend
+
+\paperstart{R035}{Facial Identity Editing}
+{\large\bfseries Facial Identity Editing: Towards Effective De-Identification\par}
+{\small\color{Muted}2025 · IEEE ICIP 2025 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{在冻结无条件扩散模型的瓶颈潜空间中求解身份判别梯度方向，沿远离原身份方向编辑潜变量并保持其余视觉属性。}
+\field{项目关联}{FLUID（R018）的前期会议版本，提供扩散模型 h-space 线性身份编辑的简洁基线实现。}
+\field{从零训练}{基于预训练无条件扩散模型，推理期免训练。}
+\field{边界}{大步长线性外推易偏离自然人脸流形，导致高匿名强度下表情失真或画质退化。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1109/ICIP55913.2025.11084682}}\par}
+\endgroup\paperend
+
+\paperstart{R036}{iFADIT}
+{\large\bfseries iFADIT: Invertible Face Anonymization via Disentangled Identity Transform\par}
+{\small\color{Muted}2025 · Pattern Recognition 168, 111807 · 期刊论文 · P2\par}
+\begingroup\small
+\field{方法}{结合预训练 StyleGAN 潜空间解耦与密钥控制的归一化流（Normalizing Flow）可逆变换，支持生成多虚拟身份及授权逆向恢复。}
+\field{项目关联}{提供利用双射流模型在身份子空间执行密钥控制等价置换的架构参考。}
+\field{从零训练}{依赖预训练 StyleGAN 生成器与反演编码器，仅可逆流模块从头训练。}
+\field{边界}{双射可逆约束要求潜空间完整保留原始身份信息（仅加密混淆），一旦密钥或逆向映射被拟合即面临完全重识别风险。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2501.04390}}\par}
+\endgroup\paperend
+
+\paperstart{R037}{RAD}
+{\large\bfseries RAD: Realistic Anonymization of Images Using Stable Diffusion\par}
+{\small\color{Muted}2024 · ACM WPES 2024 · Workshop · P2\par}
+\begingroup\small
+\field{方法}{利用 Stable Diffusion 与 ControlNet（边缘/姿态控制）构建保留场景上下文的真实感人脸与人物匿名化管线。}
+\field{项目关联}{直接佐证预训练 Stable Diffusion + ControlNet 架构在图像匿名化任务上的可行性与实验评价流程。}
+\field{从零训练}{调用现成预训练 Stable Diffusion 与 ControlNet 权重，属于预训练基线。}
+\field{边界}{原始实验主要评估场景分割效用，需将条件分支替换为面部表情敏感的 3DMM 或密集特征控制。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1145/3689943.3695048}}\par}
+\endgroup\paperend
+
+\paperstart{R038}{RiDDLE}
+{\large\bfseries RiDDLE: Reversible and Diversified De-identification with Latent Encryptor\par}
+{\small\color{Muted}2023 · CVPR 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{在预训练 StyleGAN2 的 W\textsuperscript{+} 潜空间训练轻量级潜码加密器（Latent Encryptor），结合密码条件实现多样化可逆身份替换。}
+\field{项目关联}{直接支撑技术方案预训练 GAN 组（M2-P1）中“冻结 StyleGAN2 生成器、仅在 W\textsuperscript{+} 低层与中层调制潜码”的轻量路线。}
+\field{从零训练}{依赖预训练 StyleGAN2 与 e4e 反演编码器，潜空间映射网络本身参数量极小且训练快速。}
+\field{边界}{受限于 StyleGAN2 反演瓶颈，当输入人脸包含极端遮挡或非常规光照时，反演重建阶段可能损失局部细节。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2303.05171}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/DongzeLi-CASIA/RiDDLE}}\par}
+\endgroup\paperend
+
+\clearpage\section{03 隐私表情与解耦}
+
+{\small\color{Muted}7篇。聚焦面部身份特征与表情表征的解耦学习、效用补偿及隐私保护表情识别。}
+
+\paperstart{R039}{Knowledge Priors}
+{\large\bfseries Knowledge Priors for Identity-Disentangled Open-Set Privacy-Preserving Video FER\par}
+{\small\color{Muted}2026 · IEEE ICME 2026 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{利用同视频帧间身份不变性与跨视频运动先验构造无人工身份标签的解耦约束，先抑制身份分量再补偿表情特征，并结合重建攻击检验隐私泄漏。}
+\field{项目关联}{提供无需人工身份标注即可在 CelebA-HQ 等数据集上训练身份—表情解耦编码器的自监督先验思路，以及开放集未知身份评测范式。}
+\field{从零训练}{解耦与补偿模块可从零训练；训练期伪身份先验构建依赖预训练人脸检测与特征提取器。}
+\field{边界}{方法针对视频序列设计并最终输出脱敏特征用于分类，若用于图像级匿名化需后接图像生成解码器。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2603.21387}}\par}
+\endgroup\paperend
+
+\paperstart{R040}{VA-Guided De-ID}
+{\large\bfseries Retaining Emotions, Removing Identity: Valence–Arousal Guided De-Identification for Educational Applications\par}
+{\small\color{Muted}2026 · ACM SAC 2026 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{在 StyleGAN 潜空间中引入连续效价—唤醒度（Valence-Arousal）梯度引导与合成身份替换，兼顾身份擦除与细粒度情感强度保持。}
+\field{项目关联}{表明离散七分类标签难以刻画表情强度的微弱衰减，支持在损失函数或评测指标中引入连续情感空间距离。}
+\field{从零训练}{依赖预训练 StyleGAN 与预训练效价—唤醒度回归网络。}
+\field{边界}{FER-2013 仅提供离散七类标签，若在训练中引入 VA 连续监督需借助 AffectNet 预训练回归器提供软伪标签。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1145/3748522.3780003}}\par}
+\endgroup\paperend
+
+\paperstart{R041}{Controlled Privacy}
+{\large\bfseries Facial Expression Recognition with Controlled Privacy Preservation and Feature Compensation\par}
+{\small\color{Muted}2025 · WACV 2025 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{在视频时空频域通过双分支结构执行可控身份抑制，并设计生成式特征补偿模块恢复在脱敏过程中受损的细微表情线索。}
+\field{项目关联}{其“先强力脱敏、再针对表情高频细节进行定向特征补偿”的架构思想可直接迁移至生成器的跳跃连接调制中。}
+\field{从零训练}{控制器与补偿模块支持自训练；原论文主干基于 ImageNet 预训练 U-ViT 与 Kinetics 预训练 R3D。}
+\field{边界}{其“时间低频对应静态身份、时间高频对应动态表情”的频域假设仅在连续视频流中成立，不可直接套用至单张静态图像空间频域。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2412.00277}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/fengxxu/ppfer}}\par}
+\endgroup\paperend
+
+\paperstart{R042}{PPRL-VGAN}
+{\large\bfseries VGAN-Based Image Representation Learning for Privacy-Preserving Facial Expression Recognition\par}
+{\small\color{Muted}2018 · CVPR Workshops 2018 · Workshop · P0\par}
+\begingroup\small
+\field{方法}{构建变分生成对抗网络（VGAN），将输入人脸编码为相互独立的身份潜变量与表情潜变量，通过替换身份潜码解码生成保持原表情的匿名人脸。}
+\field{项目关联}{与本项目三个模块的端到端目标完全一致，是从零训练隐空间解耦 GAN（编码解耦—身份替换—图像解码）最经典的原型架构。}
+\field{从零训练}{网络结构紧凑，非常适合在中低分辨率下进行全随机初始化从零训练。}
+\field{边界}{标准 VAE 瓶颈层压缩会导致生成图像高频纹理模糊，需结合高分辨率多尺度自适应调制（如 AAD 模块）提升画质。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content_cvpr_2018_workshops/w32/html/Chen_VGAN-Based_Image_Representation_CVPR_2018_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R043}{DICE-FER}
+{\large\bfseries Decoupling Identity Confounders for Enhanced Facial Expression Recognition: An Information-Theoretic Approach\par}
+{\small\color{Muted}2025 · CVPR Workshops 2025 (ABAW) · Workshop · P1\par}
+\begingroup\small
+\field{方法}{无需显式身份标签或图像重建，通过最大化同表情样本对的共享互信息并最小化个体混杂特征互信息，剥离表情特征中的身份干扰。}
+\field{项目关联}{为匿名化生成器的表情编码分支提供无需身份标签的信息论解耦损失（CLUB 互信息上界最小化），防止表情编码器夹带身份信息。}
+\field{从零训练}{互信息估计网络与特征编码器均可在轻量 CNN 骨干上从零训练。}
+\field{边界}{属于特征层解耦与表情分类方法，本身不包含图像解码生成器，需作为辅助损失嵌入生成框架。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2025W/ABAW/html/Aquib_Decoupling_Identity_Confounders_for_Enhanced_Facial_Expression_Recognition_An_Information-Theoretic_CVPRW_2025_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R044}{HR-PPFER}
+{\large\bfseries Privacy-Protected Facial Expression Recognition Augmented by High-Resolution Facial Images\par}
+{\small\color{Muted}2023 · IEEE ICME 2023 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{在训练阶段利用高分辨率人脸图像的身份—表情解耦表征通过知识蒸馏引导低分辨率分支，学习兼具低身份可识别性与高表情判别力的特征。}
+\field{项目关联}{揭示单纯依赖图像降采样（如缩放到 48×48）虽模糊了人眼视觉外观，但深度特征中仍残留可被分类器捕获的身份模式。}
+\field{从零训练}{双分支蒸馏架构紧凑，支持在小规模CNN上从零训练。}
+\field{边界}{输出产物为隐私保护特征向量而非脱敏人脸图像，可用于分析分辨率退化对隐私与表情的双重影响。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://ustc-ac.github.io/publication/manual-icme23-liang/}}\par}
+\endgroup\paperend
+
+\paperstart{R045}{FED-PsyAU}
+{\large\bfseries FED-PsyAU: Privacy-Preserving Micro-Expression Recognition via Psychological AU Coordination and Dynamic Facial Motion Modeling\par}
+{\small\color{Muted}2025 · ICCV 2025 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{结合面部动作单元（AU）协同的心理学先验、图注意力网络与动态运动建模，在多客户端联邦学习框架下实现微表情识别。}
+\field{项目关联}{其基于 AU 空间拓扑关系的图注意力建模思想可用于设计局部面部区域（眉、眼、嘴）的结构化表情保持损失。}
+\field{从零训练}{图注意力与运动建模模块可从零训练；任务面向视频微表情序列。}
+\field{边界}{其“隐私保护”指联邦学习数据不出本地，不涉及单张人脸图像的视觉去身份化生成。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/ICCV2025/html/Li_FED-PsyAU_Privacy-Preserving_Micro-Expression_Recognition_via_Psychological_AU_Coordination_and_Dynamic_ICCV_2025_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/MELABIPCAS/FED-PsyAU}}\par}
+\endgroup\paperend
+
+\clearpage\section{04 表情识别}
+
+{\small\color{Muted}16篇。涵盖鲁棒表情分类架构、局部注意力机制、标签不确定性抑制与跨模态预训练方法。}
+
+\paperstart{R046}{SynFER}
+{\large\bfseries SynFER: Towards Boosting Facial Expression Recognition with Synthetic Data\par}
+{\small\color{Muted}2025 · ICCV 2025 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{结合文本提示与细粒度 AU 条件控制扩散模型合成多样化表情图像，并通过语义引导与伪标签修正过滤低质量合成样本以增强 FER 训练。}
+\field{项目关联}{阐明生成图像服务于表情识别的关键在于细粒度动作控制与标签置信度校验，亦可指导利用模块二生成的匿名图增广模块三训练。}
+\field{从零训练}{下游表情分类器可从零训练；数据合成管线依赖大规模预训练扩散与语义模型。}
+\field{边界}{直接将未经筛选的生成图像混入训练集可能引入伪影偏差，需配合置信度过滤或软标签重加权。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2410.09865}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/C0notSilly/SynFER}}\par}
+\endgroup\paperend
+
+\paperstart{R047}{LA-Net}
+{\large\bfseries LA-Net: Landmark-Aware Learning for Reliable Facial Expression Recognition under Label Noise\par}
+{\small\color{Muted}2023 · ICCV 2023 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{利用面部关键点几何特征构建样本邻域标签分布，并通过图像特征—关键点特征对比损失抑制表情数据集中的标注噪声。}
+\field{项目关联}{将关键点几何先验与表观纹理结合，既能提升 FER-2013 噪声标签下的分类精度，也能增强分类器对匿名化图像纹理偏移的鲁棒性。}
+\field{从零训练}{双分支分类与对比损失可在轻量骨干（如 ResNet-18/34）上从零训练；需前端提取面部关键点。}
+\field{边界}{在 48×48 极低分辨率灰度图上关键点检测误差增大，需评估关键点定位精度对邻域构建的影响。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/ICCV2023/html/Wu_LA-Net_Landmark-Aware_Learning_for_Reliable_Facial_Expression_Recognition_under_Label_ICCV_2023_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/hw-tony/LA-Net}}\par}
+\endgroup\paperend
+
+\paperstart{R048}{SCN}
+{\large\bfseries Suppressing Uncertainties for Large-Scale Facial Expression Recognition\par}
+{\small\color{Muted}2020 · CVPR 2020 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{提出自愈网络（Self-Cure Network），通过自注意力评估样本置信度权重、正则化权重排名，并对低置信度底部样本执行动态重标注。}
+\field{项目关联}{针对 FER-2013 存在大量模糊与歧义标注的特性，提供轻量高效的抗噪训练机制，可无缝挂载于任意从零训练的 CNN 骨干末端。}
+\field{从零训练}{模块仅包含全连接注意力加权与损失修正，不依赖外部预训练组件，极适合从零训练。}
+\field{边界}{重标注阈值与起始轮次对早期分类器收敛质量敏感，需在常规交叉熵预热若干轮后再开启重标注分支。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content_CVPR_2020/html/Wang_Suppressing_Uncertainties_for_Large-Scale_Facial_Expression_Recognition_CVPR_2020_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R049}{CLEX}
+{\large\bfseries CLEX: Complementary Label Exchange Learning for Noisy Facial Expression Recognition\par}
+{\small\color{Muted}2026 · CVPR 2026 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{在同一图像的随机增强视图之间交换非目标类别的互补预测知识，抑制易混淆表情类别间的噪声标签过拟合。}
+\field{项目关联}{2026 年前沿抗噪 FER 训练策略，有助于提升分类器在面对匿名化引起的边缘表情模糊时的预测稳定性。}
+\field{从零训练}{原论文采用 MS-Celeb-1M 预训练 ResNet-18；互补标签交换损失本身与骨干无关，可直接迁移至从零训练网络。}
+\field{边界}{主要优化训练期抗噪能力，对严重类不平衡（如 FER-2013 的 Disgust 类）仍需配合类别平衡采样或重加权。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2026/html/Wang_CLEX_Complementary_Label_Exchange_Learning_for_Noisy_Facial_Expression_Recognition_CVPR_2026_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R050}{Mamba-NWR}
+{\large\bfseries Noise-Robust Facial Expression Recognition via Mamba-Driven Neighbor Weight Refinement\par}
+{\small\color{Muted}2026 · ECCV 2026 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{利用交叉注意力估计特征空间近邻样本贡献，并通过状态空间模型（Mamba）动态精炼邻居标签分布权重以构建软监督信号。}
+\field{项目关联}{体现近年 FER 研究向动态标签分布学习与非局部特征关联演进的趋势。}
+\field{从零训练}{依赖高判别力的初始特征空间以检索有效近邻，从零随机初始化时早期特征邻域噪声较大。}
+\field{边界}{引入 Mamba 状态空间模块与近邻队列维护增加了训练复杂度，在 48×48 小尺寸图像上性价比低于轻量注意力网络。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://link.springer.com/chapter/10.1007/978-3-032-37232-1_18}}\par}
+\endgroup\paperend
+
+\paperstart{R051}{OTP-NS}
+{\large\bfseries Dynamic Label Noise Suppression with Optimal Teacher Pool for Facial Expression Recognition\par}
+{\small\color{Muted}2026 · CVPR 2026 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{维护历史最优教师模型池，结合类间相似度感知的动态标签平滑与置信度加权 logits 蒸馏，缓解单教师自训练的误差累积。}
+\field{项目关联}{其“类间相似度感知标签平滑”思想可直接支撑技术方案模块三中引入的 Label Smoothing（ε=0.1）抗过拟合策略。}
+\field{从零训练}{原论文基于 MS-Celeb-1M 预训练 ResNet-18；教师池蒸馏机制可在从零训练的轻量骨干上独立实现。}
+\field{边界}{同时维护多个教师模型副本会增加显存占用与训练耗时。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2026/html/Yang_Dynamic_Label_Noise_Suppression_with_Optimal_Teacher_Pool_for_Facial_CVPR_2026_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R052}{MPA-FER}
+{\large\bfseries Multimodal Prompt Alignment for Facial Expression Recognition\par}
+{\small\color{Muted}2025 · ICCV 2025 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{利用大语言模型生成多粒度面部动作文本描述，结合冻结 CLIP 编码器、可学习软提示与局部—全局跨模态原型对齐进行表情识别。}
+\field{项目关联}{利用开放域图文语义先验提升跨域泛化能力，适合作为评估匿名图像表情语义保持度的独立外部强评估器。}
+\field{从零训练}{强依赖预训练 CLIP 与 LLM 文本先验，属于预训练多模态迁移路线。}
+\field{边界}{CLIP 视觉编码器默认接收 224×224 RGB 图像，在 48×48 灰度图上需大幅上采样且存在域差距。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2506.21017}}\par}
+\endgroup\paperend
+
+\paperstart{R053}{POSTER++}
+{\large\bfseries POSTER++: A simpler and stronger facial expression recognition network\par}
+{\small\color{Muted}2025 · Pattern Recognition 158, 110951 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{通过窗口交叉注意力、精简双流（图像特征流与关键点特征流）多尺度融合机制，大幅降低原版 POSTER 的计算复杂度并提升精度。}
+\field{项目关联}{高精度双流预训练 FER 代表模型，适合作为预训练组（M3-P2）或检验匿名化几何—纹理协调性的强基线。}
+\field{从零训练}{默认加载 MS1MV2 预训练 IR-50 图像骨干与预训练 MobileFaceNet 关键点提取器，属于预训练路线。}
+\field{边界}{双骨干加 Transformer 跨注意力参数量较大，在无预训练权重、仅用 FER-2013 从零训练时易过拟合。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1016/j.patcog.2024.110951}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/Talented-Q/POSTER_V2}}\par}
+\endgroup\paperend
+
+\paperstart{R054}{DAN}
+{\large\bfseries Distract Your Attention: Multi-Head Cross Attention Network for Facial Expression Recognition\par}
+{\small\color{Muted}2023 · Biomimetics 8(2), 199 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{设计多头交叉注意力（空间注意力 + 通道注意力）与注意力分集正则化损失，强制网络同时捕获多个互补的面部局部表情区域。}
+\field{项目关联}{直接支撑技术方案模块三中引入空间与通道混合注意力（CBAM / 多头空间注意力）聚焦眉、眼、嘴局部区域的架构设计。}
+\field{从零训练}{注意力头部结构轻量，可挂载于从零训练的 ResNet-18/34 骨干，也可配合预训练权重微调。}
+\field{边界}{多注意力头数需根据特征图空间尺寸调整，48×48 输入在深层特征图空间分辨率较小时不宜设置过多注意力头。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.mdpi.com/2313-7673/8/2/199}}\par}
+\endgroup\paperend
+
+\paperstart{R055}{DDAMFN}
+{\large\bfseries A Dual-Direction Attention Mixed Feature Network for Facial Expression Recognition\par}
+{\small\color{Muted}2023 · Electronics 12(17), 3595 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{结合双向坐标注意力（Coordinate Attention）与混合深度可分离卷积构建轻量级特征提取网络，兼顾局部五官细节与长程空间依赖。}
+\field{项目关联}{计算开销低、结构紧凑，适合作为座舱实时表情识别的轻量级对照模型，并可视化原图与匿名图的空间注意力响应差异。}
+\field{从零训练}{骨干采用轻量混合卷积结构，支持在 FER-2013 上从零训练或基于预训练权重微调。}
+\field{边界}{轻量网络容量有限，在复杂光照或大幅姿态变化下的跨域泛化能力弱于大型预训练骨干。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.mdpi.com/2079-9292/12/17/3595}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/SainingZhang/DDAMFN}}\par}
+\endgroup\paperend
+
+\paperstart{R056}{LDLVA}
+{\large\bfseries Uncertainty-Aware Label Distribution Learning for Facial Expression Recognition\par}
+{\small\color{Muted}2023 · WACV 2023 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{基于不确定性感知的标签分布学习（LDL）建模单张人脸的复合情绪概率分布，并引入效价—唤醒度（VA）空间先验约束。}
+\field{项目关联}{支持技术方案在硬类别表情一致率（ECR）之外，采用预测概率分布的 Jensen-Shannon（JS）散度与余弦相似度衡量软分布保真度。}
+\field{从零训练}{标签分布学习分支可从零训练；完整 VA 联合约束需外部连续情感标签或预训练教师支持。}
+\field{边界}{FER-2013 原始标注为单一硬标签，需通过多视角预测或温度软化构造辅助分布目标。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/WACV2023/html/Le_Uncertainty-Aware_Label_Distribution_Learning_for_Facial_Expression_Recognition_WACV_2023_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/Fsoft-AIC/Label-Distribution-Learning-FER-TF}}\par}
+\endgroup\paperend
+
+\paperstart{R057}{POSTER}
+{\large\bfseries POSTER: A Pyramid Cross-Fusion Transformer Network for Facial Expression Recognition\par}
+{\small\color{Muted}2023 · ICCV Workshops 2023 (AMFG) · Workshop · P1\par}
+\begingroup\small
+\field{方法}{构建金字塔跨融合 Transformer，在多个尺度上对图像表观特征与面部关键点几何特征执行双向交叉注意力融合。}
+\field{项目关联}{展示表观纹理与几何结构双流互补对表情识别的增益，解释了为何匿名化模型同时保持几何形变与局部纹理能显著提升下游 FER 一致率。}
+\field{从零训练}{依赖预训练 IR-50 图像骨干与 MobileFaceNet 关键点提取器，其多尺度交叉融合模块可单独移植。}
+\field{边界}{原始金字塔 Transformer 计算量与参数量较大，实际实现优先参考其轻量化改进版 POSTER++（R053）。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/ICCV2023W/AMFG/html/Zheng_POSTER_A_Pyramid_Cross-Fusion_Transformer_Network_for_Facial_Expression_Recognition_ICCVW_2023_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/zczcwh/POSTER}}\par}
+\endgroup\paperend
+
+\paperstart{R058}{EAC}
+{\large\bfseries Learn From All: Erasing Attention Consistency for Noisy Label Facial Expression Recognition\par}
+{\small\color{Muted}2022 · ECCV 2022 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{利用随机局部擦除与水平翻转后的类激活图（CAM）一致性正则化，防止网络通过死记硬背单一局部伪影来拟合噪声标签。}
+\field{项目关联}{既为模块三提供抗噪注意力一致性正则化，也直接佐证了随机擦除（RandomErasing）与空间注意力结合对提升 FER 泛化性的有效性。}
+\field{从零训练}{损失函数仅依赖网络自身的空间激活图，无需外部辅助模型，适合嵌入从零训练的 ResNet 架构。}
+\field{边界}{擦除区域比例需适中，过大比例的随机擦除可能遮蔽关键的嘴角或眼周微表情线索。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.ecva.net/papers/eccv_2022/papers_ECCV/html/3977_ECCV_2022_paper.php}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/zyh-uaiaaaa/Erasing-Attention-Consistency}}\par}
+\endgroup\paperend
+
+\paperstart{R059}{Face2Exp}
+{\large\bfseries Face2Exp: Combating Data Biases for Facial Expression Recognition\par}
+{\small\color{Muted}2022 · CVPR 2022 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{构建元学习优化框架，利用大规模无表情标注的人脸识别数据集作为辅助域，动态校准表情识别模型的特征分布偏差。}
+\field{项目关联}{直接对应技术方案模块三预训练组（M3-P2）中“利用人脸识别预训练骨干（IR-50）向表情识别迁移以克服数据分布偏差”的设计。}
+\field{从零训练}{核心思想为跨任务特征迁移；也可利用模块一在 Pins 上自训练的身份骨干作为模块三的初始化权重进行内部迁移对照。}
+\field{边界}{双层元优化循环训练开销较大，常规实验中采用两阶段预训练加微调更为高效。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2022/html/Zeng_Face2Exp_Combating_Data_Biases_for_Facial_Expression_Recognition_CVPR_2022_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/danzeng1990/Face2Exp}}\par}
+\endgroup\paperend
+
+\paperstart{R060}{DMUE}
+{\large\bfseries Dive Into Ambiguity: Latent Distribution Mining and Pairwise Uncertainty Estimation for Facial Expression Recognition\par}
+{\small\color{Muted}2021 · CVPR 2021 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{通过多类别辅助分支挖掘样本潜在的软标签分布，并结合成对样本语义关系估计标注歧义度以动态调整监督权重。}
+\field{项目关联}{阐明自然表情普遍存在类别边界模糊（如 Fear 与 Surprise、Sad 与 Neutral），支持在评测匿名图像时考察 Top-2 一致率与概率分布距离。}
+\field{从零训练}{辅助分支仅在训练期启用，推理期零额外开销，可在从零训练的 CNN 骨干上直接实现。}
+\field{边界}{训练期需并行维护 C 个类别辅助分支，训练显存与时间开销随类别数线性增长。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2021/html/She_Dive_Into_Ambiguity_Latent_Distribution_Mining_and_Pairwise_Uncertainty_Estimation_CVPR_2021_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R061}{D³FER}
+{\large\bfseries D\textasciicircum{}3FER: Dual Channel and Dual Branch Network for Robust Facial Expression Recognition under Dual Challenges\par}
+{\small\color{Muted}2026 · CVPR 2026 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{设计双通道、双分支协同学习框架，同步应对输入图像的视觉退化扰动与训练集标签噪声双重挑战。}
+\field{项目关联}{匿名化生成过程本质上对原图引入了合成域偏移与轻微视觉扰动，该文为提升分类器对合成伪影的容忍度提供了思路。}
+\field{从零训练}{官方实现默认基于预训练 ResNet-18 骨干；双分支协同训练机制可在从零训练模型上裁剪应用。}
+\field{边界}{双分支特征队列与动态伪标签更新机制对超参数较敏感。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/CVPR2026/html/Tang_D3FER_Dual_Channel_and_Dual_Branch_Network_for_Robust_Facial_CVPR_2026_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/D3FER/D3FER}}\par}
+\endgroup\paperend
+
+\clearpage\section{05 细粒度表情与视频}
+
+{\small\color{Muted}9篇。从离散七分类扩展至面部动作单元（AU）、三维表情形变、连续效价—唤醒度（VA）及时序动态表情分析。}
+
+\paperstart{R062}{LibreFace}
+{\large\bfseries LibreFace: An Open-Source Toolkit for Deep Facial Expression Analysis\par}
+{\small\color{Muted}2024 · WACV 2024 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{集成面部关键点对齐、12 类核心 AU 检测、AU 强度回归与离散表情识别的轻量级开源工具箱，采用模型蒸馏兼顾精度与实时性。}
+\field{项目关联}{可直接作为模块二匿名化效果的独立第三方细粒度评估器，定量计算原图与匿名图在 12 个面部动作单元上的强度余弦相似度。}
+\field{从零训练}{作为固定外部评测工具直接调用公开权重，与被测系统的训练过程完全解耦。}
+\field{边界}{蒸馏轻量模型在极端侧脸或严重模糊图像上的 AU 回归精度会有所下降。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content/WACV2024/html/Chang_LibreFace_An_Open-Source_Toolkit_for_Deep_Facial_Expression_Analysis_WACV_2024_paper.html}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/ihp-lab/LibreFace}}\par}
+\endgroup\paperend
+
+\paperstart{R063}{EMOCA}
+{\large\bfseries EMOCA: Emotion Driven Monocular Face Capture and Animation\par}
+{\small\color{Muted}2022 · CVPR 2022 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{在单目三维人脸重建（DECA）基础上引入深度情感感知一致性损失，大幅提升重建 3DMM 表情参数对真实情绪状态的还原度。}
+\field{项目关联}{指出传统 3DMM 仅靠关键点重投影误差会导致表情僵硬，证明在三维几何引导匿名化（M2-S2）中必须联合施加深度表情感知特征损失。}
+\field{从零训练}{预训练 EMOCA 编码器可用于提取高精度 3D 表情系数或作为独立三维情感评估器。}
+\field{边界}{3D 渲染与重投影管线计算开销较大，训练期可仅复用其轻量级表情编码分支。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2204.11312}}\par}
+\endgroup\paperend
+
+\paperstart{R064}{LibreFace 2.0}
+{\large\bfseries LibreFace 2.0: A Generalizable Facial Expression Analysis Toolkit Leveraging Synthetic Data\par}
+{\small\color{Muted}2026 · FG 2026 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{利用扩散合成身份结合真实 AU 运动驱动扩充跨人口属性训练数据，显著提升 LibreFace 在不同肤色、年龄及合成人脸域上的泛化精度。}
+\field{项目关联}{由于其训练数据包含生成模型合成人脸，LibreFace 2.0 对生成式匿名图像的域偏移具有更强的适应性，非常适合作为独立细粒度评测器。}
+\field{从零训练}{作为外部独立评估工具直接使用其开源权重。}
+\field{边界}{属于评测与分析工具箱，不提供图像匿名化生成功能。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1109/FG67764.2026.11556988}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/ihp-lab/LibreFace}}\par}
+\endgroup\paperend
+
+\paperstart{R065}{ME-GraphAU}
+{\large\bfseries Learning Multi-dimensional Edge Feature-based AU Relation Graph for Facial Action Unit Recognition\par}
+{\small\color{Muted}2022 · IJCAI 2022 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{将不同面部动作单元（AU）建模为图节点，学习多维有向边特征以捕获眉、眼、鼻、嘴肌肉群协同运动的拓扑依赖关系。}
+\field{项目关联}{启发在评估或约束匿名图像表情时，不仅考察局部器官外观，还需维持各面部区域之间的肌肉协同关系。}
+\field{从零训练}{图神经网络模块可从零训练，但完整训练需 BP4D 或 DISFA 等具备逐帧 AU 标注的数据集。}
+\field{边界}{FER-2013 不包含真值 AU 标注，该项目模型主要用于提供预训练 AU 特征提取与独立评测。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.ijcai.org/proceedings/2022/173}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/CVI-SZU/ME-GraphAU}}\par}
+\endgroup\paperend
+
+\paperstart{R066}{DECA}
+{\large\bfseries Learning an Animatable Detailed 3D Face Model from In-The-Wild Images\par}
+{\small\color{Muted}2021 · ACM TOG (SIGGRAPH 2021) · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{从单张自然图像回归 FLAME 三维人脸模型的身份形状参数、表情形变参数、刚体姿态、光照以及受表情调制的动态高频皱纹位移图。}
+\field{项目关联}{技术方案模块二（3DMM-SPADE-GAN 与 3DMM-ControlNet）的核心几何先验基础：锁定表情参数与姿态光照，将身份形状参数置零或替换为虚拟身份。}
+\field{从零训练}{作为固定前端三维参数提取组件使用其预训练编码器。}
+\field{边界}{线性参数分组在物理上仍存在微弱耦合，极端大笑或皱眉的位移图中可能残留局部皮肤纹理特征，需仅保留低频几何投影。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2012.04012}}\par}
+\endgroup\paperend
+
+\paperstart{R067}{EmoNet}
+{\large\bfseries Estimation of continuous valence and arousal levels from faces in naturalistic conditions\par}
+{\small\color{Muted}2021 · Nature Machine Intelligence 3, 207–218 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{构建联合预测 8 类离散情绪、连续效价（Valence）与唤醒度（Arousal）的深度网络，并提供中间层情感感知特征度量。}
+\field{项目关联}{广泛用于三维人脸重建与人脸匿名化的外部情感感知评估器，可同时输出离散一致率与连续 VA 均方根误差。}
+\field{从零训练}{作为固定外部情感评估器直接加载公开预训练权重。}
+\field{边界}{在 AffectNet 上训练，对低分辨率或灰度图像的输入需先执行标准色彩与尺寸适配。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.nature.com/articles/s42256-020-00280-0}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/face-analysis/emonet}}\par}
+\endgroup\paperend
+
+\paperstart{R068}{EmoCLIP}
+{\large\bfseries EmoCLIP: A Vision-Language Method for Zero-Shot Video Facial Expression Recognition\par}
+{\small\color{Muted}2024 · FG 2024 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{基于 CLIP 视觉语言架构引入样本级文本描述与时序建模，实现跨数据集零样本动态表情识别。}
+\field{项目关联}{提供跨数据集、无需目标域微调的零样本表情评估思路，可用于检验匿名图像在通用视觉语言空间中的情绪语义保持度。}
+\field{从零训练}{依赖大规模预训练 CLIP 模型，属于外部预训练评估与扩展参考。}
+\field{边界}{针对视频片段设计，在单张静态图像且类别定义存在细微差异时，零样本分类准确率低于有监督微调模型。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://ieeexplore.ieee.org/document/10581982/}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/NickyFot/EmoCLIP}}\par}
+\endgroup\paperend
+
+\paperstart{R069}{DFER-CLIP}
+{\large\bfseries Prompting Visual-Language Models for Dynamic Facial Expression Recognition\par}
+{\small\color{Muted}2023 · BMVC 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{在 CLIP 图像编码器顶部接入时序 Transformer，并利用 LLM 生成的面部肌肉运动文本描述与可学习提示词进行动态表情分类。}
+\field{项目关联}{为座舱连续视频监控场景下的动态表情识别与跨模态语义提示设计提供参考。}
+\field{从零训练}{依赖预训练 CLIP 编码器与 LLM 文本先验。}
+\field{边界}{面向多帧视频序列分类，不适用于单帧静态 FER-2013 主实验。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2308.13382}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/zengqunzhao/DFER-CLIP}}\par}
+\endgroup\paperend
+
+\paperstart{R070}{MAE-DFER}
+{\large\bfseries MAE-DFER: Efficient Masked Autoencoder for Self-supervised Dynamic Facial Expression Recognition\par}
+{\small\color{Muted}2023 · ACM Multimedia 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{设计局部—全局时空 Transformer 与高比例视频掩码自编码重建任务，在大规模无标注人脸视频上进行自监督预训练。}
+\field{项目关联}{直接启发技术方案模块三预训练组（M3-P2）中“采用人脸无标注图像掩码自编码（MAE-Face）预训练 ViT 再微调 FER”的自监督路线。}
+\field{从零训练}{支持在 CelebA-HQ 或 Pins 无表情标签数据上从零执行 MAE 自监督预训练，再迁移至 FER-2013 微调。}
+\field{边界}{原版面向三维时空视频块（Tubelet），在静态图像任务中需退化为二维图像块掩码自编码（2D MAE）。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2307.02227}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/sunlicai/MAE-DFER}}\par}
+\endgroup\paperend
+
+\clearpage\section{06 身份识别}
+
+{\small\color{Muted}12篇。涵盖深度人脸识别核心度量学习损失（ArcFace、AdaFace、CosFace 等）与骨干架构，构建模块一主模型与多强度隐私攻击评估器序列。}
+
+\paperstart{R071}{AdaFace}
+{\large\bfseries AdaFace: Quality Adaptive Margin for Face Recognition\par}
+{\small\color{Muted}2022 · CVPR 2022 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{利用批归一化后的特征向量 L2 范数近似表征图像清晰度质量，动态调整角度裕度与加性余弦裕度，降低低质量不可辨认样本的梯度惩罚。}
+\field{项目关联}{技术方案模块一的核心损失函数之一。由于部分匿名化基线（如滤波或低分辨率生成）会产生图像退化，AdaFace 对模糊和合成退化图像具备更强的重识别穿透力。}
+\field{从零训练}{损失函数可直接在 Pins 数据集上从零训练（M1-S2）；同时其 MS1MV3 预训练模型可作为高强度黑盒审计器（M1-P2）。}
+\field{边界}{特征范数统计量依赖批次内的均值与标准差滑动估计，训练时需保持较大的批大小（如 Batch Size ≥64）。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2204.00964}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/mk-minchul/AdaFace}}\par}
+\endgroup\paperend
+
+\paperstart{R072}{ArcFace}
+{\large\bfseries ArcFace: Additive Angular Margin Loss for Deep Face Recognition\par}
+{\small\color{Muted}2019 · CVPR 2019 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{将特征向量与分类权重同时投影至单位超球面，在目标类别的夹角 θ\textsubscript{y} 上直接增加常数测地线角度裕度 m，强化类内紧致度与类间间隔。}
+\field{项目关联}{模块一身份识别与模块二正交身份抑制损失的首选基准架构，同时支持闭集 1:N 分类与开集 1:1 余弦相似度验证。}
+\field{从零训练}{数学形式简洁稳定，既支持在 Pins 上配合 MobileFaceNet/ResNet-50 从零训练（M1-S1），也支持加载预训练权重微调（M1-P1/P2）。}
+\field{边界}{在小规模从零训练数据集上若初始角度裕度 m 过大可能阻碍早期收敛，需配合缩放因子 s=32 或渐进预热策略。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1801.07698v3}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/deepinsight/insightface/tree/master/recognition/arcface_torch}}\par}
+\endgroup\paperend
+
+\paperstart{R073}{FaceNet}
+{\large\bfseries FaceNet: A Unified Embedding for Face Recognition and Clustering\par}
+{\small\color{Muted}2015 · CVPR 2015 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{通过在线困难三元组挖掘（Online Hard Triplet Mining）直接优化欧氏/超球面嵌入空间，使同人距离小于异人距离至少一个间隔 α。}
+\field{项目关联}{奠定人脸嵌入空间开集度量验证（1:1 TAR@FAR、1:N 检索）的方法基础，也可用于构造适应性对比重识别攻击。}
+\field{从零训练}{支持从零训练，但在中小型数据集上收敛速度与特征分离度通常不及基于分类代理权重的 ArcFace。}
+\field{边界}{三元组损失对批次采样策略与难例挖掘阈值高度敏感，易在噪声样本上发生模型坍塌。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1503.03832}}\par}
+\endgroup\paperend
+
+\paperstart{R074}{DQM-Face}
+{\large\bfseries Learning to Attract and Repel: Dual Quality Margin Learning for Face Recognition (DQM-Face)\par}
+{\small\color{Muted}2026 · ECCV 2026 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{结合特征模长与空间语义注意力联合估计图像质量，同步动态调节类内吸引间隔与类间排斥间隔。}
+\field{项目关联}{2026 年质量感知人脸识别代表工作，可用于分析匿名化引起的局部伪影如何同时影响类内聚集与类间判别边界。}
+\field{从零训练}{损失函数支持从零训练，亦可加载其公开的 MS1MV2 预训练权重作为外部独立评估器。}
+\field{边界}{相比单超参数的 ArcFace，双质量间隔引入了额外的注意力质量评估分支与超参数调优成本。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2609.02644}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/RAIB-group/DQM-Face}}\par}
+\endgroup\paperend
+
+\paperstart{R075}{LVFace}
+{\large\bfseries LVFace: Progressive Cluster Optimization for Large Vision Models in Face Recognition\par}
+{\small\color{Muted}2025 · ICCV 2025 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{针对大型 Vision Transformer 身份识别训练，提出包含负类采样、类中心动量稳定与后期决策边界细化的渐进式聚类优化策略。}
+\field{项目关联}{支撑技术方案模块一预训练组（M1-P2）中引入 ViT 架构（如 Swin-Face / ViT-Face）作为异构识别器，检验基于 CNN 监督训练的匿名器是否存在跨架构隐私泄漏。}
+\field{从零训练}{面向超大规模数据集与大模型设计，在项目中适合作为预训练外部强攻击评估器。}
+\field{边界}{大型 ViT 缺乏卷积局部归纳偏置，不适合在仅 1.7 万张图像的 Pins 数据集上从零随机初始化训练。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2501.13420}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/bytedance/LVFace}}\par}
+\endgroup\paperend
+
+\paperstart{R076}{ElasticFace}
+{\large\bfseries ElasticFace: Elastic Margin Loss for Deep Face Recognition\par}
+{\small\color{Muted}2022 · CVPR Workshops 2022 (Biometrics) · Workshop · P1\par}
+\begingroup\small
+\field{方法}{在每次迭代中从高斯分布 N(m, σ\textsuperscript{2}) 随机采样角度或余弦间隔，放松固定间隔对类内方差不一致类别的刚性约束。}
+\field{项目关联}{仅需在 ArcFace/CosFace 基础上增加一行正态分布采样代码，适合作为模块一损失函数消融对照与多样化独立评估器。}
+\field{从零训练}{零额外参数开销，非常适合在 Pins 数据集上从零训练。}
+\field{边界}{随机间隔标准差 σ 需控制在较小范围（如 0.05），在小规模闭集数据上与标准 ArcFace 的精度差距较小。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2109.09416}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/fdbtrs/ElasticFace}}\par}
+\endgroup\paperend
+
+\paperstart{R077}{MagFace}
+{\large\bfseries MagFace: A Universal Representation for Face Recognition and Quality Assessment\par}
+{\small\color{Muted}2021 · CVPR 2021 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{设计随特征向量模长单调递增的自适应角度间隔与模长正则项，使特征向量的 L2 范数直接反映人脸图像的可识别质量分数。}
+\field{项目关联}{其输出的特征模长可作为诊断指标，区分匿名化图像识别率下降究竟源于“成功替换为新身份（高模长、低余弦相似度）”还是“图像严重损坏无法提取人脸特征（极低模长）”。}
+\field{从零训练}{支持从零训练，其公开预训练模型亦可直接用于匿名图像的生物特征质量审计。}
+\field{边界}{模长惩罚权重与上下界参数需与骨干网络匹配，否则易导致特征模长坍缩至下界。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2103.06627}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/IrvingMeng/MagFace}}\par}
+\endgroup\paperend
+
+\paperstart{R078}{CurricularFace}
+{\large\bfseries CurricularFace: Adaptive Curriculum Learning Loss for Deep Face Recognition\par}
+{\small\color{Muted}2020 · CVPR 2020 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{将课程学习融入角度间隔损失，训练早期侧重简单样本，后期通过滑动平均阈值自适应增大对困难负类样本的余弦权重惩罚。}
+\field{项目关联}{可用于训练对姿态偏转与局部外观变化更敏感的困难样本识别器，增强模块一评估器的攻击判别力。}
+\field{从零训练}{无额外网络参数，支持在 Pins 数据集上从零训练。}
+\field{边界}{若数据集中存在清洗不彻底的错误身份标签，后期强调困难样本的机制可能放大噪声样本梯度。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2004.00288}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/HuangYG123/CurricularFace}}\par}
+\endgroup\paperend
+
+\paperstart{R079}{CosFace}
+{\large\bfseries CosFace: Large Margin Cosine Loss for Deep Face Recognition\par}
+{\small\color{Muted}2018 · CVPR 2018 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{对特征向量与权重归一化后，直接在目标类别的余弦值 cos θ\textsubscript{y} 上减去常数裕度 m（即 cos θ\textsubscript{y} − m）。}
+\field{项目关联}{在模块二训练生成器时使用预训练 CosFace/ArcFace 提供身份正交约束，在模块一评测时使用另一不同损失训练的识别器，可有效避免同源损失过拟合。}
+\field{从零训练}{无需反三角函数计算，数值稳定性极高，非常适合从零训练。}
+\field{边界}{余弦空间的线性裕度在不同角度区间的测地线惩罚不均匀，但实际识别精度与 ArcFace 非常接近。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1801.09414}}\par}
+\endgroup\paperend
+
+\paperstart{R080}{TransFace++}
+{\large\bfseries TransFace++: Rethinking the Face Recognition Paradigm with a Focus on Accuracy, Efficiency, and Security\par}
+{\small\color{Muted}2025 · IEEE TPAMI 47(5) · 期刊论文 · P2\par}
+\begingroup\small
+\field{方法}{系统扩展基于 Vision Transformer 的人脸识别架构，结合局部 Token 熵难例挖掘与字节流安全输入机制，兼顾高精度与模板安全。}
+\field{项目关联}{提供基于 ViT 架构的现代人脸识别设计规范，支撑模块一中 CNN 与 ViT 跨架构识别器的对比实验。}
+\field{从零训练}{原模型基于大规模人脸库训练，适合作为预训练 ViT 识别器参考。}
+\field{边界}{其安全性设计侧重保护识别系统的输入与特征模板，不同于本项目的图像级视觉脱敏任务。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2308.10133v2}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/DanJun6737/TransFace_pp}}\par}
+\endgroup\paperend
+
+\paperstart{R081}{TransFace}
+{\large\bfseries TransFace: Calibrating Transformer Training for Face Recognition from a Data-Centric Perspective\par}
+{\small\color{Muted}2023 · ICCV 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{提出保留面部五官拓扑结构的局部块交换数据增强（EH-Aug），并利用局部 Token 信息熵度量样本难度以动态调节间隔损失。}
+\field{项目关联}{解释了为何在训练 ViT 人脸识别模型时不能照搬 ImageNet 的大面积 Mixup/CutMix（会破坏人脸身份结构），指导模块一 ViT 组的正确数据增强配置。}
+\field{从零训练}{数据增强与熵加权机制可直接采用，但 ViT 骨干在 Pins 上需加载预训练权重微调（M1-P1/P2）。}
+\field{边界}{在小规模数据集上从零训练纯 ViT 极易过拟合，必须配合预训练权重或卷积混合架构。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2308.10133v1}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/DanJun6737/TransFace}}\par}
+\endgroup\paperend
+
+\paperstart{R082}{SphereFace}
+{\large\bfseries SphereFace: Deep Hypersphere Embedding for Face Recognition\par}
+{\small\color{Muted}2017 · CVPR 2017 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{首次将特征与权重约束在超球面上，引入乘性角度间隔 cos(mθ\textsubscript{y}) 构建大间隔角度 Softmax 损失。}
+\field{项目关联}{奠定超球面角度度量学习的理论基础，与 CosFace、ArcFace、AdaFace 共同构成模块一理论综述的技术演进脉络。}
+\field{从零训练}{支持从零训练，但乘性角度函数存在多周期非单调区间，需与标准 Softmax 加权退火联合优化。}
+\field{边界}{优化稳定性不及后续的加性角度间隔（ArcFace），实际代码实现以 ArcFace 与 AdaFace 为主。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1704.08063}}\par}
+\endgroup\paperend
+
+\clearpage\section{07 隐私攻击与评估}
+
+{\small\color{Muted}9篇。研究针对人脸匿名化系统的适应性重识别攻击、逆向重建攻击、侧通道识别与严格评测方法论。}
+
+\paperstart{R083}{FaceLinkGen}
+{\large\bfseries FaceLinkGen: A Re-evaluation of Identity Leakage in Privacy-Preserving Face Recognition and Face Anonymization Systems Using Simple Distillation\par}
+{\small\color{Muted}2026 · arXiv:2602.02914v4 · 预印本 · P0\par}
+\begingroup\small
+\field{方法}{利用成对的“原始图像—脱敏图像”训练轻量级特征蒸馏网络，将匿名图像的特征直接回归对齐至原图的预训练 ArcFace 身份嵌入，实现跨脱敏域的身份关联攻击。}
+\field{项目关联}{直接指导项目设计适应性白盒/灰盒攻击实验：检验当攻击者获知匿名化算法并拥有配对训练样本时，能否从匿名图中蒸馏恢复出原始身份特征。}
+\field{从零训练}{蒸馏攻击网络可在 Pins 训练集生成的原图—匿名图配对样本上从零训练，并在留出测试集上评估重识别率。}
+\field{边界}{该攻击主要针对确定性映射或残留固定几何/纹理线索的脱敏模型；引入真正随机采样的多虚拟身份（z\textsubscript{virt}）是抵御此类蒸馏关联的关键。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2602.02914v4}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/weathon/FaceLinkGenRelease}}\par}
+\endgroup\paperend
+
+\paperstart{R084}{A False Sense of Privacy}
+{\large\bfseries A False Sense of Privacy: Towards a Reliable Evaluation Methodology for the Anonymization of Biometric Data\par}
+{\small\color{Muted}2024 · PoPETs 2024(1), 116–132 · 期刊论文 · P0\par}
+\begingroup\small
+\field{方法}{系统证明许多匿名化论文因使用未适配合成域的弱识别器、未隔离训练/测试集的监督网络而严重高估了隐私保护效果，提出包含匿名域微调攻击者的分级威胁模型。}
+\field{项目关联}{项目评价协议的核心理论依据：要求将生成训练期使用的辅助身份编码器与评测期的模块一识别器严格隔离，并增设在匿名图上微调识别器的适应性重识别实验。}
+\field{从零训练}{评测方法论可直接应用于本项目从零训练与预训练各组识别模型。}
+\field{边界}{侧重评估协议与威胁模型构建，本身不提出新的匿名化生成器。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://crysp.petsymposium.org/popets/2024/popets-2024-0008.php}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/kit-ps/seba}}\par}
+\endgroup\paperend
+
+\paperstart{R085}{Fantômas}
+{\large\bfseries Fantômas: Understanding Face Anonymization Reversibility\par}
+{\small\color{Muted}2024 · PoPETs 2024(4), 24–43 · 期刊论文 · P0\par}
+\begingroup\small
+\field{方法}{系统形式化并测试人脸匿名化的可逆性（Reversibility），通过训练逆向重建网络或拟合潜空间逆变换，从匿名图像中恢复原始人脸后再执行身份识别。}
+\field{项目关联}{揭示在直接用识别器测试匿名图之外，还可训练从 I\textsubscript{anon} → I\textsubscript{orig} 的逆向重建攻击网络，检验匿名器是否只是对身份特征做了可逆编码隐藏。}
+\field{从零训练}{可在训练集配对样本上从零训练一个小型 U-Net 逆向重建网络作为强化攻击实验。}
+\field{边界}{逆向重建攻击的成功率取决于匿名化映射的随机熵大小，完全擦除内脸并注入高熵随机虚拟身份的方法更能抵御逆向重建。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://petsymposium.org/popets/2024/popets-2024-0105.php}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/kit-ps/seba}}\par}
+\endgroup\paperend
+
+\paperstart{R086}{SEBA}
+{\large\bfseries SEBA: Strong Evaluation of Biometric Anonymizations\par}
+{\small\color{Muted}2024 · arXiv:2407.06648 · 技术报告 · P0\par}
+\begingroup\small
+\field{方法}{将分级攻击者（无知攻击者、知情重训攻击者、逆向重建攻击者）、多维度生物特征识别器与下游效用指标整合为模块化开源评测框架。}
+\field{项目关联}{提供将“固定模型评测（无知攻击者）”与“重训练/微调评测（适应性知情攻击者）”分层组织的实验表格规范。}
+\field{从零训练}{评估架构与威胁分级设计可直接采纳。}
+\field{边界}{部分内置大型评测器依赖固定分辨率与预训练权重，跨分辨率数据集评测时需统一前端对齐管线。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2407.06648}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/kit-ps/seba}}\par}
+\endgroup\paperend
+
+\paperstart{R087}{Poisoning Critique}
+{\large\bfseries Data Poisoning Won't Save You From Facial Recognition\par}
+{\small\color{Muted}2022 · ICLR 2022 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{系统评估 Fawkes、LowKey 等对抗扰动/数据投毒类面部隐私工具，证明当攻击者采用更先进的预训练模型或对抗鲁棒训练时，微小像素扰动的保护效果接近失效。}
+\field{项目关联}{从理论上论证了为何本项目必须采用“生成式深度特征解耦与虚拟身份重合成”，而不能采用对抗样本微扰动（人眼仍可辨认且跨模型易失效）。}
+\field{从零训练}{直接支撑使用多代际、跨架构（CNN 与 ViT）识别器交叉检验匿名化有效性的实验设计。}
+\field{边界}{批判对象为 L\textsubscript{p} 范数有界的对抗微扰动方法，而非彻底改变面部几何与纹理的生成式去身份化。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2106.14851}}\par}
+\endgroup\paperend
+
+\paperstart{R088}{p-Blend}
+{\large\bfseries p-Blend: Privacy- and Utility-Preserving Blendshape Perturbation Against Re-Identification Attacks in Virtual Reality\par}
+{\small\color{Muted}2025 · IEEE TVCG 31(11), 9592–9602 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{证明即使完全不含面部图像、仅传输 3D 面部表情形变系数（Blendshapes / 3DMM 表情参数），攻击者仍可通过运动分布特征重识别用户身份，并提出保效用的参数平滑扰动机制。}
+\field{项目关联}{对技术方案中的 3DMM 几何解耦路线具有重要指导意义：说明单纯将 α\textsubscript{shape} 置零而原封不动保留 β\textsubscript{exp} 仍可能存在微弱几何泄漏，支持在生成器中引入深度特征空间的正交约束。}
+\field{从零训练}{其基于参数向量直接训练多层感知机（MLP）分类身份的审计方法，可用于快速量化 3DMM 表情系数或 2D 关键点坐标自身的身份泄漏率。}
+\field{边界}{研究对象为连续时序 VR 骨骼参数流，单帧静态图像中的表情参数统计泄漏量低于长时序运动轨迹。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1109/TVCG.2025.3616736}}\par}
+\par{\raggedright\textcolor{LinkBlue}{代码：}{\footnotesize\url{https://github.com/jingwei1016/p-Blend}}\par}
+\endgroup\paperend
+
+\paperstart{R089}{Safe Fakes}
+{\large\bfseries Safe Fakes: Evaluating Face Anonymizers for Face Detectors\par}
+{\small\color{Muted}2021 · FG 2021 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{系统评测传统模糊/马赛克与生成式 GAN 匿名化对人脸检测器的影响，发现 FID/SSIM 等图像质量指标与下游视觉任务性能并不总是正相关。}
+\field{项目关联}{支持在评价协议中单独列出“匿名图像人脸再检测成功率（Face Detection Rate）”，验证生成图像是否保持完整合法的面部拓扑结构。}
+\field{从零训练}{评测流程可直接复用，利用前端 RetinaFace 检测器统计匿名图像的检出率与关键点置信度。}
+\field{边界}{该文下游任务为人脸检测而非表情识别，表情识别对五官内部细微形变的要求远高于边界框检测。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2104.11721}}\par}
+\endgroup\paperend
+
+\paperstart{R090}{Vec2Face}
+{\large\bfseries Vec2Face: Unveil Human Faces From Their Blackbox Features in Face Recognition\par}
+{\small\color{Muted}2020 · CVPR 2020 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{仅凭黑盒人脸识别器输出的高维身份特征向量，通过特征蒸馏与条件 BiGAN 逆向重建出与原人高度相似的人脸图像。}
+\field{项目关联}{证明若匿名图像的深度身份特征向量与原图的余弦相似度未被压低至随机正交水平（cos θ ≈ 0），攻击者即可从残余特征向量逆向还原出原始真实面貌。}
+\field{从零训练}{为其理论结论提供支撑，凸显在模块二损失函数中直接最小化 |cos(e\textsubscript{orig}, e\textsubscript{anon})| 的必要性。}
+\field{边界}{针对未脱敏的原始身份特征向量反演，当匿名图像特征已被推向正交或虚拟身份方向时，反演结果将对应虚拟身份而非原人。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2003.06958}}\par}
+\endgroup\paperend
+
+\paperstart{R091}{Faceless Person Recognition}
+{\large\bfseries Faceless Person Recognition: Privacy Implications in Social Media\par}
+{\small\color{Muted}2016 · ECCV 2016 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{证明即使将人脸框完全遮挡或涂黑，深度网络仍可凭借发型、颈部、衣着及场景背景实现较高精度的闭集人物重识别。}
+\field{项目关联}{极其关键的实验控制结论：Pins 数据集若保留原始发型与背景而仅修改内脸，分类器会走“发型/背景捷径”导致匿名后识别率虚高。支持技术方案中统一对原图与匿名图执行紧致五点仿射对齐裁剪或同步扰动背景的设计。}
+\field{从零训练}{可通过对比“全图输入识别器”与“112×112 紧致内脸输入识别器”的重识别率，定量展示上下文旁路泄漏效应。}
+\field{边界}{发际线、耳朵与衣着属于面部以外的上下文准标识符，在标准人脸识别基准中应通过紧致人脸对齐裁剪予以隔离或由全脸生成器统一重绘。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1607.08438}}\par}
+\endgroup\paperend
+
+\clearpage\section{08 形式化隐私与相邻保护}
+
+{\small\color{Muted}8篇。涵盖差分隐私（DP）、k-匿名（k-Same）等形式化隐私机制及对抗扰动滤镜，用于理论对比与方法演进梳理。}
+
+\paperstart{R092}{IdentityDP}
+{\large\bfseries IdentityDP: Differential Private Identification Protection for Face Images\par}
+{\small\color{Muted}2022 · Neurocomputing 497, 145–159 · 期刊论文 · P0\par}
+\begingroup\small
+\field{方法}{采用双编码器解耦人脸身份特征与属性特征，在身份特征向量上注入满足度量差分隐私（ε-dP）的拉普拉斯噪声，再与属性特征融合解码重建图像。}
+\field{项目关联}{架构与本项目的隐空间解耦 GAN（AAD-GAN）高度相通，提供了将“随机虚拟身份替换”替换为“可控隐私预算 ε 的差分隐私特征加噪”以绘制连续隐私—效用曲线的实现方案。}
+\field{从零训练}{网络由对称编码器与自适应融合生成器组成，结构轻量，支持在 CelebA-HQ 上从零训练。}
+\field{边界}{差分隐私保证定义在有界身份特征向量空间上；若属性分支发生身份泄漏，则会削弱端到端图像输出的实际隐私水平。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2103.01745}}\par}
+\endgroup\paperend
+
+\paperstart{R093}{k-Same-Net}
+{\large\bfseries k-Same-Net: k-Anonymity with Generative Deep Neural Networks for Face Deidentification\par}
+{\small\color{Muted}2018 · Entropy 20(1), 60 · 期刊论文 · P0\par}
+\begingroup\small
+\field{方法}{将经典 k-匿名聚类机制与深度生成网络结合，在身份簇内计算 k 个身份的混合表示，并显式注入原始图像的表情参数以驱动生成器合成清晰人脸。}
+\field{项目关联}{早期直接将“生成式人脸 k-匿名”与“面部表情识别（FER）效用保留”结合的代表作，解决了传统像素级 k-Same 均值模糊破坏表情的问题。}
+\field{从零训练}{生成器采用紧凑反卷积架构，支持从零训练。}
+\field{边界}{严格依赖闭集已知身份簇的预划分，对开放集单张未知身份图像的实时流式泛化能力不及随机虚拟身份采样架构。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.mdpi.com/1099-4300/20/1/60}}\par}
+\endgroup\paperend
+
+\paperstart{R094}{DP-Image}
+{\large\bfseries DP-Image: Differential Privacy for Image Data in Feature Space\par}
+{\small\color{Muted}2021 · arXiv:2103.07073 · 预印本 · P1\par}
+\begingroup\small
+\field{方法}{针对像素级加噪导致图像完全不可用的问题，在生成模型的语义特征空间定义基于特征距离的度量差分隐私（Metric-DP），通过校准特征敏感度注入随机扰动。}
+\field{项目关联}{为在隐空间对身份特征施加随机高斯/拉普拉斯扰动提供了度量差分隐私的数学表述与敏感度裁剪规范（L2 归一化限制特征有界性）。}
+\field{从零训练}{特征L2裁剪与加噪算子零参数开销，可直接嵌入任意自编码或 GAN 架构的身份瓶颈层。}
+\field{边界}{特征空间 ε-Metric-DP 的保护半径取决于编码器将不同身份映射至特征空间的紧致程度。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2103.07073}}\par}
+\endgroup\paperend
+
+\paperstart{R095}{Image Obfuscation DP}
+{\large\bfseries Obfuscation of Images via Differential Privacy: From Facial Images to General Images\par}
+{\small\color{Muted}2021 · Peer-to-Peer Networking and Applications 14, 1705–1733 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{对比分析传统 k-Same、像素级差分隐私（如 PixelDP 块加噪）与生成空间差分隐私在身份隐藏率与视觉质量上的理论及实验差异。}
+\field{项目关联}{可直接引用其结论支撑技术方案模块二中“传统信号处理与像素级 DP 基线（M2-B0）难以兼顾高隐私与细微表情结构”的对比分析。}
+\field{从零训练}{像素级块均值加噪基线无需训练即可直接实现，作为模块二的下限对照基线。}
+\field{边界}{像素级差分隐私在合理隐私预算下会严重破坏眉眼与嘴部高频边缘，导致下游表情分类器退化。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://link.springer.com/article/10.1007/s12083-021-01091-9}}\par}
+\endgroup\paperend
+
+\paperstart{R096}{k-Same-Select}
+{\large\bfseries Integrating Utility into Face De-Identification\par}
+{\small\color{Muted}2006 · PET 2005 (LNCS 3856) · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{在执行 k-Same 人脸聚类平均前，先将图库按目标效用属性（如相同面部表情类别）划分为独立子集，仅在同表情簇内搜寻最近邻进行 k 人混合。}
+\field{项目关联}{首次在学术界明确提出“在消除人脸身份的同时保持面部表情（Utility-Preserving Face De-Identification）”这一核心研究问题，是报告引言与相关工作部分的必引溯源文献。}
+\field{从零训练}{基于 PCA/像素空间的同表情 k 近邻均值混合，无需深度网络训练即可实现为传统对照基线。}
+\field{边界}{像素或特征脸（Eigenface）线性叠加会产生明显的五官重影伪影，且要求推理期预先获知输入图像的表情类别。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://dataprivacylab.org/dataprivacy/projects/videoutility/index.html}}\par}
+\endgroup\paperend
+
+\paperstart{R097}{k-Same}
+{\large\bfseries Preserving Privacy by De-identifying Face Images\par}
+{\small\color{Muted}2005 · IEEE TKDE 17(2), 232–243 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{将数据库安全领域的 k-匿名理论首次引入人脸图像脱敏，通过将闭集中的每张人脸替换为与其最相似的 k 个不同身份图像的平均脸，保证闭集重识别概率不超过 1/k。}
+\field{项目关联}{人脸去身份化领域的开山之作，确立了“为什么高斯模糊和马赛克对机器识别器无效（Parrot 鹦鹉重识别攻击）”以及形式化去身份化的基本定义。}
+\field{从零训练}{像素或 PCA 空间 k 近邻平均可作为传统无训练基线直接实现。}
+\field{边界}{跨表情的 k 人像素平均会彻底抹平个体的瞬时表情特征，且理论界仅在闭集、单一图像且无辅助上下文假设下成立。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://doi.org/10.1109/TKDE.2005.32}}\par}
+\endgroup\paperend
+
+\paperstart{R098}{LowKey}
+{\large\bfseries LowKey: Leveraging Adversarial Attacks to Protect Social Media Users from Facial Recognition\par}
+{\small\color{Muted}2021 · ICLR 2021 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{集成多个预训练人脸识别骨干并引入高斯平滑预滤波，通过 LPIPS 感知距离约束生成对图像压缩与缩放具有鲁棒迁移性的对抗扰动滤镜。}
+\field{项目关联}{对抗扰动类隐私保护的代表方法，用于阐明“对抗攻击使机器分类器降分”与“生成式匿名化消除图像视觉与特征身份”在任务性质上的本质区别。}
+\field{从零训练}{基于现成识别器求解输入梯度，无需训练生成网络。}
+\field{边界}{输出图像在人眼视觉上仍是原人真实相貌，无法防止人工辨认或经过对抗训练的新型识别模型重识别。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2101.07922}}\par}
+\endgroup\paperend
+
+\paperstart{R099}{Fawkes}
+{\large\bfseries Fawkes: Protecting Privacy against Unauthorized Deep Learning Models\par}
+{\small\color{Muted}2020 · USENIX Security 2020 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{在用户发布照片前添加人类视觉难以察觉的像素级特征空间偏移（隐身斗篷扰动），对未经授权采集数据训练的人脸识别模型实施清洁标签数据投毒。}
+\field{项目关联}{与 LowKey（R098）及批判文献（R087）共同构成相关工作中“对抗/投毒路线 vs. 生成式去身份化路线”的完整技术对比论述。}
+\field{从零训练}{属于训练数据投毒工具，不涉及匿名人脸生成器训练。}
+\field{边界}{仅在攻击者使用被投毒照片训练识别模型时生效；对于已训练完毕的预训练人脸识别器及人眼观察均无匿名效果。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://www.usenix.org/conference/usenixsecurity20/presentation/shan}}\par}
+\endgroup\paperend
+
+\clearpage\section{09 生成模型基础}
+
+{\small\color{Muted}11篇。涵盖条件 GAN、StyleGAN、潜扩散模型（LDM）、ControlNet 与流匹配等核心生成架构与训练稳定机制。}
+
+\paperstart{R100}{StyleGAN2-ADA}
+{\large\bfseries Training Generative Adversarial Networks with Limited Data\par}
+{\small\color{Muted}2020 · NeurIPS 2020 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{提出自适应判别器增强（Adaptive Discriminator Augmentation, ADA），根据判别器过拟合启发式指标动态调节非泄漏数据增强概率 p，防止小样本训练下判别器记忆训练集。}
+\field{项目关联}{在 CelebA-HQ（3 万张图像）上从零训练高分辨率（256×256）匿名化 GAN 时，采用 ADA 非泄漏增强与 R\textsubscript{1} 梯度惩罚是保障生成器稳定收敛、避免模式崩溃的关键技术。}
+\field{从零训练}{专门针对有限数据集上的从零训练 GAN 设计，可直接集成至模块二多尺度判别器训练中。}
+\field{边界}{判别器增强变换仅作用于输入判别器的真假图像，且不能改变条件一致性判别所依赖的几何与表情语义。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://research.nvidia.com/publication/2020-12_training-generative-adversarial-networks-limited-data}}\par}
+\endgroup\paperend
+
+\paperstart{R101}{pix2pix}
+{\large\bfseries Image-to-Image Translation with Conditional Adversarial Networks\par}
+{\small\color{Muted}2017 · CVPR 2017 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{提出基于 U-Net 跳跃连接生成器与马尔可夫局部块判别器（PatchGAN）的通用条件图像到图像转换框架，结合条件对抗损失与 L1 重建损失训练。}
+\field{项目关联}{GANonymization（R010）等结构条件匿名器的底层生成框架；其多尺度 PatchGAN 判别器也是技术方案模块二从零训练 GAN 的标准判别器组件。}
+\field{从零训练}{网络轻量且收敛极快，非常适合从零随机初始化训练。}
+\field{边界}{若直接将原图通过 U-Net 低层跳跃连接传至输出端，网络会直接拷贝原图身份纹理；必须仅输入脱敏几何条件或在跳跃连接处插入身份抑制门控。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://phillipi.github.io/pix2pix/}}\par}
+\endgroup\paperend
+
+\paperstart{R102}{ControlNet}
+{\large\bfseries Adding Conditional Control to Text-to-Image Diffusion Models\par}
+{\small\color{Muted}2023 · ICCV 2023 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{锁定预训练大规模扩散模型主干，复制其编码器层构建可训练控制分支，并通过零初始化卷积（Zero Convolution）注入关键点、深度图、法线图等密集空间条件。}
+\field{项目关联}{技术方案模块二预训练扩散组（M2-P2：3DMM-ControlNet-LDM）的直接架构基础：将去除身份后的 3DMM 法线/深度渲染图输入 ControlNet 分支，实现精确保持三维表情形变的重绘。}
+\field{从零训练}{零卷积空间控制结构亦可移植至小型自训扩散模型；标准用法为加载预训练 Stable Diffusion 与 ControlNet 权重。}
+\field{边界}{ControlNet 会忠实还原输入条件图中的空间轮廓，若输入的 2D 边缘或 3D 渲染图未剔除原始脸型轮廓，生成图像仍会保留原人骨相特征。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2302.05543}}\par}
+\endgroup\paperend
+
+\paperstart{R103}{LDM}
+{\large\bfseries High-Resolution Image Synthesis with Latent Diffusion Models\par}
+{\small\color{Muted}2022 · CVPR 2022 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{先利用感知压缩自编码器（VQ-VAE / KL-VAE）将图像映射至低维潜空间，再在潜空间训练基于交叉注意力机制的条件去噪扩散 U-Net。}
+\field{项目关联}{FAMS（R009）、NullFace（R007）、ID2Face（R011）及本项目预训练扩散组（M2-P2）的底层生成底座。}
+\field{从零训练}{若在受限算力下构建从零训练的条件扩散模型，也可先训练轻量级自编码器再在 32×32 潜空间训练条件去噪网络。}
+\field{边界}{自编码器的高倍率空间下采样可能平滑极细微的眼周纹路，且多步迭代去噪的推理延迟显著高于单步前馈 GAN。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2112.10752}}\par}
+\endgroup\paperend
+
+\paperstart{R104}{DDIM}
+{\large\bfseries Denoising Diffusion Implicit Models\par}
+{\small\color{Muted}2021 · ICLR 2021 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{构建与 DDPM 共享相同训练目标的非马尔可夫确定性扩散过程，支持将 1000 步采样加速至 20～50 步，并提供潜空间确定性反演（DDIM Inversion）能力。}
+\field{项目关联}{一方面为扩散匿名化提供 20 步快速采样推理方案；另一方面其确定性反演是 NullFace（R007）、Diff-Privacy（R025）提取原始图像初始噪声潜码的核心算子。}
+\field{从零训练}{属于采样与反演算法，可直接作用于任何从零训练或预训练的扩散去噪网络。}
+\field{边界}{采样步数过度缩减（如 <10 步）会导致高频细节退化与条件引导偏移。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2010.02502}}\par}
+\endgroup\paperend
+
+\paperstart{R105}{DDPM}
+{\large\bfseries Denoising Diffusion Probabilistic Models\par}
+{\small\color{Muted}2020 · NeurIPS 2020 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{通过前向高斯马尔可夫加噪过程与参数化逆向噪声预测 U-Net，推导简化的均方误差噪声匹配目标 E‖ε − ε\textsubscript{θ}(x\textsubscript{t}, t)‖\textsuperscript{2}。}
+\field{项目关联}{扩散生成模型的理论基石，支持在 64×64 或 128×128 像素空间直接构建从零训练的条件去噪扩散匿名器作为架构对比实验。}
+\field{从零训练}{训练目标极其稳定，无 GAN 对抗训练的纳什均衡震荡与模式崩溃问题，适合从零训练轻量级条件 U-Net。}
+\field{边界}{在训练迭代步数内难以直接在图像像素空间对去噪中间态施加预训练分类器（ArcFace/FER）的感知损失，通常需通过单步预测 x\textsubscript{0} 近似回传梯度。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2006.11239}}\par}
+\endgroup\paperend
+
+\paperstart{R106}{StyleGAN2}
+{\large\bfseries Analyzing and Improving the Image Quality of StyleGAN\par}
+{\small\color{Muted}2020 · CVPR 2020 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{提出权重调制与解调（Weight Demodulation）替代 AdaIN 以消除水滴伪影，引入路径长度正则化（Path Length Regularization）与无渐进增长的跳跃/残差生成架构，构建解耦性极佳的 W/W\textsuperscript{+} 潜空间。}
+\field{项目关联}{FALCO（R014）、RiDDLE（R038）、G2Face（R026）及技术方案预训练 GAN 组（M2-P1）的核心生成先验；其不同尺度层分别控制粗粒度姿态脸型、中尺度五官表情与细粒度肤色光照的层次特性是潜空间编辑的基础。}
+\field{从零训练}{其权重调制模块与 R\textsubscript{1} 正则化可直接用于从零训练的生成器设计；其 FFHQ 预训练权重直接用于 M2-P1 潜空间残差映射。}
+\field{边界}{原生为无条件生成模型，用于输入图像脱敏时必须配合 GAN 反演编码器（如 pSp / e4e）将真实人脸投影至 W\textsuperscript{+} 空间。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1912.04958}}\par}
+\endgroup\paperend
+
+\paperstart{R107}{Consistency Models}
+{\large\bfseries Consistency Models\par}
+{\small\color{Muted}2023 · ICML 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{学习将概率流 ODE 轨迹上任意时间步的点直接映射回轨迹起点（真实数据）的一致性函数，支持通过知识蒸馏或独立训练实现单步（1-step）快速生成。}
+\field{项目关联}{针对车载智能座舱对实时性（低延迟）的严苛要求，为将多步扩散匿名化模型加速至 1～4 步推理提供技术支撑。}
+\field{从零训练}{支持不依赖预训练扩散教师的独立一致性训练（Consistency Training），也支持对已训练扩散模型进行一致性蒸馏。}
+\field{边界}{单步生成下的细粒度条件控制精度与纹理锐度略逊于 20～50 步迭代采样。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2303.01469}}\par}
+\endgroup\paperend
+
+\paperstart{R108}{DiT}
+{\large\bfseries Scalable Diffusion Models with Transformers\par}
+{\small\color{Muted}2023 · ICCV 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{用基于图像块（Patch）的 Vision Transformer 替代传统卷积 U-Net 作为潜扩散去噪骨干，并通过自适应层归一化（adaLN-Zero）注入时间步与条件向量。}
+\field{项目关联}{现代生成模型骨干架构参考；其 adaLN-Zero 条件调制机制非常简洁高效，可用于在生成器中融合虚拟身份向量与表情嵌入。}
+\field{从零训练}{小型 DiT-S/B 可在潜空间从零训练，但在中小型数据集上收敛所需的迭代轮次高于卷积 U-Net。}
+\field{边界}{针对全局条件向量（类别或文本嵌入）设计，若需注入像素级对齐的空间几何条件，仍需结合空间拼接或 ControlNet 式旁路。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2212.09748}}\par}
+\endgroup\paperend
+
+\paperstart{R109}{Flow Matching}
+{\large\bfseries Flow Matching for Generative Modeling\par}
+{\small\color{Muted}2023 · ICLR 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{基于最优传输条件概率路径直接回归连续归一化流的向量场（Velocity Field），相比传统随机扩散过程具有更直的采样轨迹与更快的训练收敛速度。}
+\field{项目关联}{在构建从零训练的现代非对抗生成模型时，条件流匹配（Conditional Flow Matching）是比经典 DDPM 更易于在少步采样下获得清晰结果的替代框架。}
+\field{从零训练}{目标函数为简单的向量场 L2 回归，极适合在中低分辨率下从零随机初始化训练条件生成网络。}
+\field{边界}{与 DDPM 类似，若要在训练期直接施加图像域的身份与表情感知损失，需通过单步欧拉外推 x\textsubscript{1} = x\textsubscript{t} + (1−t)v\textsubscript{θ}(x\textsubscript{t}, t) 计算。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2210.02747}}\par}
+\endgroup\paperend
+
+\paperstart{R110}{Rectified Flow}
+{\large\bfseries Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow\par}
+{\small\color{Muted}2023 · ICLR 2023 · 会议论文 · P2\par}
+\begingroup\small
+\field{方法}{通过求解常微分方程（ODE）驱动点沿着连接源分布与目标分布的直线路径移动，并利用 Reflow 机制迭代拉直轨迹，实现高质量少步生成与域间跨域图像转换。}
+\field{项目关联}{既支持从噪声到匿名图像的快速生成，也支持直接在“原始人脸分布”与“虚拟匿名人脸分布”之间构建保持几何属性的直线传输映射。}
+\field{从零训练}{训练目标仅含线性插值与一阶速度回归，支持从零训练。}
+\field{边界}{Reflow 迭代拉直过程需要生成大量合成配对样本进行二次重训练，增加了训练阶段的计算成本。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2209.03003}}\par}
+\endgroup\paperend
+
+\clearpage\section{10 数据与质量指标}
+
+{\small\color{Muted}11篇。涵盖项目核心数据集原始文献、扩展表情数据集以及图像生成质量与感知评估指标（FID、Clean-FID、KID、LPIPS）。}
+
+\paperstart{R111}{CelebA-HQ / PGGAN}
+{\large\bfseries Progressive Growing of GANs for Improved Quality, Stability, and Variation\par}
+{\small\color{Muted}2018 · ICLR 2018 · 会议论文 · P0\par}
+\begingroup\small
+\field{方法}{提出从低分辨率逐步增加网络层过渡到高分辨率的渐进式 GAN 训练策略，并基于 CelebA 经过去伪影超分、五官对齐裁剪与质量筛选构建了 30,000 张高清晰度人脸数据集 CelebA-HQ。}
+\field{项目关联}{模块二人脸匿名化指定数据集 CelebA-HQ 的原始出处。了解其标准五官对齐坐标系有助于统一 Pins 与 CelebA-HQ 在联合评测中的空间裁剪规范。}
+\field{从零训练}{提供在 CelebA-HQ 上从零训练生成对抗网络的多尺度金字塔与小批次标准差（Minibatch Stddev）技术参考。}
+\field{边界}{CelebA-HQ 原始图像仅继承 CelebA 的 40 项二值属性（如 Smiling），不包含 FER-2013 的完整七类离散基本表情真值标签。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1710.10196}}\par}
+\endgroup\paperend
+
+\paperstart{R112}{FER-2013 challenge}
+{\large\bfseries Challenges in Representation Learning: A report on three machine learning contests\par}
+{\small\color{Muted}2013 · ICML Workshops 2013 / arXiv:1307.0414 · 技术报告 · P0\par}
+\begingroup\small
+\field{方法}{详细介绍 ICML 2013 面部表情识别挑战赛数据集（FER-2013）的构建流程：通过 Google 图像搜索情绪关键词采集，经 OpenCV 人脸检测裁剪为 48×48 灰度图，包含 28,709 张训练图、3,589 张 PublicTest 与 3,589 张 PrivateTest。}
+\field{项目关联}{模块三指定数据集的原始技术报告，明确了人类标注者在 FER-2013 上的平均准确率基线（约 65±5\%）以及互联网爬虫标注存在的固有噪声与类别不平衡特性。}
+\field{从零训练}{报告中参赛优胜方案表明，针对 48×48 小尺寸输入定制首层小步长卷积结合多视角测试增强（TenCrop）与软间隔损失，在从零训练下即可取得优异性能。}
+\field{边界}{图像为紧贴五官外缘的 48×48 极低分辨率灰度图且无身份标注；将高分辨率全脸 RGB 图像（Pins / CelebA-HQ）输入 FER-2013 训练的模型前，必须执行内脸框同比例裁剪与灰度对比度对齐。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1307.0414}}\par}
+\endgroup\paperend
+
+\paperstart{R113}{AffectNet+}
+{\large\bfseries AffectNet+: A Database for Enhancing Facial Expression Recognition with Soft-Labels\par}
+{\small\color{Muted}2026 · IEEE TAFFC 17(1) · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{对 AffectNet 进行全面升级，引入反映复合与模糊情绪的多维软概率标签，并补充头部姿态、面部动作单元（AU）及人口统计学属性元数据。}
+\field{项目关联}{支撑在评价匿名化表情保持效果时，不仅比对 argmax 硬分类结果，更通过软标签概率分布散度（KL / JS 散度）衡量复合情绪的保真度。}
+\field{从零训练}{其软标签知识蒸馏思想可用于在 FER-2013 上训练教师—学生软分布分类器。}
+\field{边界}{属于外部高分辨率彩色表情数据集，在项目中主要用于理论支撑或外部软标签教师参考。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2410.22506}}\par}
+\endgroup\paperend
+
+\paperstart{R114}{Clean-FID}
+{\large\bfseries On Aliased Resizing and Surprising Subtleties in GAN Evaluation\par}
+{\small\color{Muted}2022 · CVPR 2022 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{揭示不同深度学习框架默认的双线性插值缩放未开启抗混叠（Anti-aliasing）以及 JPEG 有损压缩会导致 FID 分数产生高达数个点的系统性偏差，提出统一的抗混叠双三次缩放评测规范 Clean-FID。}
+\field{项目关联}{直接规范模块二所有生成基线（从头训练 GAN、预训练 StyleGAN2、潜扩散模型）的图像质量评测流程：统一保存为无损 PNG 并采用抗混叠双三次插值计算 FID。}
+\field{从零训练}{评测标准化规范，零训练成本，直接集成至项目评测脚本。}
+\field{边界}{仅消除图像重采样与压缩带来的评测偏差，不能替代对身份脱敏率与表情一致率的任务级评估。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/2104.11222}}\par}
+\endgroup\paperend
+
+\paperstart{R115}{RFW}
+{\large\bfseries Racial Faces in the Wild: Reducing Racial Bias by Information Maximization Adaptation Network\par}
+{\small\color{Muted}2019 · ICCV 2019 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{构建跨种族均衡人脸验证基准 RFW，定量揭示主流人脸识别模型在不同人口子群上的误识率（FAR）与识别阈值存在显著差异。}
+\field{项目关联}{指导在模块一开集 1:1 验证（TAR@FAR=1\%）以及模块二匿名化效果分析中，关注不同性别或外貌子群上的识别阈值偏移与脱敏均衡性。}
+\field{从零训练}{在已知测试集属性标签的前提下，按子群分组统计识别率与表情一致率无需额外训练成本。}
+\field{边界}{Pins 与 CelebA-HQ 的子群分布并不均衡，分组统计时需同时报告各子群的样本容量。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1812.00194}}\par}
+\endgroup\paperend
+
+\paperstart{R116}{KID}
+{\large\bfseries Demystifying MMD GANs\par}
+{\small\color{Muted}2018 · ICLR 2018 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{提出核 Inception 距离（Kernel Inception Distance, KID），在 Inception 特征空间计算真实分布与生成分布之间三次多项式核的最大均值差异（MMD）平方的无偏估计。}
+\field{项目关联}{由于 FID 在样本量较少（如低于 5,000 张）时存在显著的正向统计偏差，而在 Pins 测试集（约 2,630 张）或 CelebA-HQ 留出测试集（2,000 张）上评测生成质量时，无偏估计的 KID 是比 FID 更稳健的补充指标。}
+\field{从零训练}{与 FID 共享同一 Inception-V3 特征提取过程，一次前向推理即可同时算出 FID 与 KID 均值及标准差。}
+\field{边界}{与 FID 相同，KID 衡量的是整体数据集的分布逼真度，无法反映单张图像是否保留了对应的输入表情。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1801.01401}}\par}
+\endgroup\paperend
+
+\paperstart{R117}{LPIPS}
+{\large\bfseries The Unreasonable Effectiveness of Deep Features as a Perceptual Metric\par}
+{\small\color{Muted}2018 · CVPR 2018 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{提取预训练深度卷积网络（AlexNet / VGG）各中间层的通道归一化特征图，计算加权 L2 距离以度量符合人类视觉感知的图像结构与纹理差异。}
+\field{项目关联}{在项目中承担三项关键作用：（1）作为模块二生成器的感知重建损失；（2）衡量原图与匿名图的视觉结构偏移度；（3）固定原图并采样多组不同虚拟身份向量 z\textsubscript{virt}，计算生成图像对之间的 Diversity-LPIPS 以量化虚拟身份多样性。}
+\field{从零训练}{作为固定感知度量算子直接调用预训练 AlexNet/VGG 特征层。}
+\field{边界}{原图与匿名图之间的整脸 LPIPS 并非越低越好——过低的 LPIPS（如 <0.05）往往意味着生成器未实质改变原始面部外观，导致身份泄漏。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1801.03924}}\par}
+\endgroup\paperend
+
+\paperstart{R118}{AffectNet}
+{\large\bfseries AffectNet: A Database for Facial Expression, Valence, and Arousal Computing in the Wild\par}
+{\small\color{Muted}2019 · IEEE TAFFC 10(1), 18–31 · 期刊论文 · P1\par}
+\begingroup\small
+\field{方法}{构建包含超过 100 万张互联网自然场景人脸图像的数据库（其中约 45 万张人工标注），同时提供离散基本表情类别与连续效价（Valence）、唤醒度（Arousal）二维情感标注。}
+\field{项目关联}{解释了 EmoNet（R067）、EMOCA（R063）等细粒度情感评估模型的训练数据来源，支撑在技术方案中讨论离散七分类与连续情感维度的互补性。}
+\field{从零训练}{数据集规模庞大，在项目中不用于从零训练主模型，主要通过基于其预训练的评估器服务于细粒度表情评测。}
+\field{边界}{与 FER-2013 的 48×48 灰度分布存在显著分辨率与色彩差距，跨域评测时需严格区分各自的数据预处理管线。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1708.03985}}\par}
+\endgroup\paperend
+
+\paperstart{R119}{FID / TTUR}
+{\large\bfseries GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium\par}
+{\small\color{Muted}2017 · NeurIPS 2017 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{理论证明生成器和判别器采用双时间尺度学习率更新规则（TTUR，如判别器学习率高于生成器）可收敛至局部纳什均衡，并提出用 Inception-V3 特征高斯分布的 Fréchet 距离（FID）评估生成图像质量。}
+\field{项目关联}{一方面为模块二从零训练 GAN 提供 TTUR 学习率配置依据（如 lr\textsubscript{G} = 1×10\textsuperscript{-4}, lr\textsubscript{D} = 2×10\textsuperscript{-4}）；另一方面提供衡量匿名图像视觉自然度的核心指标 FID。}
+\field{从零训练}{TTUR 学习率策略直接应用于从零训练 GAN；FID 作为固定外部生成质量评价指标。}
+\field{边界}{将原始图像直接原样输出可获得 FID=0 的满分画质但隐私保护为零，因此 FID 必须与身份识别率下降幅度及表情一致率联合评估。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1706.08500}}\par}
+\endgroup\paperend
+
+\paperstart{R120}{RAF-DB}
+{\large\bfseries Reliable Crowdsourcing and Deep Locality-Preserving Learning for Expression Recognition in the Wild\par}
+{\small\color{Muted}2017 · CVPR 2017 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{通过每位样本 40 人独立众包标注结合 EM 可靠性估计算法构建高质量自然场景表情数据集 RAF-DB，并提出保持局部类内紧致性的深度局部保持损失（DLP-CNN）。}
+\field{项目关联}{一方面阐明如何通过特征空间局部紧致性约束提升类间边界模糊表情的判别力；另一方面指明自然场景彩色表情与实验室摆拍及灰度图之间的分布差异。}
+\field{从零训练}{其局部保持正则项（Locality-Preserving Loss）可直接附加于从零训练的 FER-2013 分类器特征层上以缩小同类表情的类内散度。}
+\field{边界}{本项目模块三规定数据集为 FER-2013，RAF-DB 仅作为损失函数设计参考或跨域泛化补充测试参考。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://openaccess.thecvf.com/content_cvpr_2017/html/Li_Reliable_Crowdsourcing_and_CVPR_2017_paper.html}}\par}
+\endgroup\paperend
+
+\paperstart{R121}{CelebA}
+{\large\bfseries Deep Learning Face Attributes in the Wild\par}
+{\small\color{Muted}2015 · ICCV 2015 · 会议论文 · P1\par}
+\begingroup\small
+\field{方法}{构建包含 10,177 个名人身份、202,599 张人脸图像、5 个关键点及 40 项二值面部属性标注的大规模数据集 CelebA，并提出级联定位与属性识别网络。}
+\field{项目关联}{CelebA-HQ（30,000 张）是从 CelebA 中筛选出的高清子集。通过 CelebA-HQ 与原始 CelebA 的官方索引映射表，不仅可获取 40 项二值面部属性（如 Smiling、Mouth\_Slightly\_Open、Young、Male），还可关联原始名人身份 ID，从而支持在 CelebA-HQ 上构造同身份配对训练或开集身份验证。}
+\field{从零训练}{其属性与身份映射元数据可直接用于扩充模块二在 CelebA-HQ 上的训练监督与评测维度。}
+\field{边界}{40 项二值属性中包含 Smiling 等局部动作属性，但并不等同于完整的 Ekman 七类基本情绪标注，仍需与 FER-2013 训练的模型联合评测。}
+\par{\raggedright\textcolor{LinkBlue}{原文：}{\footnotesize\url{https://arxiv.org/abs/1411.7766}}\par}
+\endgroup\paperend
+
+\end{document}
