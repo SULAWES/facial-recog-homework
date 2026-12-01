@@ -1,26 +1,32 @@
-# Runtime datasets, model checkpoints, and generated outputs
-/data/
-/checkpoints/
-/outputs/
-
-# Python cache and virtual environments
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
 dist/
 build/
-.venv/
-venv/
-.env
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+.env
 
-# Logs and temporary files
-*.log
+# Runtime data and large artifacts (kept on the remote compute host)
+data/
+checkpoints/
+outputs/
 wandb/
 runs/
-.DS_Store
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.log
+
+# Editors and operating systems
 .idea/
 .vscode/
+.DS_Store

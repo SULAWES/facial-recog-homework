@@ -1,0 +1,12 @@
+input_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+output_root: outputs/anonymized
+png_compress_level: 3
+methods:
+  gaussian:
+    strengths: [5, 11, 21, 31]
+  mosaic:
+    strengths: [8, 16, 24, 32]
+mask:
+  kind: ellipse
+  feather_radius: 5
+  face_box_expand: 0.08

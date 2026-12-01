@@ -1,0 +1,24 @@
+experiment: M3-Core-1-ResNet18-CBAM
+seed: 20261202
+model:
+  depth: 18
+  in_channels: 1
+  num_classes: 7
+  input_size: [48, 48]
+  pretrained: false
+loss:
+  name: effective_number_label_smoothing_ce
+  beta: 0.9999
+  label_smoothing: 0.1
+optimizer:
+  name: sgd
+  lr: 0.05
+  momentum: 0.9
+  weight_decay: 0.0005
+scheduler:
+  name: cosine
+epochs: 100
+batch_size: 128
+preprocessing:
+  clahe_clip_limit: 2.0
+  clahe_tile_grid_size: [8, 8]

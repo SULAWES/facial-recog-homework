@@ -1,0 +1,21 @@
+experiment: M1-Core-1-ArcFace
+seed: 20261202
+model:
+  backbone: resnet50
+  embedding_dim: 512
+  num_classes: 105
+  input_size: [112, 112]
+  pretrained: false
+loss:
+  name: arcface
+  scale: 32.0
+  margin: 0.5
+optimizer:
+  name: sgd
+  lr: 0.1
+  momentum: 0.9
+  weight_decay: 0.0005
+scheduler:
+  name: cosine
+epochs: 80
+batch_size: 128

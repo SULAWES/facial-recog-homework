@@ -1,0 +1,30 @@
+# Every external model/tool must be registered here before it is used in an experiment.
+frontends:
+  face_landmarks:
+    name: MediaPipe Face Landmarker
+    role: offline_landmarks_and_inner_face_mask
+    pretrained: true
+    source: https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
+
+models:
+  module1_pretrained:
+    name: iresnet50_ms1mv3
+    role: face_identity_recognizer
+    pretrained: true
+    status: not_downloaded
+  module2_aux_identity:
+    name: mobilefacenet_casia_cosface
+    role: training_only_identity_supervision
+    pretrained: true
+    isolation: Must not share architecture, training data and loss with the module-1 evaluator.
+    status: not_downloaded
+  module2_diffusion:
+    name: stable-diffusion-v1-5
+    role: optional_pretrained_generation_prior
+    pretrained: true
+    status: not_downloaded
+  module3_pretrained:
+    name: convnext_tiny_imagenet
+    role: expression_classifier
+    pretrained: true
+    status: not_downloaded

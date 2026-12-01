@@ -1,0 +1,18 @@
+seed: 20261202
+
+pins:
+  root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  split_ratio: [0.70, 0.15, 0.15]
+  phash_hamming_threshold: 4
+
+celebahq:
+  root: data/raw/celebahq_256/celeba_hq_256
+  manifest: data/processed/celebahq/splits.csv
+  train_size: 27000
+
+fer2013:
+  root: data/raw/fer2013
+  manifest: data/processed/fer2013/splits.csv
+  train_ratio: 0.90
+  classes: [angry, disgust, fear, happy, neutral, sad, surprise]
