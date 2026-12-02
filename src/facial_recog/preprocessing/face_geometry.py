@@ -68,6 +68,10 @@ EXPRESSION_CONTOURS = (
 # Image-left eye, image-right eye, nose, image-left mouth, image-right mouth.
 FIVE_POINT_GROUPS = ((33, 133), (362, 263), (1,), (61,), (291,))
 
+GEOMETRY_SCHEMA_VERSION = 2
+SOURCE_GEOMETRY_COORDINATE_SPACE = "source_pixel_xy"
+RASTER_COORDINATE_SPACE = "canvas_pixel_yx"
+
 
 @dataclass(frozen=True)
 class FaceGeometry:
@@ -77,6 +81,52 @@ class FaceGeometry:
     expression_contour: np.ndarray
     inner_face_mask: np.ndarray
     source_size: np.ndarray
+    canvas_size: np.ndarray
+
+
+def scale_points_between_canvases(
+    points: np.ndarray,
+    from_size: tuple[int, int] | np.ndarray,
+    to_size: tuple[int, int] | np.ndarray,
+) -> np.ndarray:
+    """Scale xy points between width/height canvases without changing other channels."""
+    array = np.asarray(points, dtype=np.float32)
+    if array.ndim < 1 or array.shape[-1] < 2:
+        raise ValueError(f"Points must end in at least two xy coordinates; got {array.shape}")
+    source = np.asarray(from_size, dtype=np.float32)
+    target = np.asarray(to_size, dtype=np.float32)
+    if source.shape != (2,) or target.shape != (2,):
+        raise ValueError("Canvas sizes must be (width, height)")
+    if np.any(source <= 0) or np.any(target <= 0):
+        raise ValueError("Canvas dimensions must be positive")
+    scaled = array.copy()
+    scaled[..., :2] *= target / source
+    return scaled
+
+
+def source_to_canvas_points(points: np.ndarray, geometry: FaceGeometry) -> np.ndarray:
+    """Convert source-image xy coordinates to the cached raster canvas."""
+    return scale_points_between_canvases(points, geometry.source_size, geometry.canvas_size)
+
+
+def canvas_to_source_points(points: np.ndarray, geometry: FaceGeometry) -> np.ndarray:
+    """Convert cached raster-canvas xy coordinates to source-image coordinates."""
+    return scale_points_between_canvases(points, geometry.canvas_size, geometry.source_size)
+
+
+def canvas_raster_to_source(raster: np.ndarray, geometry: FaceGeometry) -> np.ndarray:
+    """Resize a cached canvas raster to the source image while retaining soft mask edges."""
+    array = np.asarray(raster)
+    if array.ndim not in (2, 3):
+        raise ValueError(f"Raster must have shape HxW or HxWxC; got {array.shape}")
+    canvas_width, canvas_height = (int(value) for value in geometry.canvas_size)
+    if array.shape[:2] != (canvas_height, canvas_width):
+        raise ValueError(
+            f"Raster shape {array.shape[:2]} does not match canvas "
+            f"{(canvas_height, canvas_width)}"
+        )
+    source_width, source_height = (int(value) for value in geometry.source_size)
+    return cv2.resize(array, (source_width, source_height), interpolation=cv2.INTER_LINEAR)
 
 
 def _scale_landmarks(landmarks: np.ndarray, image_size: tuple[int, int]) -> np.ndarray:
@@ -107,7 +157,7 @@ def geometry_from_landmarks(
     canvas_size: tuple[int, int] = (256, 256),
     box_expand_ratio: float = 0.08,
 ) -> FaceGeometry:
-    """Build all shared geometry artifacts from one MediaPipe detection."""
+    """Build shared geometry; image_size and canvas_size are both (width, height)."""
     width, height = image_size
     scaled = _scale_landmarks(landmarks, image_size)
     expression_indices = np.unique(
@@ -118,9 +168,15 @@ def geometry_from_landmarks(
         dtype=np.int32,
     )
 
-    canvas_height, canvas_width = canvas_size
-    scale = np.asarray([canvas_width / width, canvas_height / height], dtype=np.float32)
-    canvas_points = np.rint(scaled[:, :2] * scale).astype(np.int32)
+    canvas_width, canvas_height = canvas_size
+    canvas_size_array = np.asarray([canvas_width, canvas_height], dtype=np.int32)
+    canvas_points = np.rint(
+        scale_points_between_canvases(
+            scaled[:, :2],
+            np.asarray([width, height]),
+            canvas_size_array,
+        )
+    ).astype(np.int32)
     contour = np.zeros((canvas_height, canvas_width), dtype=np.uint8)
     for line in EXPRESSION_CONTOURS:
         cv2.polylines(
@@ -142,6 +198,7 @@ def geometry_from_landmarks(
         expression_contour=contour,
         inner_face_mask=mask,
         source_size=np.asarray([width, height], dtype=np.int32),
+        canvas_size=canvas_size_array,
     )
 
 
@@ -150,20 +207,35 @@ def save_geometry(geometry: FaceGeometry, path: str | Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         destination,
-        schema_version=np.asarray(1, dtype=np.int16),
+        schema_version=np.asarray(GEOMETRY_SCHEMA_VERSION, dtype=np.int16),
+        source_geometry_coordinate_space=np.asarray(SOURCE_GEOMETRY_COORDINATE_SPACE),
+        raster_coordinate_space=np.asarray(RASTER_COORDINATE_SPACE),
         landmarks=geometry.landmarks,
         five_points=geometry.five_points,
         face_box=geometry.face_box,
         expression_contour=geometry.expression_contour,
         inner_face_mask=geometry.inner_face_mask,
         source_size=geometry.source_size,
+        canvas_size=geometry.canvas_size,
     )
 
 
 def load_geometry(path: str | Path) -> FaceGeometry:
     with np.load(path, allow_pickle=False) as archive:
-        if int(archive["schema_version"]) != 1:
+        schema_version = int(archive["schema_version"])
+        if schema_version not in (1, GEOMETRY_SCHEMA_VERSION):
             raise ValueError(f"Unsupported face-geometry schema in {path}")
+        if schema_version == GEOMETRY_SCHEMA_VERSION:
+            source_space = str(archive["source_geometry_coordinate_space"])
+            raster_space = str(archive["raster_coordinate_space"])
+            if source_space != SOURCE_GEOMETRY_COORDINATE_SPACE:
+                raise ValueError(f"Unsupported source coordinate space in {path}: {source_space}")
+            if raster_space != RASTER_COORDINATE_SPACE:
+                raise ValueError(f"Unsupported raster coordinate space in {path}: {raster_space}")
+            canvas_size = archive["canvas_size"]
+        else:
+            mask_height, mask_width = archive["inner_face_mask"].shape[:2]
+            canvas_size = np.asarray([mask_width, mask_height], dtype=np.int32)
         return FaceGeometry(
             landmarks=archive["landmarks"],
             five_points=archive["five_points"],
@@ -171,6 +243,7 @@ def load_geometry(path: str | Path) -> FaceGeometry:
             expression_contour=archive["expression_contour"],
             inner_face_mask=archive["inner_face_mask"],
             source_size=archive["source_size"],
+            canvas_size=canvas_size,
         )
 
 

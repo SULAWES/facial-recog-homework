@@ -16,6 +16,7 @@ def _geometry(path: Path) -> None:
             expression_contour=np.zeros((256, 256), dtype=np.uint8),
             inner_face_mask=np.zeros((256, 256), dtype=np.uint8),
             source_size=np.asarray([16, 16], dtype=np.int32),
+            canvas_size=np.asarray([256, 256], dtype=np.int32),
         ),
         path,
     )
