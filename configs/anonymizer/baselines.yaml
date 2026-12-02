@@ -1,9 +1,11 @@
 input_root: data/raw/pins_face_recognition/105_classes_pins_dataset
-output_root: outputs/anonymized
+output_root: outputs/anonymized_canvas256
 manifest: data/processed/pins/splits.csv
 geometry_root: data/processed/pins/geometry
 split: test
 missing_geometry: skip
+coordinate_space: geometry_canvas
+canvas_size: [256, 256]
 png_compress_level: 3
 methods:
   gaussian:

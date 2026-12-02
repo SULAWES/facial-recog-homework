@@ -14,7 +14,6 @@ from torch.utils.data import DataLoader, Dataset
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.manifest import ImageRecord, read_manifest
-from facial_recog.datasets.torch_datasets import FaceIdentityDataset
 from facial_recog.datasets.transforms import align_five_points, as_rgb_array, clahe_gray, clip_box
 from facial_recog.evaluation.classification import verification_scores
 from facial_recog.evaluation.joint import (
@@ -30,7 +29,12 @@ from facial_recog.evaluation.privacy import (
 from facial_recog.evaluation.utility import expression_consistency
 from facial_recog.models.face_id import FaceIdentityArcFaceModel
 from facial_recog.models.fer import build_fer_model
-from facial_recog.preprocessing.face_geometry import load_geometry
+from facial_recog.preprocessing.face_geometry import (
+    load_geometry,
+    source_image_to_canvas,
+    source_to_canvas_box,
+    source_to_canvas_points,
+)
 
 
 class JointImageDataset(Dataset[tuple[Tensor, Tensor, int]]):
@@ -43,6 +47,7 @@ class JointImageDataset(Dataset[tuple[Tensor, Tensor, int]]):
         anonymized: bool,
         identity_size: int,
         expression_size: int,
+        canvas_size: tuple[int, int],
         identity_normalization: Literal["arcface", "imagenet"],
         clahe_clip_limit: float,
         clahe_tile_grid_size: tuple[int, int],
@@ -53,6 +58,7 @@ class JointImageDataset(Dataset[tuple[Tensor, Tensor, int]]):
         self.anonymized = anonymized
         self.identity_size = identity_size
         self.expression_size = expression_size
+        self.canvas_size = canvas_size
         if identity_normalization not in ("arcface", "imagenet"):
             raise ValueError(
                 f"Unsupported identity normalization: {identity_normalization}"
@@ -71,9 +77,27 @@ class JointImageDataset(Dataset[tuple[Tensor, Tensor, int]]):
         with Image.open(self.image_root / image_relative) as image:
             rgb = as_rgb_array(image)
         geometry = load_geometry(self.geometry_root / relative.with_suffix(".npz"))
-        if tuple(int(value) for value in geometry.source_size) != (rgb.shape[1], rgb.shape[0]):
-            raise ValueError(f"Image size does not match locked geometry: {image_relative}")
-        aligned = align_five_points(rgb, geometry.five_points, self.identity_size)
+        geometry_canvas = tuple(int(value) for value in geometry.canvas_size)
+        if geometry_canvas != self.canvas_size:
+            raise ValueError(
+                f"Geometry canvas {geometry_canvas} does not match configured canvas "
+                f"{self.canvas_size}: {relative}"
+            )
+        if self.anonymized:
+            if (rgb.shape[1], rgb.shape[0]) != self.canvas_size:
+                raise ValueError(
+                    f"Anonymized image must use geometry canvas {self.canvas_size}: "
+                    f"{image_relative} has {(rgb.shape[1], rgb.shape[0])}"
+                )
+            canvas_rgb = rgb
+        else:
+            canvas_rgb = source_image_to_canvas(rgb, geometry)
+        canvas_five_points = source_to_canvas_points(geometry.five_points, geometry)
+        aligned = align_five_points(
+            canvas_rgb,
+            canvas_five_points,
+            self.identity_size,
+        )
         identity = torch.from_numpy(np.ascontiguousarray(aligned.transpose(2, 0, 1)))
         identity = identity.float().div_(255.0)
         if self.identity_normalization == "arcface":
@@ -82,9 +106,10 @@ class JointImageDataset(Dataset[tuple[Tensor, Tensor, int]]):
             mean = identity.new_tensor((0.485, 0.456, 0.406))[:, None, None]
             std = identity.new_tensor((0.229, 0.224, 0.225))[:, None, None]
             identity = identity.sub_(mean).div_(std)
-        x1, y1, x2, y2 = clip_box(geometry.face_box, (rgb.shape[1], rgb.shape[0]))
+        canvas_box = source_to_canvas_box(geometry.face_box, geometry)
+        x1, y1, x2, y2 = clip_box(canvas_box, self.canvas_size)
         gray = clahe_gray(
-            rgb[y1:y2, x1:x2],
+            canvas_rgb[y1:y2, x1:x2],
             size=(self.expression_size, self.expression_size),
             clip_limit=self.clahe_clip_limit,
             tile_grid_size=self.clahe_tile_grid_size,
@@ -124,11 +149,19 @@ def _validate_run(
     records: list[ImageRecord],
     *,
     require_exact_subset: bool,
+    canvas_size: tuple[int, int],
 ) -> dict[str, Any]:
     manifest_path = run_root / "manifest.json"
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing anonymization manifest: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("coordinate_space") != "geometry_canvas":
+        raise ValueError(f"Run {run_root.name} is not on the geometry canvas")
+    if tuple(manifest.get("canvas_size", ())) != canvas_size:
+        raise ValueError(
+            f"Run {run_root.name} canvas {manifest.get('canvas_size')} does not match "
+            f"{canvas_size}"
+        )
     successful = {
         item["input"]
         for item in manifest["items"]
@@ -258,6 +291,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         str(data_config["missing_geometry"]),  # type: ignore[arg-type]
         args.limit,
     )
+    canvas_size = tuple(int(value) for value in data_config["canvas_size"])
     models_config = config["models"]
     identity_runtime = models_config["identity"]
     expression_runtime = models_config["expression"]
@@ -290,15 +324,30 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     expression_model.load_state_dict(expression_checkpoint["model"])
     expression_model.eval()
 
-    val_data = FaceIdentityDataset(
-        original_root,
+    preprocessing = expression_config["preprocessing"]
+    common_dataset_options = {
+        "geometry_root": geometry_root,
+        "identity_size": int(identity_config["model"]["input_size"][0]),
+        "identity_normalization": str(identity_config["model"]["normalization"]),
+        "expression_size": int(expression_config["model"]["input_size"][0]),
+        "canvas_size": canvas_size,
+        "clahe_clip_limit": float(preprocessing["clahe_clip_limit"]),
+        "clahe_tile_grid_size": tuple(
+            int(value) for value in preprocessing["clahe_tile_grid_size"]
+        ),
+    }
+    val_records, val_missing_geometry = _eligible_records(
         manifest_path,
+        geometry_root,
         "val",
-        geometry_root=geometry_root,
-        input_size=int(identity_config["model"]["input_size"][0]),
-        normalization=str(identity_config["model"]["normalization"]),
-        augment=False,
-        missing_geometry="skip",
+        "skip",
+        None,
+    )
+    val_data = JointImageDataset(
+        records=val_records,
+        image_root=original_root,
+        anonymized=False,
+        **common_dataset_options,
     )
     val_loader = DataLoader(
         val_data,
@@ -310,7 +359,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     val_features: list[np.ndarray] = []
     val_labels: list[np.ndarray] = []
     with torch.inference_mode():
-        for images, batch_labels in val_loader:
+        for images, _, batch_labels in val_loader:
             val_features.append(identity_model.embed(images.to(device)).cpu().numpy())
             val_labels.append(batch_labels.numpy())
     val_positive, val_negative = verification_scores(
@@ -320,17 +369,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     threshold = calibrate_far_threshold(val_negative, far_target)
     gallery = identity_model.head.weight.detach().cpu().numpy()
     gallery_labels = np.arange(len(gallery))
-    preprocessing = expression_config["preprocessing"]
     dataset_options = {
         "records": records,
-        "geometry_root": geometry_root,
-        "identity_size": int(identity_config["model"]["input_size"][0]),
-        "identity_normalization": str(identity_config["model"]["normalization"]),
-        "expression_size": int(expression_config["model"]["input_size"][0]),
-        "clahe_clip_limit": float(preprocessing["clahe_clip_limit"]),
-        "clahe_tile_grid_size": tuple(
-            int(value) for value in preprocessing["clahe_tile_grid_size"]
-        ),
+        **common_dataset_options,
     }
     original_dataset = JointImageDataset(
         image_root=original_root, anonymized=False, **dataset_options
@@ -378,6 +419,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             run_root,
             records,
             require_exact_subset=args.limit is None,
+            canvas_size=canvas_size,
         )
         run_dataset = JointImageDataset(
             image_root=run_root, anonymized=True, **dataset_options
@@ -426,12 +468,16 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "experiment": config["experiment"],
         "samples": len(records),
         "missing_geometry": missing_geometry,
+        "coordinate_space": "geometry_canvas",
+        "canvas_size": list(canvas_size),
         "identity_checkpoint_epoch": int(identity_checkpoint["epoch"]),
         "expression_checkpoint_epoch": int(expression_checkpoint["epoch"]),
         "inference_batch_size": inference_batch_size,
         "far_calibration": {
             "target": far_target,
             "threshold": threshold,
+            "coordinate_space": "geometry_canvas",
+            "missing_geometry": val_missing_geometry,
             "val_positive_pairs": len(val_positive),
             "val_negative_pairs": len(val_negative),
             "observed_far": float(np.mean(val_negative >= threshold)),

@@ -300,6 +300,8 @@ def _validate_baseline(config: dict[str, Any]) -> None:
             "geometry_root",
             "split",
             "missing_geometry",
+            "coordinate_space",
+            "canvas_size",
             "png_compress_level",
             "methods",
             "mask",
@@ -307,6 +309,8 @@ def _validate_baseline(config: dict[str, Any]) -> None:
         "baseline config",
     )
     _choice(config["missing_geometry"], {"error", "skip", "fallback"}, "baseline.missing_geometry")
+    _choice(config["coordinate_space"], {"geometry_canvas"}, "baseline.coordinate_space")
+    _size_pair(config["canvas_size"], "baseline.canvas_size")
     compress_level = _positive(
         config["png_compress_level"], "baseline.png_compress_level", allow_zero=True
     )
@@ -366,10 +370,20 @@ def _validate_joint_eval(config: dict[str, Any]) -> None:
     )
     data = _exact_keys(
         config["data"],
-        {"original_root", "manifest", "geometry_root", "split", "missing_geometry"},
+        {
+            "original_root",
+            "manifest",
+            "geometry_root",
+            "split",
+            "missing_geometry",
+            "coordinate_space",
+            "canvas_size",
+        },
         "joint_eval.data",
     )
     _choice(data["missing_geometry"], {"error", "skip"}, "joint_eval.data.missing_geometry")
+    _choice(data["coordinate_space"], {"geometry_canvas"}, "joint_eval.data.coordinate_space")
+    _size_pair(data["canvas_size"], "joint_eval.data.canvas_size")
     anonymized = _exact_keys(
         config["anonymized"], {"root", "runs"}, "joint_eval.anonymized"
     )

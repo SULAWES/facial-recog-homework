@@ -10,6 +10,8 @@ from facial_recog.preprocessing.face_geometry import (
     geometry_from_landmarks,
     load_geometry,
     save_geometry,
+    source_image_to_canvas,
+    source_to_canvas_box,
     source_to_canvas_points,
 )
 
@@ -65,6 +67,22 @@ def test_geometry_converts_non_square_source_and_canvas_coordinates() -> None:
     np.testing.assert_allclose(canvas_to_source_points(canvas_points, geometry), source_points)
     source_mask = canvas_raster_to_source(geometry.inner_face_mask, geometry)
     assert source_mask.shape == (668, 550)
+
+
+def test_source_image_and_box_share_the_geometry_canvas_transform() -> None:
+    geometry = geometry_from_landmarks(
+        _synthetic_landmarks(),
+        (320, 180),
+        canvas_size=(256, 256),
+    )
+    image = np.zeros((180, 320, 3), dtype=np.uint8)
+    assert source_image_to_canvas(image, geometry).shape == (256, 256, 3)
+    box = np.asarray([32.0, 18.0, 288.0, 162.0], dtype=np.float32)
+    np.testing.assert_allclose(
+        source_to_canvas_box(box, geometry),
+        [25.6, 25.6, 230.4, 230.4],
+        rtol=1e-5,
+    )
 
 
 def test_schema_v1_geometry_remains_loadable(tmp_path: Path) -> None:

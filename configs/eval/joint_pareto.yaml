@@ -1,12 +1,14 @@
-experiment: M2-Core-0-joint-scratch-v1
+experiment: M2-Core-0-joint-scratch-canvas256-v2
 data:
   original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
   manifest: data/processed/pins/splits.csv
   geometry_root: data/processed/pins/geometry
   split: test
   missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size: [256, 256]
 anonymized:
-  root: outputs/anonymized
+  root: outputs/anonymized_canvas256
   runs:
     - gaussian_sigma5
     - gaussian_sigma11
@@ -35,6 +37,6 @@ utility:
   confidence_thresholds: [0.7, 0.8]
   active_class_threshold: 0.01
 output:
-  report: outputs/reports/joint/m2_core0_scratch_v1.json
-  table: outputs/reports/joint/m2_core0_scratch_v1.csv
-  plot: outputs/reports/joint/m2_core0_scratch_v1.png
+  report: outputs/reports/joint/m2_core0_scratch_canvas256_v2.json
+  table: outputs/reports/joint/m2_core0_scratch_canvas256_v2.csv
+  plot: outputs/reports/joint/m2_core0_scratch_canvas256_v2.png

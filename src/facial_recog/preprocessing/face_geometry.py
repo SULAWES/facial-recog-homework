@@ -11,6 +11,7 @@ from facial_recog.datasets.transforms import (
     as_rgb_array,
     box_from_landmarks,
     resize_gray_antialiased,
+    resize_rgb,
 )
 
 # Ordered MediaPipe indices. The face oval is used only for the inner-face mask;
@@ -111,6 +112,27 @@ def scale_points_between_canvases(
 def source_to_canvas_points(points: np.ndarray, geometry: FaceGeometry) -> np.ndarray:
     """Convert source-image xy coordinates to the cached raster canvas."""
     return scale_points_between_canvases(points, geometry.source_size, geometry.canvas_size)
+
+
+def source_to_canvas_box(box: np.ndarray, geometry: FaceGeometry) -> np.ndarray:
+    """Convert an xyxy source box by scaling both corners to the cached canvas."""
+    array = np.asarray(box, dtype=np.float32)
+    if array.shape != (4,):
+        raise ValueError(f"A source face box must have shape (4,); got {array.shape}")
+    return source_to_canvas_points(array.reshape(2, 2), geometry).reshape(4)
+
+
+def source_image_to_canvas(image: Any, geometry: FaceGeometry) -> np.ndarray:
+    """Resize a source image to the exact geometry canvas with antialiased bicubic sampling."""
+    rgb = as_rgb_array(image)
+    source_width, source_height = (int(value) for value in geometry.source_size)
+    if (rgb.shape[1], rgb.shape[0]) != (source_width, source_height):
+        raise ValueError(
+            f"Image size {(rgb.shape[1], rgb.shape[0])} does not match geometry "
+            f"source size {(source_width, source_height)}"
+        )
+    canvas_width, canvas_height = (int(value) for value in geometry.canvas_size)
+    return resize_rgb(rgb, (canvas_height, canvas_width))
 
 
 def canvas_to_source_points(points: np.ndarray, geometry: FaceGeometry) -> np.ndarray:

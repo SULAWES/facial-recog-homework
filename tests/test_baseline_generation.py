@@ -16,16 +16,22 @@ def _image(width: int = 20, height: int = 16) -> np.ndarray:
     return np.stack((x * 11, y * 13, (x + y) * 7), axis=2).astype(np.uint8)
 
 
-def _save_geometry(path: Path, mask: np.ndarray) -> None:
+def _save_geometry(
+    path: Path,
+    mask: np.ndarray,
+    *,
+    source_size: tuple[int, int] | None = None,
+) -> None:
     height, width = mask.shape
+    source_width, source_height = source_size or (width, height)
     save_geometry(
         FaceGeometry(
             landmarks=np.zeros((478, 3), dtype=np.float32),
             five_points=np.zeros((5, 2), dtype=np.float32),
-            face_box=np.asarray([0, 0, width, height], dtype=np.int32),
+            face_box=np.asarray([0, 0, source_width, source_height], dtype=np.int32),
             expression_contour=np.zeros_like(mask),
             inner_face_mask=mask,
-            source_size=np.asarray([width, height], dtype=np.int32),
+            source_size=np.asarray([source_width, source_height], dtype=np.int32),
             canvas_size=np.asarray([width, height], dtype=np.int32),
         ),
         path,
@@ -58,9 +64,13 @@ def test_generation_uses_test_manifest_and_cached_mask(tmp_path: Path) -> None:
         path = input_root / record.path
         path.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(_image(), mode="RGB").save(path)
-    mask = np.zeros((16, 20), dtype=np.uint8)
-    mask[3:13, 5:16] = 255
-    _save_geometry(geometry_root / "person/a.npz", mask)
+    mask = np.zeros((24, 32), dtype=np.uint8)
+    mask[4:20, 8:26] = 255
+    _save_geometry(
+        geometry_root / "person/a.npz",
+        mask,
+        source_size=(20, 16),
+    )
 
     manifest = generate(
         input_root,
@@ -71,6 +81,7 @@ def test_generation_uses_test_manifest_and_cached_mask(tmp_path: Path) -> None:
         geometry_root=geometry_root,
         split="test",
         missing_geometry="skip",
+        canvas_size=(32, 24),
     )
 
     assert manifest["selected_count"] == 2
@@ -78,11 +89,15 @@ def test_generation_uses_test_manifest_and_cached_mask(tmp_path: Path) -> None:
     assert manifest["skipped_missing_geometry"] == 1
     assert manifest["feather_radius"] == 5.0
     assert manifest["png_compress_level"] == 3
+    assert manifest["coordinate_space"] == "geometry_canvas"
+    assert manifest["canvas_size"] == [32, 24]
     assert (output_root / "person/a.png").is_file()
     assert not (output_root / "person/b.png").exists()
     assert not (output_root / "person/train.png").exists()
     generated = next(item for item in manifest["items"] if item["status"] == "ok")
     assert generated["mask_source"] == "cached_inner_face_mask"
+    with Image.open(output_root / "person/a.png") as image:
+        assert image.size == (32, 24)
 
 
 def test_baseline_config_expands_all_declared_strengths() -> None:

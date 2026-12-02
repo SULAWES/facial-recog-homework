@@ -11,9 +11,9 @@ from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.registry import ANONYMIZERS
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.manifest import read_manifest
-from facial_recog.datasets.transforms import save_png
+from facial_recog.datasets.transforms import resize_rgb, save_png
 from facial_recog.models.anonymizer import baselines as _registered_baselines  # noqa: F401
-from facial_recog.preprocessing.face_geometry import canvas_raster_to_source, load_geometry
+from facial_recog.preprocessing.face_geometry import load_geometry, source_image_to_canvas
 
 MissingGeometry = Literal["error", "skip", "fallback"]
 
@@ -77,12 +77,18 @@ def generate(
     limit: int | None = None,
     feather_radius: float = 5.0,
     compress_level: int = 3,
+    canvas_size: tuple[int, int] = (256, 256),
 ) -> dict[str, object]:
     source_root = Path(input_root).resolve()
     destination_root = Path(output_root).resolve()
     geometry_base = Path(geometry_root).resolve()
     if missing_geometry not in ("error", "skip", "fallback"):
         raise ValueError(f"Unsupported missing-geometry policy: {missing_geometry}")
+    if len(canvas_size) != 2:
+        raise ValueError("canvas_size must contain width and height")
+    canvas_width, canvas_height = canvas_size
+    if canvas_width <= 0 or canvas_height <= 0:
+        raise ValueError("canvas_size dimensions must be positive")
     anonymizer = ANONYMIZERS.build(
         method,
         feather_radius=feather_radius,
@@ -120,16 +126,20 @@ def generate(
             mask_source = "fallback_ellipse"
             if geometry_path is not None:
                 geometry = load_geometry(geometry_path)
-                if tuple(int(value) for value in geometry.source_size) != rgb.size:
+                geometry_canvas = tuple(int(value) for value in geometry.canvas_size)
+                if geometry_canvas != canvas_size:
                     raise ValueError(
-                        f"Geometry source size {tuple(geometry.source_size)} does not match "
-                        f"image size {rgb.size}: {relative_key}"
+                        f"Geometry canvas size {geometry_canvas} does not match configured "
+                        f"canvas size {canvas_size}: {relative_key}"
                     )
-                face_mask = canvas_raster_to_source(geometry.inner_face_mask, geometry)
+                canvas_rgb = source_image_to_canvas(rgb, geometry)
+                face_mask = geometry.inner_face_mask
                 mask_source = "cached_inner_face_mask"
+            else:
+                canvas_rgb = resize_rgb(rgb, (canvas_height, canvas_width))
             started = time.perf_counter()
             final_image = anonymizer.anonymize(
-                rgb,
+                canvas_rgb,
                 strength=strength,
                 face_mask=face_mask,
             )
@@ -152,6 +162,8 @@ def generate(
         "input_manifest": str(Path(manifest_path).resolve()),
         "split": split,
         "geometry_root": str(geometry_base),
+        "coordinate_space": "geometry_canvas",
+        "canvas_size": [canvas_width, canvas_height],
         "missing_geometry": missing_geometry,
         "feather_radius": feather_radius,
         "png_compress_level": compress_level,
@@ -216,6 +228,7 @@ def main() -> None:
         else int(config["png_compress_level"])
     )
     runs = _configured_runs(config, args.method, args.strength)
+    canvas_size = tuple(int(value) for value in config["canvas_size"])
     for method, strength in runs:
         destination = output_root if len(runs) == 1 and args.output else output_root / _run_name(
             method, strength
@@ -232,6 +245,7 @@ def main() -> None:
             limit=args.limit,
             feather_radius=feather_radius,
             compress_level=compress_level,
+            canvas_size=canvas_size,
         )
         print(
             f"{method} strength={strength:g}: generated {manifest['count']} images; "
