@@ -11,10 +11,12 @@ frontends:
 
 models:
   module1_pretrained:
-    name: iresnet50_ms1mv3
+    name: torchvision_resnet50_imagenet1k_v2
     role: face_identity_recognizer
     pretrained: true
-    status: not_downloaded
+    source: https://download.pytorch.org/models/resnet50-11ad3fa6.pth
+    model_sha256: 11ad3fa62ca79e40addfd354a8ec4b7c75143b3038b8d2a807fbc68deab379ca
+    status: cached_remote
   module2_aux_identity:
     name: mobilefacenet_casia_cosface
     role: training_only_identity_supervision
@@ -27,7 +29,9 @@ models:
     pretrained: true
     status: not_downloaded
   module3_pretrained:
-    name: convnext_tiny_imagenet
+    name: torchvision_resnet34_imagenet1k_v1
     role: expression_classifier
     pretrained: true
-    status: not_downloaded
+    source: https://download.pytorch.org/models/resnet34-b627a593.pth
+    model_sha256: b627a593bcbe140c234610266fe4f8ae95ea42fc881d091c9b6052e6b1d0590f
+    status: cached_remote

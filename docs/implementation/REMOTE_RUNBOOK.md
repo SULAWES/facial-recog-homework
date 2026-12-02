@@ -65,6 +65,16 @@ fr-train-face-id \
   --workers 16 \
   --checkpoint-dir checkpoints/face_id/scratch_r50_antialias_v2
 
+# ImageNet 预训练微调对照
+fr-train-fer \
+  --config configs/fer/pretrained_r34_imagenet.yaml \
+  --workers 16 \
+  --checkpoint-dir checkpoints/fer/pretrained_r34_imagenet_v1
+fr-train-face-id \
+  --config configs/face_id/pretrained_r50_imagenet.yaml \
+  --workers 16 \
+  --checkpoint-dir checkpoints/face_id/pretrained_r50_imagenet_v1
+
 # 断点续训，epochs 仍表示总目标轮数
 fr-train-fer \
   --checkpoint-dir checkpoints/fer/scratch_r18_cbam_regularized_v2 \
@@ -80,9 +90,20 @@ fr-eval-fer \
 fr-eval-face-id \
   --checkpoint checkpoints/face_id/scratch_r50_antialias_v2/best.pt \
   --output outputs/reports/face_id/scratch_r50_antialias_v2_test.json
+fr-eval-fer \
+  --config configs/fer/pretrained_r34_imagenet.yaml \
+  --checkpoint checkpoints/fer/pretrained_r34_imagenet_v1/best.pt \
+  --output outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
+fr-eval-face-id \
+  --config configs/face_id/pretrained_r50_imagenet.yaml \
+  --checkpoint checkpoints/face_id/pretrained_r50_imagenet_v1/best.pt \
+  --output outputs/reports/face_id/pretrained_r50_imagenet_v1_test.json
 
 # M2-Core-0 全量 8 强度；默认读取 Test split 和 inner_face_mask
 fr-generate-baseline
+
+# 冻结 scratch 评测器，汇总 8 档结果并生成 JSON/CSV/Pareto PNG
+fr-eval-joint --config configs/eval/joint_pareto.yaml
 
 # 单档冒烟
 fr-generate-baseline \
@@ -105,13 +126,18 @@ fr-generate-baseline \
 
 这些目录均被 Git 忽略，只保留在远端；同步代码时继续排除它们。
 
-当前正式 scratch 产物：
+当前正式产物：
 
 ```text
 checkpoints/fer/scratch_r18_cbam_regularized_v2/{best.pt,last.pt,history.json}
 checkpoints/face_id/scratch_r50_antialias_v2/{best.pt,last.pt,history.json}
 outputs/reports/fer/scratch_r18_cbam_regularized_v2_test.json
 outputs/reports/face_id/scratch_r50_antialias_v2_test.json
+checkpoints/fer/pretrained_r34_imagenet_v1/{best.pt,last.pt,history.json}
+checkpoints/face_id/pretrained_r50_imagenet_v1/{best.pt,last.pt,history.json}
+outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
+outputs/reports/face_id/pretrained_r50_imagenet_v1_test.json
+outputs/reports/joint/m2_core0_scratch_v1.{json,csv,png}
 ```
 
 旧 `scratch_r18_cbam` 和 `scratch_r50` 目录仅用于历史对照。M2 正式运行前确认 8 个目标目录不存在或为空，避免把不同代码版本的 PNG 混在同一目录；运行后核对各目录 `manifest.json` 的选中数、生成数、跳过数和 `mask_source`。
@@ -124,3 +150,4 @@ outputs/reports/face_id/scratch_r50_antialias_v2_test.json
 - SSH 默认配置出现权限报错：显式使用 `ssh -F ~/.ssh/config autodl-face-homework`。
 - 同步源码时不要使用会删除远端文件的 `--delete`，并继续排除 `data/`、`checkpoints/`、`outputs/`。
 - 正式 M2 比较必须使用共同样本集。当前 Pins Test 有 2,585 张具备几何缓存、6 张缺失；不得让不同方法各自形成不同的跳过集合。
+- 预训练权重缓存在 `/root/.cache/torch/hub/checkpoints/`；精确名称、来源和 SHA-256 见 `docs/implementation/EXTERNAL_DEPENDENCIES.yaml`。

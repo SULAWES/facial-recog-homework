@@ -16,14 +16,16 @@
 - 带 AMP/BF16、有效 optimizer-step 检查、Val 选模和远端 checkpoint 的训练入口。
 - 运行时 YAML 采用严格 schema 校验；未知字段和当前不支持的组件名称会立即报错，不再静默忽略。
 
-当前冻结的 scratch 基线均已在修复后的预处理链路上重训并完成独立 Test：
+当前已完成的核心基线与预训练对照均已完成独立 Test：
 
 | 模块 | 当前模型 | Val | Test |
 |---|---|---:|---:|
-| M1-Core-1 | ResNet-50 + ArcFace（抗混叠 v2） | Top-1 89.21% | Top-1/Top-5 88.94%/95.86%，TAR@Val FAR=1% 86.87% |
-| M3-Core-1 | ResNet-18 + CBAM（正则化 v2） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
+| M1-Core-1 | ResNet-50 + ArcFace（scratch） | Top-1 89.21% | Top-1/Top-5 88.94%/95.86%，TAR@Val FAR=1% 86.87% |
+| M1-Core-2 | ImageNet ResNet-50 + ArcFace | Top-1 70.97% | Top-1/Top-5 69.83%/88.05%，TAR@Val FAR=1% 46.81% |
+| M3-Core-1 | ResNet-18 + CBAM（scratch） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
+| M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
-传统匿名化基线已通过内脸掩码与 Test split 冒烟验证；完整强度矩阵、预训练对照组、生成式匿名化和联合隐私—效用评测仍待完成。
+传统匿名化基线已在 2,585 张共同 Test 子集上完成全部 8 档生成，冻结 scratch 评测器的联合隐私—效用报告、CSV 和 Pareto 图也已产出。生成式匿名化、Clean-FID/匿名图再检测和最终报告材料仍待完成。
 
 ## 环境
 
@@ -32,7 +34,7 @@
 ```bash
 cd /root/autodl-tmp/facial-recog-homework
 apt-get install -y libegl1 libgles2
-python -m pip install -e '.[data,dev,geometry]'
+python -m pip install -e '.[data,dev,geometry,eval]'
 pytest
 ```
 
@@ -71,6 +73,14 @@ fr-train-fer \
 fr-train-face-id \
   --geometry-root data/processed/pins/geometry \
   --checkpoint-dir checkpoints/face_id/scratch_r50_antialias_v2
+
+# 预训练微调对照
+fr-train-fer \
+  --config configs/fer/pretrained_r34_imagenet.yaml \
+  --checkpoint-dir checkpoints/fer/pretrained_r34_imagenet_v1
+fr-train-face-id \
+  --config configs/face_id/pretrained_r50_imagenet.yaml \
+  --checkpoint-dir checkpoints/face_id/pretrained_r50_imagenet_v1
 ```
 
 模块一默认使用 BF16，避免 ArcFace 从零训练时 FP16 梯度溢出；模块三使用已验证稳定的 FP16。训练器会记录真实 optimizer step，并在整个 epoch 均被跳过时立即失败。
@@ -97,5 +107,13 @@ fr-generate-baseline \
 ```
 
 未传 `--method/--strength` 时，命令会按 `configs/anonymizer/baselines.yaml` 生成全部 8 个强度目录。匿名化直接读取逐图 NPZ 中的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。
+
+冻结模型并评测全部最终 PNG：
+
+```bash
+fr-eval-joint --config configs/eval/joint_pareto.yaml
+```
+
+报告保存在远端 `outputs/reports/joint/m2_core0_scratch_v1.{json,csv,png}`。
 
 数据、几何缓存、checkpoint、匿名图和评测 JSON 仅保存在远端，不纳入 Git；本地与远端只同步源码、配置和文档。
