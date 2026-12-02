@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -22,6 +23,22 @@ def test_clahe_contract_is_grayscale_48() -> None:
     transformed = clahe_gray(Image.fromarray(image))
     assert transformed.shape == (48, 48)
     assert transformed.dtype == np.uint8
+
+
+def test_clahe_runs_after_resize_in_the_canonical_domain() -> None:
+    y, x = np.mgrid[:79, :113]
+    gray = ((x * 5 + y * 3 + (x // 7) * 19) % 256).astype(np.uint8)
+    image = Image.fromarray(gray)
+    transformed = clahe_gray(image)
+    resized = resize_gray_antialiased(gray, (48, 48))
+    expected = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(resized)
+    np.testing.assert_array_equal(transformed, expected)
+
+    legacy = resize_gray_antialiased(
+        cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray),
+        (48, 48),
+    )
+    assert float(np.abs(transformed.astype(float) - legacy).mean()) > 1.0
 
 
 def test_antialiased_resize_suppresses_checkerboard_aliasing() -> None:

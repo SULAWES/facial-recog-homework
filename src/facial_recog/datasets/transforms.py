@@ -127,12 +127,12 @@ def clahe_gray(
     clip_limit: float = 2.0,
     tile_grid_size: tuple[int, int] = (8, 8),
 ) -> np.ndarray:
-    """Canonical FER grayscale + CLAHE transform used in train and joint evaluation."""
+    """Resize to the canonical FER domain before applying fixed-grid CLAHE."""
     rgb = as_rgb_array(image)
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    resized = resize_gray_antialiased(gray, size)
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=tile_grid_size)
-    normalized = clahe.apply(gray)
-    return resize_gray_antialiased(normalized, size)
+    return clahe.apply(resized)
 
 
 def align_five_points(
