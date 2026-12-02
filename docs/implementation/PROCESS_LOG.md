@@ -40,14 +40,16 @@ scratch 训练先用小样本和单 epoch 验证数据、GPU、checkpoint 与指
 ## 当前结果
 
 - FER-2013 正则化 v2 官方 Test：Accuracy 64.91%，Macro Accuracy 64.16%；原始配置为 62.44% / 59.89%。
-- Pins Test：Top-1 89.36%，Top-5 96.29%，TAR@FAR=1% 为 88.04%。
+- Pins 抗混叠 v2 Test：Top-1 88.94%，Top-5 95.86%，TAR@FAR=1% 为 86.87%；旧重采样版本为 89.36% / 96.29% / 88.04%。
 - 当前测试为 `31 passed`，Ruff 全仓通过，本地与远端代码保持一致。
 
 FER 的训练准确率显著高于验证准确率，存在过拟合现象，因此报告应使用 best checkpoint 的官方 Test 结果，并结合各类准确率和混淆矩阵分析。Pins scratch 模型已具备后续隐私评测所需的原图识别可靠性，但仍需和预训练微调组对照。
 
 针对该现象，M3-Core-1 增加分类头 Dropout、随机平移、更强随机擦除和基于 Val accuracy 的可恢复早停；Test 仍只在训练结束后使用，不参与选模。正则化 v2 在第 69 epoch 早停，best 为第 49 epoch：Train/Val accuracy 为 68.11%/63.88%，官方 Test accuracy 为 64.91%，Macro Accuracy 为 64.16%。原 100-epoch checkpoint 保留为历史基线，没有覆盖。
 
-复核预处理时发现 OpenCV `INTER_CUBIC` 并不等于方案中要求的显式抗混叠。通用 RGB/灰度缩放现已统一使用 torchvision bicubic `antialias=True`；五点仿射对齐在缩小时也先完成抗混叠预缩放。历史 M1/M3 checkpoint 对应旧预处理版本，后续正式对照需在新预处理下重新训练并记录版本。
+复核预处理时发现 OpenCV `INTER_CUBIC` 并不等于方案中要求的显式抗混叠。通用 RGB/灰度缩放现已统一使用 torchvision bicubic `antialias=True`；五点仿射对齐在缩小时也先完成抗混叠预缩放。旧 M1/M3 checkpoint 保留为历史对照，正式后续实验改用新预处理下的重训版本。
+
+受五点对齐变化影响的 M1-Core-1 已完成 80 epochs 重训，best 为第 69 epoch，Val Top-1 89.21%。独立 Test 使用 2,585 张具备几何缓存的共同子集，Top-1/Top-5 为 88.94%/95.86%，TAR@Val FAR=1% 为 86.87%（实际 FAR 1.05%）。新 checkpoint 位于远端 `checkpoints/face_id/scratch_r50_antialias_v2/`，不覆盖旧模型。
 
 CLAHE 顺序也统一调整为“灰度化—抗混叠缩放到 48×48—CLAHE”。这样 `tileGridSize=(8,8)` 在 FER-2013 与 Pins 锁框裁剪上都按同一像素尺度工作，避免先在可变分辨率裁剪上做局部均衡化造成跨域偏移。
 
