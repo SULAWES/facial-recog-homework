@@ -7,7 +7,11 @@ from typing import Any
 import cv2
 import numpy as np
 
-from facial_recog.datasets.transforms import as_rgb_array, box_from_landmarks
+from facial_recog.datasets.transforms import (
+    as_rgb_array,
+    box_from_landmarks,
+    resize_gray_antialiased,
+)
 
 # Ordered MediaPipe indices. The face oval is used only for the inner-face mask;
 # it is deliberately excluded from the expression-condition canvas.
@@ -126,6 +130,8 @@ def canvas_raster_to_source(raster: np.ndarray, geometry: FaceGeometry) -> np.nd
             f"{(canvas_height, canvas_width)}"
         )
     source_width, source_height = (int(value) for value in geometry.source_size)
+    if array.ndim == 2:
+        return resize_gray_antialiased(array, (source_height, source_width))
     return cv2.resize(array, (source_width, source_height), interpolation=cv2.INTER_LINEAR)
 
 

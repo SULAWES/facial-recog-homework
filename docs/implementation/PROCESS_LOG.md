@@ -47,4 +47,6 @@ FER 的训练准确率显著高于验证准确率，存在过拟合现象，因�
 
 针对该现象，后续 M3-Core-1 训练增加分类头 Dropout、随机平移、更强随机擦除和基于 Val accuracy 的可恢复早停；Test 仍只在训练结束后使用，不参与选模。原 100-epoch checkpoint 保留为历史基线，新配置需在独立目录重新训练后再比较。
 
+复核预处理时发现 OpenCV `INTER_CUBIC` 并不等于方案中要求的显式抗混叠。通用 RGB/灰度缩放现已统一使用 torchvision bicubic `antialias=True`；五点仿射对齐在缩小时也先完成抗混叠预缩放。历史 M1/M3 checkpoint 对应旧预处理版本，后续正式对照需在新预处理下重新训练并记录版本。
+
 下一步是完成预训练微调对照组，再实现连续 alpha 条件 GAN 和联合隐私—效用评测。

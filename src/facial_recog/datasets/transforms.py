@@ -5,7 +5,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import torch
 from PIL import Image
+from torchvision.transforms import InterpolationMode
+from torchvision.transforms.functional import resize as torchvision_resize
 
 Box = tuple[int, int, int, int]
 CANONICAL_FIVE_POINTS_112 = np.asarray(
@@ -34,11 +37,38 @@ def as_rgb_array(image: Image.Image | np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(array)
 
 
-def resize_rgb(image: Image.Image | np.ndarray, size: tuple[int, int]) -> np.ndarray:
-    """Resize RGB using antialiased bicubic sampling. Size is (height, width)."""
-    rgb = as_rgb_array(image)
+def _resize_uint8_antialiased(array: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     height, width = size
-    return cv2.resize(rgb, (width, height), interpolation=cv2.INTER_CUBIC)
+    if height <= 0 or width <= 0:
+        raise ValueError("Resize dimensions must be positive")
+    if array.shape[:2] == (height, width):
+        return np.ascontiguousarray(array.copy())
+    if array.dtype != np.uint8 or array.ndim not in (2, 3):
+        raise ValueError(f"Expected uint8 HxW or HxWxC array; got {array.shape} {array.dtype}")
+    tensor = torch.from_numpy(np.array(array, copy=True, order="C"))
+    grayscale = tensor.ndim == 2
+    tensor = tensor.unsqueeze(0) if grayscale else tensor.permute(2, 0, 1)
+    resized = torchvision_resize(
+        tensor,
+        [height, width],
+        interpolation=InterpolationMode.BICUBIC,
+        antialias=True,
+    )
+    output = resized.squeeze(0) if grayscale else resized.permute(1, 2, 0)
+    return np.ascontiguousarray(output.numpy())
+
+
+def resize_rgb(image: Image.Image | np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Resize RGB with explicit antialiased bicubic sampling; size is (height, width)."""
+    return _resize_uint8_antialiased(as_rgb_array(image), size)
+
+
+def resize_gray_antialiased(image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Resize a uint8 grayscale image with explicit antialiased bicubic sampling."""
+    gray = np.asarray(image)
+    if gray.ndim != 2:
+        raise ValueError(f"Expected a grayscale HxW array; got {gray.shape}")
+    return _resize_uint8_antialiased(gray, size)
 
 
 def clip_box(box: Sequence[float], image_size: tuple[int, int]) -> Box:
@@ -102,8 +132,7 @@ def clahe_gray(
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=tile_grid_size)
     normalized = clahe.apply(gray)
-    height, width = size
-    return cv2.resize(normalized, (width, height), interpolation=cv2.INTER_CUBIC)
+    return resize_gray_antialiased(normalized, size)
 
 
 def align_five_points(
@@ -116,11 +145,25 @@ def align_five_points(
     if source.shape != (5, 2):
         raise ValueError(f"Expected five landmarks with shape (5, 2); got {source.shape}")
     destination = CANONICAL_FIVE_POINTS_112 * (output_size / 112.0)
+    rgb = as_rgb_array(image)
     matrix, _ = cv2.estimateAffinePartial2D(source, destination, method=cv2.LMEDS)
     if matrix is None:
         raise ValueError("Could not estimate a five-point similarity transform")
+    scale = float(np.hypot(matrix[0, 0], matrix[0, 1]))
+    if scale < 1.0:
+        source_height, source_width = rgb.shape[:2]
+        reduced_width = max(1, round(source_width * scale))
+        reduced_height = max(1, round(source_height * scale))
+        rgb = resize_rgb(rgb, (reduced_height, reduced_width))
+        source = source * np.asarray(
+            [reduced_width / source_width, reduced_height / source_height],
+            dtype=np.float32,
+        )
+        matrix, _ = cv2.estimateAffinePartial2D(source, destination, method=cv2.LMEDS)
+        if matrix is None:
+            raise ValueError("Could not estimate a five-point transform after antialiasing")
     return cv2.warpAffine(
-        as_rgb_array(image),
+        rgb,
         matrix,
         (output_size, output_size),
         flags=cv2.INTER_CUBIC,
