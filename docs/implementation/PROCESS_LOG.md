@@ -73,3 +73,9 @@ CLAHE 顺序也统一调整为“灰度化—抗混叠缩放到 48×48—CLAHE�
 - 完成 M3 ImageNet ResNet-34 迁移组：首层卷积核按 RGB 通道求和适配单通道输入。官方 Test Accuracy/Macro Accuracy 为 70.13%/69.32%，优于 scratch 的 64.91%/64.16%。
 
 当前 `37 passed` 且 Ruff 全仓通过。下一步实现 M2-Core-1，并补齐 Clean-FID、匿名图再检测和最终报告材料。详细结果与依赖顺序见最新状态页。
+
+## 第五阶段复核：两项结果需重做
+
+- M1-Core-2 的“冻结骨干”实际冻结了整个 `ResNet50Embedding`，其中包含随机初始化的 512 维投影；投影解冻后也错误地沿用骨干低学习率。旧 checkpoint 保留，但不再作为正式预训练对照。
+- M2-Core-0 将缓存的 256×256 内脸掩码放大回 Pins 原图后执行匿名化，输出仍是原始变尺寸；联合评测也以 `source_size` 为强约束。这使匿名化强度和耗时受分辨率混杂，旧 PNG、CSV 和 Pareto 图改列为 `source-resolution` 历史消融。
+- 修复验收要求：M1 前 5 轮仅冻结 torchvision 特征提取器；投影与 ArcFace head 从首轮使用 head LR。M2 的原图、mask、五点和锁框统一处于 256×256 `geometry canvas`，所有正式输出严格为 256×256。

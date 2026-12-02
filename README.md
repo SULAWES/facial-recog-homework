@@ -21,11 +21,11 @@
 | 模块 | 当前模型 | Val | Test |
 |---|---|---:|---:|
 | M1-Core-1 | ResNet-50 + ArcFace（scratch） | Top-1 89.21% | Top-1/Top-5 88.94%/95.86%，TAR@Val FAR=1% 86.87% |
-| M1-Core-2 | ImageNet ResNet-50 + ArcFace | Top-1 70.97% | Top-1/Top-5 69.83%/88.05%，TAR@Val FAR=1% 46.81% |
+| M1-Core-2 | ImageNet ResNet-50 + ArcFace（旧误冻结结果） | Top-1 70.97% | Top-1/Top-5 69.83%/88.05%，待修复重训 |
 | M3-Core-1 | ResNet-18 + CBAM（scratch） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
 | M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
-传统匿名化基线已在 2,585 张共同 Test 子集上完成全部 8 档生成，冻结 scratch 评测器的联合隐私—效用报告、CSV 和 Pareto 图也已产出。生成式匿名化、Clean-FID/匿名图再检测和最终报告材料仍待完成。
+传统匿名化基线曾在 2,585 张共同 Test 子集上完成全部 8 档生成，但复核发现旧结果保留了 Pins 原始变尺寸，不符合方案要求的 256×256 联合画布；旧报告仅作为历史消融，修复后需要重新生成和评测。生成式匿名化、Clean-FID/匿名图再检测和最终报告材料仍待完成。
 
 ## 环境
 
