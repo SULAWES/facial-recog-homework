@@ -10,6 +10,9 @@ def test_arcface_shape_and_inference_logits() -> None:
     head = ArcFaceHead(16, 5)
     assert head(embeddings, labels).shape == (4, 5)
     assert head(embeddings).shape == (4, 5)
+    head.set_margin(0.0)
+    np_margin_logits = head(embeddings, labels)
+    torch.testing.assert_close(np_margin_logits, head(embeddings))
 
 
 def test_fer_model_accepts_native_48_gray() -> None:

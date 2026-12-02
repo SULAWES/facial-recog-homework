@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import torch
+from torch.utils.data import DataLoader
+
+from facial_recog.core.config import load_yaml, project_path
+from facial_recog.core.utils import seed_everything
+from facial_recog.datasets.torch_datasets import FER2013Dataset
+from facial_recog.models.fer import EffectiveNumberCrossEntropy, ResNetCBAM
+from facial_recog.trainers import ClassificationTrainer
+
+
+def train(args: argparse.Namespace) -> None:
+    config = load_yaml(args.config)
+    root = Path(args.project_root or Path.cwd()).resolve()
+    data_config = load_yaml(root / "configs/data.yaml")["fer2013"]
+    seed_everything(int(config["seed"]))
+    limit = args.limit
+    train_data = FER2013Dataset(
+        project_path(data_config["root"], root),
+        project_path(data_config["manifest"], root),
+        "train",
+        input_size=int(config["model"]["input_size"][0]),
+        augment=True,
+        limit=limit,
+    )
+    val_data = FER2013Dataset(
+        project_path(data_config["root"], root),
+        project_path(data_config["manifest"], root),
+        "val",
+        input_size=int(config["model"]["input_size"][0]),
+        augment=False,
+        limit=limit,
+    )
+    batch_size = args.batch_size or int(config["batch_size"])
+    loader_options = {
+        "batch_size": batch_size,
+        "num_workers": args.workers,
+        "pin_memory": torch.cuda.is_available(),
+    }
+    train_loader = DataLoader(train_data, shuffle=True, drop_last=False, **loader_options)
+    val_loader = DataLoader(val_data, shuffle=False, drop_last=False, **loader_options)
+    model = ResNetCBAM(
+        depth=int(config["model"]["depth"]),
+        in_channels=int(config["model"]["in_channels"]),
+        num_classes=int(config["model"]["num_classes"]),
+    )
+    criterion = EffectiveNumberCrossEntropy(
+        train_data.class_counts,
+        beta=float(config["loss"]["beta"]),
+        label_smoothing=float(config["loss"]["label_smoothing"]),
+    )
+    optimizer = torch.optim.SGD(
+        model.parameters(),
+        lr=float(config["optimizer"]["lr"]),
+        momentum=float(config["optimizer"]["momentum"]),
+        weight_decay=float(config["optimizer"]["weight_decay"]),
+    )
+    epochs = args.epochs or int(config["epochs"])
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+    trainer = ClassificationTrainer(
+        model,
+        criterion,
+        optimizer,
+        scheduler=scheduler,
+        device=torch.device(args.device),
+        checkpoint_dir=project_path(args.checkpoint_dir, root),
+        use_amp=not args.no_amp,
+        amp_dtype={"fp16": torch.float16, "bf16": torch.bfloat16}[
+            config.get("precision", "fp16")
+        ],
+    )
+    if args.resume:
+        trainer.resume(project_path(args.resume, root))
+    trainer.fit(
+        train_loader,
+        val_loader,
+        epochs,
+        metadata={"experiment": config["experiment"], "config": str(args.config)},
+    )
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train the scratch FER ResNet-CBAM baseline")
+    parser.add_argument("--config", default="configs/fer/scratch_r18_cbam.yaml")
+    parser.add_argument("--project-root", default=None)
+    parser.add_argument("--checkpoint-dir", default="checkpoints/fer/scratch_r18_cbam")
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--limit", type=int, default=None, help="Per-split smoke-test limit")
+    parser.add_argument("--no-amp", action="store_true")
+    parser.add_argument(
+        "--resume", default=None, help="Checkpoint path; epochs remains total target"
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    train(parse_args())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,6 @@
 experiment: M3-Core-1-ResNet18-CBAM
 seed: 20261202
+precision: fp16
 model:
   depth: 18
   in_channels: 1

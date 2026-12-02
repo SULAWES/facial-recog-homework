@@ -1,5 +1,6 @@
 experiment: M1-Core-1-ArcFace
 seed: 20261202
+precision: bf16
 model:
   backbone: resnet50
   embedding_dim: 512
@@ -10,6 +11,7 @@ loss:
   name: arcface
   scale: 32.0
   margin: 0.5
+  margin_warmup_epochs: 40
 optimizer:
   name: sgd
   lr: 0.1

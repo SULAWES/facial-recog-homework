@@ -39,16 +39,26 @@ class ArcFaceHead(nn.Module):
     ) -> None:
         super().__init__()
         self.scale = float(scale)
+        self.set_margin(margin)
+        self.weight = nn.Parameter(torch.empty(num_classes, embedding_dim))
+        nn.init.xavier_uniform_(self.weight)
+
+    def set_margin(self, margin: float) -> None:
+        if not 0.0 <= margin < math.pi / 2:
+            raise ValueError("ArcFace margin must be within [0, pi/2)")
         self.margin = float(margin)
         self.cos_margin = math.cos(margin)
         self.sin_margin = math.sin(margin)
         self.threshold = math.cos(math.pi - margin)
         self.margin_correction = math.sin(math.pi - margin) * margin
-        self.weight = nn.Parameter(torch.empty(num_classes, embedding_dim))
-        nn.init.xavier_uniform_(self.weight)
 
     def forward(self, embeddings: Tensor, labels: Tensor | None = None) -> Tensor:
-        cosine = F.linear(F.normalize(embeddings), F.normalize(self.weight)).clamp(-1.0, 1.0)
+        # Angular-margin trigonometry is sensitive to FP16 rounding near |cos|=1.
+        # Keep only this small head in FP32 while the backbone remains under AMP.
+        with torch.amp.autocast(device_type=embeddings.device.type, enabled=False):
+            cosine = F.linear(
+                F.normalize(embeddings.float()), F.normalize(self.weight.float())
+            ).clamp(-1.0, 1.0)
         if labels is None:
             return cosine * self.scale
         sine = torch.sqrt(torch.clamp(1.0 - cosine.square(), min=1e-7))
@@ -60,3 +70,23 @@ class ArcFaceHead(nn.Module):
         )
         one_hot = F.one_hot(labels, num_classes=cosine.shape[1]).to(dtype=cosine.dtype)
         return (one_hot * margin_cosine + (1.0 - one_hot) * cosine) * self.scale
+
+
+class FaceIdentityArcFaceModel(nn.Module):
+    def __init__(
+        self,
+        embedding_dim: int = 512,
+        num_classes: int = 105,
+        scale: float = 32.0,
+        margin: float = 0.5,
+    ) -> None:
+        super().__init__()
+        self.backbone = ResNet50Embedding(embedding_dim=embedding_dim, pretrained=False)
+        self.head = ArcFaceHead(embedding_dim, num_classes, scale=scale, margin=margin)
+
+    def forward(self, images: Tensor, labels: Tensor | None = None) -> Tensor:
+        embeddings = self.backbone(images)
+        return self.head(embeddings, labels)
+
+    def embed(self, images: Tensor) -> Tensor:
+        return self.backbone(images)
