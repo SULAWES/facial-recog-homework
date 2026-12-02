@@ -19,12 +19,20 @@ def train(args: argparse.Namespace) -> None:
     data_config = load_yaml(root / "configs/data.yaml")["fer2013"]
     seed_everything(int(config["seed"]))
     limit = args.limit
+    augmentation = config.get("augmentation", {})
     train_data = FER2013Dataset(
         project_path(data_config["root"], root),
         project_path(data_config["manifest"], root),
         "train",
         input_size=int(config["model"]["input_size"][0]),
         augment=True,
+        random_erasing_probability=float(
+            augmentation.get("random_erasing_probability", 0.25)
+        ),
+        horizontal_flip_probability=float(
+            augmentation.get("horizontal_flip_probability", 0.5)
+        ),
+        translation_ratio=float(augmentation.get("translation_ratio", 0.0)),
         limit=limit,
     )
     val_data = FER2013Dataset(
@@ -47,6 +55,7 @@ def train(args: argparse.Namespace) -> None:
         depth=int(config["model"]["depth"]),
         in_channels=int(config["model"]["in_channels"]),
         num_classes=int(config["model"]["num_classes"]),
+        dropout=float(config["model"].get("dropout", 0.0)),
     )
     criterion = EffectiveNumberCrossEntropy(
         train_data.class_counts,
@@ -72,6 +81,13 @@ def train(args: argparse.Namespace) -> None:
         amp_dtype={"fp16": torch.float16, "bf16": torch.bfloat16}[
             config.get("precision", "fp16")
         ],
+        early_stopping_patience=config.get("early_stopping", {}).get("patience"),
+        early_stopping_min_delta=float(
+            config.get("early_stopping", {}).get("min_delta", 0.0)
+        ),
+        early_stopping_min_epochs=int(
+            config.get("early_stopping", {}).get("min_epochs", 1)
+        ),
     )
     if args.resume:
         trainer.resume(project_path(args.resume, root))

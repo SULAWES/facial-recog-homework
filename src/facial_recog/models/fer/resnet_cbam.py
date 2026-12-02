@@ -68,10 +68,18 @@ class ResNetCBAM(nn.Module):
 
     DEPTHS = {18: (2, 2, 2, 2), 34: (3, 4, 6, 3)}
 
-    def __init__(self, depth: int = 18, in_channels: int = 1, num_classes: int = 7) -> None:
+    def __init__(
+        self,
+        depth: int = 18,
+        in_channels: int = 1,
+        num_classes: int = 7,
+        dropout: float = 0.0,
+    ) -> None:
         super().__init__()
         if depth not in self.DEPTHS:
             raise ValueError(f"Supported depths are {tuple(self.DEPTHS)}; got {depth}")
+        if not 0.0 <= dropout < 1.0:
+            raise ValueError("dropout must be within [0, 1)")
         self.stem = nn.Sequential(
             nn.Conv2d(in_channels, 64, 3, stride=1, padding=1, bias=False),
             nn.BatchNorm2d(64),
@@ -84,6 +92,7 @@ class ResNetCBAM(nn.Module):
             self._stage(256, self.DEPTHS[depth][2], stride=2),
             self._stage(512, self.DEPTHS[depth][3], stride=2),
         )
+        self.dropout = nn.Dropout(dropout)
         self.classifier = nn.Linear(512, num_classes)
         self.apply(self._initialize)
 
@@ -103,7 +112,8 @@ class ResNetCBAM(nn.Module):
 
     def forward(self, images: Tensor) -> Tensor:
         features = self.stages(self.stem(images))
-        return self.classifier(F.adaptive_avg_pool2d(features, 1).flatten(1))
+        pooled = F.adaptive_avg_pool2d(features, 1).flatten(1)
+        return self.classifier(self.dropout(pooled))
 
 
 class EffectiveNumberCrossEntropy(nn.Module):

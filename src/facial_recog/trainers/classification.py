@@ -27,6 +27,9 @@ class ClassificationTrainer:
         use_amp: bool = True,
         amp_dtype: torch.dtype = torch.float16,
         labels_in_forward: bool = False,
+        early_stopping_patience: int | None = None,
+        early_stopping_min_delta: float = 0.0,
+        early_stopping_min_epochs: int = 1,
     ) -> None:
         self.model = model.to(device)
         self.criterion = criterion.to(device)
@@ -39,9 +42,20 @@ class ClassificationTrainer:
         self.amp_dtype = amp_dtype
         self.use_grad_scaler = self.use_amp and amp_dtype == torch.float16
         self.labels_in_forward = labels_in_forward
+        if early_stopping_patience is not None and early_stopping_patience <= 0:
+            raise ValueError("early_stopping_patience must be positive")
+        if early_stopping_min_delta < 0:
+            raise ValueError("early_stopping_min_delta must be non-negative")
+        if early_stopping_min_epochs <= 0:
+            raise ValueError("early_stopping_min_epochs must be positive")
+        self.early_stopping_patience = early_stopping_patience
+        self.early_stopping_min_delta = early_stopping_min_delta
+        self.early_stopping_min_epochs = early_stopping_min_epochs
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_grad_scaler)
         self.start_epoch = 1
         self.best_accuracy = -1.0
+        self.early_stopping_best = -1.0
+        self.epochs_without_improvement = 0
         self.history: list[dict[str, object]] = []
 
     def resume(self, checkpoint_path: str | Path) -> None:
@@ -54,6 +68,12 @@ class ClassificationTrainer:
             self.scaler.load_state_dict(checkpoint["scaler"])
         self.start_epoch = int(checkpoint["epoch"]) + 1
         self.best_accuracy = float(checkpoint.get("best_val_accuracy", -1.0))
+        self.early_stopping_best = float(
+            checkpoint.get("early_stopping_best", self.best_accuracy)
+        )
+        self.epochs_without_improvement = int(
+            checkpoint.get("epochs_without_improvement", 0)
+        )
         history_path = Path(checkpoint_path).with_name("history.json")
         if history_path.is_file():
             import json
@@ -135,10 +155,23 @@ class ClassificationTrainer:
                 )
             if self.scheduler is not None:
                 self.scheduler.step()
+            val_accuracy = val_metrics["accuracy"]
+            is_best = val_accuracy > self.best_accuracy
+            if is_best:
+                self.best_accuracy = val_accuracy
+            if val_accuracy > self.early_stopping_best + self.early_stopping_min_delta:
+                self.early_stopping_best = val_accuracy
+                self.epochs_without_improvement = 0
+            else:
+                self.epochs_without_improvement += 1
             record: dict[str, object] = {
                 "epoch": epoch,
                 "train": train_metrics,
                 "val": val_metrics,
+                "early_stopping": {
+                    "best_val_accuracy": self.early_stopping_best,
+                    "epochs_without_improvement": self.epochs_without_improvement,
+                },
             }
             self.history.append(record)
             state = {
@@ -147,11 +180,12 @@ class ClassificationTrainer:
                 "optimizer": self.optimizer.state_dict(),
                 "scheduler": self.scheduler.state_dict() if self.scheduler is not None else None,
                 "scaler": self.scaler.state_dict() if self.use_grad_scaler else None,
-                "best_val_accuracy": max(self.best_accuracy, val_metrics["accuracy"]),
+                "best_val_accuracy": self.best_accuracy,
+                "early_stopping_best": self.early_stopping_best,
+                "epochs_without_improvement": self.epochs_without_improvement,
                 "metadata": metadata or {},
             }
-            if val_metrics["accuracy"] > self.best_accuracy:
-                self.best_accuracy = val_metrics["accuracy"]
+            if is_best:
                 torch.save(state, self.checkpoint_dir / "best.pt")
             torch.save(state, self.checkpoint_dir / "last.pt")
             write_json(self.checkpoint_dir / "history.json", self.history)
@@ -162,4 +196,15 @@ class ClassificationTrainer:
                 f"val_loss={val_metrics['loss']:.4f} "
                 f"val_acc={val_metrics['accuracy']:.4f}"
             )
+            should_stop = (
+                self.early_stopping_patience is not None
+                and epoch >= self.early_stopping_min_epochs
+                and self.epochs_without_improvement >= self.early_stopping_patience
+            )
+            if should_stop:
+                print(
+                    f"early_stopping epoch={epoch} best_val_accuracy="
+                    f"{self.early_stopping_best:.4f} patience={self.early_stopping_patience}"
+                )
+                break
         return self.history

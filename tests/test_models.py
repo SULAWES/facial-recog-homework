@@ -16,6 +16,7 @@ def test_arcface_shape_and_inference_logits() -> None:
 
 
 def test_fer_model_accepts_native_48_gray() -> None:
-    model = ResNetCBAM(depth=18)
+    model = ResNetCBAM(depth=18, dropout=0.35)
     logits = model(torch.randn(2, 1, 48, 48))
     assert logits.shape == (2, 7)
+    assert model.dropout.p == 0.35

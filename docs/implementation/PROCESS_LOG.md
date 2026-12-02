@@ -45,4 +45,6 @@ scratch 训练先用小样本和单 epoch 验证数据、GPU、checkpoint 与指
 
 FER 的训练准确率显著高于验证准确率，存在过拟合现象，因此报告应使用 best checkpoint 的官方 Test 结果，并结合各类准确率和混淆矩阵分析。Pins scratch 模型已具备后续隐私评测所需的原图识别可靠性，但仍需和预训练微调组对照。
 
+针对该现象，后续 M3-Core-1 训练增加分类头 Dropout、随机平移、更强随机擦除和基于 Val accuracy 的可恢复早停；Test 仍只在训练结束后使用，不参与选模。原 100-epoch checkpoint 保留为历史基线，新配置需在独立目录重新训练后再比较。
+
 下一步是完成预训练微调对照组，再实现连续 alpha 条件 GAN 和联合隐私—效用评测。

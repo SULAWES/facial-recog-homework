@@ -37,6 +37,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, object]:
         depth=int(config["model"]["depth"]),
         in_channels=int(config["model"]["in_channels"]),
         num_classes=int(config["model"]["num_classes"]),
+        dropout=float(config["model"].get("dropout", 0.0)),
     ).to(device)
     checkpoint = torch.load(
         project_path(args.checkpoint, root), map_location=device, weights_only=False

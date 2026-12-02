@@ -7,6 +7,7 @@ model:
   num_classes: 7
   input_size: [48, 48]
   pretrained: false
+  dropout: 0.35
 loss:
   name: effective_number_label_smoothing_ce
   beta: 0.9999
@@ -15,11 +16,19 @@ optimizer:
   name: sgd
   lr: 0.05
   momentum: 0.9
-  weight_decay: 0.0005
+  weight_decay: 0.001
 scheduler:
   name: cosine
 epochs: 100
 batch_size: 128
+augmentation:
+  horizontal_flip_probability: 0.5
+  random_erasing_probability: 0.35
+  translation_ratio: 0.08
+early_stopping:
+  patience: 20
+  min_delta: 0.001
+  min_epochs: 30
 preprocessing:
   clahe_clip_limit: 2.0
   clahe_tile_grid_size: [8, 8]

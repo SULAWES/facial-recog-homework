@@ -142,22 +142,46 @@ class FER2013Dataset(ManifestDataset):
         input_size: int = 48,
         augment: bool = False,
         random_erasing_probability: float = 0.25,
+        horizontal_flip_probability: float = 0.5,
+        translation_ratio: float = 0.0,
         limit: int | None = None,
     ) -> None:
         super().__init__(root, manifest, split, limit=limit)
         self.input_size = input_size
         self.augment = augment
         self.random_erasing_probability = random_erasing_probability
+        self.horizontal_flip_probability = horizontal_flip_probability
+        self.translation_ratio = translation_ratio
+        for name, value in (
+            ("random_erasing_probability", random_erasing_probability),
+            ("horizontal_flip_probability", horizontal_flip_probability),
+        ):
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be within [0, 1]")
+        if not 0.0 <= translation_ratio < 0.5:
+            raise ValueError("translation_ratio must be within [0, 0.5)")
 
     def __getitem__(self, index: int) -> tuple[Tensor, int]:
         record = self.records[index]
         gray = clahe_gray(self._open(record), size=(self.input_size, self.input_size))
-        if self.augment and torch.rand(()) < 0.5:
+        if self.augment and self.translation_ratio > 0:
+            gray = self._random_translate(gray, self.translation_ratio)
+        if self.augment and torch.rand(()) < self.horizontal_flip_probability:
             gray = np.flip(gray, axis=1)
         tensor = torch.from_numpy(np.ascontiguousarray(gray[None])).float().div_(127.5).sub_(1.0)
         if self.augment and torch.rand(()) < self.random_erasing_probability:
             self._random_erase(tensor)
         return tensor, record.label
+
+    @staticmethod
+    def _random_translate(image: np.ndarray, ratio: float) -> np.ndarray:
+        height, width = image.shape
+        padding_y = max(1, round(height * ratio))
+        padding_x = max(1, round(width * ratio))
+        padded = np.pad(image, ((padding_y, padding_y), (padding_x, padding_x)), mode="reflect")
+        top = int(torch.randint(0, 2 * padding_y + 1, ()).item())
+        left = int(torch.randint(0, 2 * padding_x + 1, ()).item())
+        return padded[top : top + height, left : left + width]
 
     @staticmethod
     def _random_erase(tensor: Tensor) -> None:
