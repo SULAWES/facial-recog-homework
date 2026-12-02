@@ -2,7 +2,8 @@
 
 本仓库按照 [`docs/proposals/技术方案_v2.md`](docs/proposals/技术方案_v2.md) 实现课程大作业。工程严格拆分训练、离线生成与只读评测；数据、检查点和输出不纳入 Git。
 
-实施记录见 [`docs/implementation/`](docs/implementation/README.md)。
+实施记录见 [`docs/implementation/`](docs/implementation/README.md)，当前进度以
+[`STATUS_2026-12-03.md`](docs/implementation/STATUS_2026-12-03.md) 为准。
 
 ## 当前里程碑
 
@@ -14,6 +15,15 @@
 - 模块一 ArcFace 和模块三 ResNet-18+CBAM 的可训练模型骨架。
 - 带 AMP/BF16、有效 optimizer-step 检查、Val 选模和远端 checkpoint 的训练入口。
 - 运行时 YAML 采用严格 schema 校验；未知字段和当前不支持的组件名称会立即报错，不再静默忽略。
+
+当前冻结的 scratch 基线均已在修复后的预处理链路上重训并完成独立 Test：
+
+| 模块 | 当前模型 | Val | Test |
+|---|---|---:|---:|
+| M1-Core-1 | ResNet-50 + ArcFace（抗混叠 v2） | Top-1 89.21% | Top-1/Top-5 88.94%/95.86%，TAR@Val FAR=1% 86.87% |
+| M3-Core-1 | ResNet-18 + CBAM（正则化 v2） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
+
+传统匿名化基线已通过内脸掩码与 Test split 冒烟验证；完整强度矩阵、预训练对照组、生成式匿名化和联合隐私—效用评测仍待完成。
 
 ## 环境
 
@@ -53,11 +63,14 @@ fr-cache-face-geometry \
   --dataset celebahq
 ```
 
-启动 scratch 训练：
+启动当前 scratch 配置训练（正式重跑时建议使用新的实验目录，避免覆盖已有结果）：
 
 ```bash
-fr-train-fer
-fr-train-face-id --geometry-root data/processed/pins/geometry
+fr-train-fer \
+  --checkpoint-dir checkpoints/fer/scratch_r18_cbam_regularized_v2
+fr-train-face-id \
+  --geometry-root data/processed/pins/geometry \
+  --checkpoint-dir checkpoints/face_id/scratch_r50_antialias_v2
 ```
 
 模块一默认使用 BF16，避免 ArcFace 从零训练时 FP16 梯度溢出；模块三使用已验证稳定的 FP16。训练器会记录真实 optimizer step，并在整个 epoch 均被跳过时立即失败。
@@ -65,8 +78,12 @@ fr-train-face-id --geometry-root data/processed/pins/geometry
 使用冻结的 best checkpoint 做独立测试：
 
 ```bash
-fr-eval-fer
-fr-eval-face-id
+fr-eval-fer \
+  --checkpoint checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt \
+  --output outputs/reports/fer/scratch_r18_cbam_regularized_v2_test.json
+fr-eval-face-id \
+  --checkpoint checkpoints/face_id/scratch_r50_antialias_v2/best.pt \
+  --output outputs/reports/face_id/scratch_r50_antialias_v2_test.json
 ```
 
 评测报告写入 `outputs/reports/`。模块一的 FAR=1% 阈值只用 Val 异人对标定，再原样应用到 Test；模块三默认在官方 test 使用水平翻转 TTA。
@@ -80,3 +97,5 @@ fr-generate-baseline \
 ```
 
 未传 `--method/--strength` 时，命令会按 `configs/anonymizer/baselines.yaml` 生成全部 8 个强度目录。匿名化直接读取逐图 NPZ 中的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。
+
+数据、几何缓存、checkpoint、匿名图和评测 JSON 仅保存在远端，不纳入 Git；本地与远端只同步源码、配置和文档。
