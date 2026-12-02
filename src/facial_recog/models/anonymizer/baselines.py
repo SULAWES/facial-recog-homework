@@ -38,6 +38,38 @@ def ellipse_mask(
     return mask.astype(np.float32) / 255.0
 
 
+def _normalized_mask(face_mask: np.ndarray, image_size: tuple[int, int]) -> np.ndarray:
+    width, height = image_size
+    mask = np.asarray(face_mask)
+    if mask.ndim == 3 and mask.shape[2] == 1:
+        mask = mask[..., 0]
+    if mask.shape != (height, width):
+        raise ValueError(
+            f"Face mask shape {mask.shape} does not match image shape {(height, width)}"
+        )
+    normalized = mask.astype(np.float32)
+    if normalized.size and float(normalized.max()) > 1.0:
+        normalized /= 255.0
+    return np.clip(normalized, 0.0, 1.0)
+
+
+def _resolve_mask(
+    image_size: tuple[int, int],
+    face_mask: np.ndarray | None,
+    face_box: tuple[int, int, int, int] | None,
+    *,
+    feather_radius: float,
+    allow_fallback_ellipse: bool,
+) -> np.ndarray:
+    if face_mask is not None:
+        return _normalized_mask(face_mask, image_size)
+    if face_box is not None:
+        return ellipse_mask(image_size, face_box, feather_radius)
+    if not allow_fallback_ellipse:
+        raise ValueError("An inner-face mask is required; fallback ellipse is disabled")
+    return ellipse_mask(image_size, None, feather_radius)
+
+
 def _composite(original: np.ndarray, changed: np.ndarray, mask: np.ndarray) -> Image.Image:
     alpha = mask[..., None]
     result = np.rint(changed * alpha + original * (1.0 - alpha))
@@ -46,14 +78,20 @@ def _composite(original: np.ndarray, changed: np.ndarray, mask: np.ndarray) -> I
 
 @ANONYMIZERS.register("gaussian")
 class GaussianAnonymizer(Anonymizer):
-    def __init__(self, feather_radius: float = 5.0) -> None:
+    def __init__(
+        self,
+        feather_radius: float = 5.0,
+        allow_fallback_ellipse: bool = False,
+    ) -> None:
         self.feather_radius = feather_radius
+        self.allow_fallback_ellipse = allow_fallback_ellipse
 
     def anonymize(
         self,
         image: ImageLike,
         *,
         strength: float,
+        face_mask: np.ndarray | None = None,
         face_box: tuple[int, int, int, int] | None = None,
     ) -> Image.Image:
         if strength <= 0:
@@ -61,20 +99,32 @@ class GaussianAnonymizer(Anonymizer):
         original = as_rgb_array(image)
         height, width = original.shape[:2]
         changed = cv2.GaussianBlur(original, (0, 0), sigmaX=strength, sigmaY=strength)
-        mask = ellipse_mask((width, height), face_box, self.feather_radius)
+        mask = _resolve_mask(
+            (width, height),
+            face_mask,
+            face_box,
+            feather_radius=self.feather_radius,
+            allow_fallback_ellipse=self.allow_fallback_ellipse,
+        )
         return _composite(original, changed, mask)
 
 
 @ANONYMIZERS.register("mosaic")
 class MosaicAnonymizer(Anonymizer):
-    def __init__(self, feather_radius: float = 5.0) -> None:
+    def __init__(
+        self,
+        feather_radius: float = 5.0,
+        allow_fallback_ellipse: bool = False,
+    ) -> None:
         self.feather_radius = feather_radius
+        self.allow_fallback_ellipse = allow_fallback_ellipse
 
     def anonymize(
         self,
         image: ImageLike,
         *,
         strength: float,
+        face_mask: np.ndarray | None = None,
         face_box: tuple[int, int, int, int] | None = None,
     ) -> Image.Image:
         block_size = int(round(strength))
@@ -82,9 +132,18 @@ class MosaicAnonymizer(Anonymizer):
             raise ValueError("Mosaic block size must be at least two pixels")
         original = as_rgb_array(image)
         height, width = original.shape[:2]
-        x1, y1, x2, y2 = clip_box(
-            face_box or _default_face_box(width, height), (width, height)
+        mask = _resolve_mask(
+            (width, height),
+            face_mask,
+            face_box,
+            feather_radius=self.feather_radius,
+            allow_fallback_ellipse=self.allow_fallback_ellipse,
         )
+        nonzero_y, nonzero_x = np.nonzero(mask > 0)
+        if not len(nonzero_x):
+            raise ValueError("Face mask is empty")
+        x1, y1 = int(nonzero_x.min()), int(nonzero_y.min())
+        x2, y2 = int(nonzero_x.max()) + 1, int(nonzero_y.max()) + 1
         region = original[y1:y2, x1:x2]
         small_width = max(1, round((x2 - x1) / block_size))
         small_height = max(1, round((y2 - y1) / block_size))
@@ -92,5 +151,4 @@ class MosaicAnonymizer(Anonymizer):
         pixelated = cv2.resize(small, (x2 - x1, y2 - y1), interpolation=cv2.INTER_NEAREST)
         changed = original.copy()
         changed[y1:y2, x1:x2] = pixelated
-        mask = ellipse_mask((width, height), (x1, y1, x2, y2), self.feather_radius)
         return _composite(original, changed, mask)

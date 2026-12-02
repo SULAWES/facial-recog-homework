@@ -37,6 +37,7 @@ class Anonymizer(ABC):
         image: ImageLike,
         *,
         strength: float,
+        face_mask: np.ndarray | None = None,
         face_box: tuple[int, int, int, int] | None = None,
     ) -> Image.Image:
         """Return the final post-processed RGB image that will be evaluated."""

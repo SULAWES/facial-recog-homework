@@ -1,5 +1,9 @@
 input_root: data/raw/pins_face_recognition/105_classes_pins_dataset
 output_root: outputs/anonymized
+manifest: data/processed/pins/splits.csv
+geometry_root: data/processed/pins/geometry
+split: test
+missing_geometry: skip
 png_compress_level: 3
 methods:
   gaussian:
@@ -7,6 +11,5 @@ methods:
   mosaic:
     strengths: [8, 16, 24, 32]
 mask:
-  kind: ellipse
-  feather_radius: 5
-  face_box_expand: 0.08
+  kind: inner_face_mask
+  feather_radius: 0

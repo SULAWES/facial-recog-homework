@@ -77,7 +77,10 @@ fr-eval-face-id
 fr-generate-baseline \
   --input data/raw/pins_face_recognition/105_classes_pins_dataset \
   --output outputs/anonymized/gaussian_sigma11 \
+  --manifest data/processed/pins/splits.csv \
+  --geometry-root data/processed/pins/geometry \
+  --split test --missing-geometry skip \
   --method gaussian --strength 11 --limit 32
 ```
 
-匿名化默认使用中心椭圆内脸掩码作为无检测器的确定性降级路径。正式联合评测应通过 `--boxes` 传入原图检测得到、并由原图/匿名图共同复用的锁定人脸框。
+匿名化直接读取逐图 NPZ 中的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。

@@ -1,29 +1,39 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import time
 from pathlib import Path
+from typing import Literal
 
 from PIL import Image
 
 from facial_recog.core.registry import ANONYMIZERS
 from facial_recog.core.utils import write_json
+from facial_recog.datasets.manifest import read_manifest
 from facial_recog.datasets.transforms import save_png
 from facial_recog.models.anonymizer import baselines as _registered_baselines  # noqa: F401
-from facial_recog.preprocessing.splits import image_paths
+from facial_recog.preprocessing.face_geometry import canvas_raster_to_source, load_geometry
+
+MissingGeometry = Literal["error", "skip", "fallback"]
 
 
-def _load_boxes(path: str | Path | None) -> dict[str, tuple[int, int, int, int]]:
-    if path is None:
-        return {}
-    boxes: dict[str, tuple[int, int, int, int]] = {}
-    with Path(path).open("r", newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
-            boxes[row["path"]] = tuple(
-                int(round(float(row[key]))) for key in ("x1", "y1", "x2", "y2")
-            )
-    return boxes
+def _manifest_paths(
+    input_root: Path,
+    manifest_path: str | Path,
+    split: str,
+) -> list[tuple[Path, Path]]:
+    selected: list[tuple[Path, Path]] = []
+    for record in read_manifest(manifest_path, split=split):
+        relative = Path(record.path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Manifest path must stay within input root: {record.path}")
+        source = input_root / relative
+        if not source.is_file():
+            raise FileNotFoundError(f"Manifest image is missing: {source}")
+        selected.append((source, relative))
+    if not selected:
+        raise ValueError(f"No {split!r} records found in {manifest_path}")
+    return selected
 
 
 def generate(
@@ -32,32 +42,68 @@ def generate(
     *,
     method: str,
     strength: float,
-    boxes_path: str | Path | None = None,
+    manifest_path: str | Path,
+    geometry_root: str | Path,
+    split: str = "test",
+    missing_geometry: MissingGeometry = "error",
     limit: int | None = None,
     feather_radius: float = 5.0,
     compress_level: int = 3,
 ) -> dict[str, object]:
     source_root = Path(input_root).resolve()
     destination_root = Path(output_root).resolve()
-    boxes = _load_boxes(boxes_path)
-    anonymizer = ANONYMIZERS.build(method, feather_radius=feather_radius)
-    paths = image_paths(source_root)
+    geometry_base = Path(geometry_root).resolve()
+    if missing_geometry not in ("error", "skip", "fallback"):
+        raise ValueError(f"Unsupported missing-geometry policy: {missing_geometry}")
+    anonymizer = ANONYMIZERS.build(
+        method,
+        feather_radius=feather_radius,
+        allow_fallback_ellipse=missing_geometry == "fallback",
+    )
+    paths = _manifest_paths(source_root, manifest_path, split)
     if limit is not None:
         if limit <= 0:
             raise ValueError("limit must be positive")
         paths = paths[:limit]
+    jobs: list[tuple[Path, Path, Path | None]] = []
     items: list[dict[str, object]] = []
-    for source in paths:
-        relative = source.relative_to(source_root)
+    for source, relative in paths:
+        geometry_path = geometry_base / relative.with_suffix(".npz")
+        if geometry_path.is_file():
+            jobs.append((source, relative, geometry_path))
+        elif missing_geometry == "error":
+            raise FileNotFoundError(f"Missing face geometry: {geometry_path}")
+        elif missing_geometry == "skip":
+            items.append(
+                {
+                    "input": relative.as_posix(),
+                    "status": "skipped_missing_geometry",
+                    "mask_source": "missing",
+                }
+            )
+        else:
+            jobs.append((source, relative, None))
+    for source, relative, geometry_path in jobs:
         relative_key = relative.as_posix()
         output_relative = relative.with_suffix(".png")
         with Image.open(source) as image:
             rgb = image.convert("RGB")
+            face_mask = None
+            mask_source = "fallback_ellipse"
+            if geometry_path is not None:
+                geometry = load_geometry(geometry_path)
+                if tuple(int(value) for value in geometry.source_size) != rgb.size:
+                    raise ValueError(
+                        f"Geometry source size {tuple(geometry.source_size)} does not match "
+                        f"image size {rgb.size}: {relative_key}"
+                    )
+                face_mask = canvas_raster_to_source(geometry.inner_face_mask, geometry)
+                mask_source = "cached_inner_face_mask"
             started = time.perf_counter()
             final_image = anonymizer.anonymize(
                 rgb,
                 strength=strength,
-                face_box=boxes.get(relative_key),
+                face_mask=face_mask,
             )
             elapsed_ms = (time.perf_counter() - started) * 1000.0
         save_png(final_image, destination_root / output_relative, compress_level=compress_level)
@@ -65,20 +111,27 @@ def generate(
             {
                 "input": relative_key,
                 "output": output_relative.as_posix(),
+                "status": "ok",
                 "latency_ms": elapsed_ms,
-                "box_source": (
-                    "locked_original_detection" if relative_key in boxes else "fallback_ellipse"
-                ),
+                "mask_source": mask_source,
             }
         )
-    latencies = [float(item["latency_ms"]) for item in items]
+    latencies = [float(item["latency_ms"]) for item in items if item["status"] == "ok"]
     manifest: dict[str, object] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "method": method,
         "strength": strength,
+        "input_manifest": str(Path(manifest_path).resolve()),
+        "split": split,
+        "geometry_root": str(geometry_base),
+        "missing_geometry": missing_geometry,
         "image_format": "png",
         "lossless": True,
-        "count": len(items),
+        "selected_count": len(paths),
+        "count": len(jobs),
+        "skipped_missing_geometry": sum(
+            item["status"] == "skipped_missing_geometry" for item in items
+        ),
         "mean_latency_ms": sum(latencies) / len(latencies) if latencies else 0.0,
         "items": items,
     }
@@ -92,8 +145,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", required=True)
     parser.add_argument("--method", choices=ANONYMIZERS.names(), required=True)
     parser.add_argument("--strength", type=float, required=True)
+    parser.add_argument("--manifest", required=True, help="Dataset splits.csv")
+    parser.add_argument("--geometry-root", required=True, help="Per-image NPZ geometry root")
+    parser.add_argument("--split", default="test")
     parser.add_argument(
-        "--boxes", default=None, help="CSV with path,x1,y1,x2,y2 from original images"
+        "--missing-geometry",
+        choices=("error", "skip", "fallback"),
+        default="error",
+        help="Formal experiments should use error or a shared skip subset",
     )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--feather-radius", type=float, default=5.0)
@@ -108,7 +167,10 @@ def main() -> None:
         args.output,
         method=args.method,
         strength=args.strength,
-        boxes_path=args.boxes,
+        manifest_path=args.manifest,
+        geometry_root=args.geometry_root,
+        split=args.split,
+        missing_geometry=args.missing_geometry,
         limit=args.limit,
         feather_radius=args.feather_radius,
         compress_level=args.compress_level,
