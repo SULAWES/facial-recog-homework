@@ -1,0 +1,14 @@
+model_asset: checkpoints/external/mediapipe/face_landmarker.task
+num_faces: 1
+min_face_detection_confidence: 0.5
+min_face_presence_confidence: 0.5
+min_tracking_confidence: 0.5
+face_box_expand: 0.08
+canvas_size: [256, 256]
+datasets:
+  celebahq:
+    input_root: data/raw/celebahq_256/celeba_hq_256
+    output_root: data/processed/celebahq/geometry
+  pins:
+    input_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+    output_root: data/processed/pins/geometry
