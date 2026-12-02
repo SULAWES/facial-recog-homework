@@ -1,6 +1,6 @@
 import torch
 
-from facial_recog.models.face_id.arcface import ArcFaceHead
+from facial_recog.models.face_id.arcface import ArcFaceHead, FaceIdentityArcFaceModel
 from facial_recog.models.fer import ImageNetResNet34FER, ResNetCBAM
 
 
@@ -13,6 +13,19 @@ def test_arcface_shape_and_inference_logits() -> None:
     head.set_margin(0.0)
     np_margin_logits = head(embeddings, labels)
     torch.testing.assert_close(np_margin_logits, head(embeddings))
+
+
+def test_face_id_freezes_only_pretrained_feature_extractor() -> None:
+    model = FaceIdentityArcFaceModel(embedding_dim=16, num_classes=5)
+    model.set_feature_extractor_trainable(False)
+    model.train()
+    assert not model.backbone.backbone.training
+    assert not any(
+        parameter.requires_grad for parameter in model.backbone.backbone.parameters()
+    )
+    assert model.backbone.embedding.training
+    assert all(parameter.requires_grad for parameter in model.backbone.embedding.parameters())
+    assert all(parameter.requires_grad for parameter in model.head.parameters())
 
 
 def test_fer_model_accepts_native_48_gray() -> None:

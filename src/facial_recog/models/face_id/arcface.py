@@ -31,9 +31,23 @@ class ResNet50Embedding(nn.Module):
             nn.Linear(features, embedding_dim, bias=False),
             nn.BatchNorm1d(embedding_dim),
         )
+        self.feature_extractor_frozen = False
 
     def forward(self, images: Tensor) -> Tensor:
         return F.normalize(self.embedding(self.backbone(images)), dim=1)
+
+    def set_feature_extractor_trainable(self, trainable: bool) -> None:
+        """Freeze only the pretrained CNN; keep the new embedding projection trainable."""
+        self.feature_extractor_frozen = not trainable
+        self.backbone.requires_grad_(trainable)
+        if self.feature_extractor_frozen:
+            self.backbone.eval()
+
+    def train(self, mode: bool = True) -> ResNet50Embedding:
+        super().train(mode)
+        if mode and self.feature_extractor_frozen:
+            self.backbone.eval()
+        return self
 
 
 class ArcFaceHead(nn.Module):
@@ -96,7 +110,6 @@ class FaceIdentityArcFaceModel(nn.Module):
             pretrained_weights=pretrained_weights,
         )
         self.head = ArcFaceHead(embedding_dim, num_classes, scale=scale, margin=margin)
-        self.backbone_frozen = False
 
     def forward(self, images: Tensor, labels: Tensor | None = None) -> Tensor:
         embeddings = self.backbone(images)
@@ -105,14 +118,5 @@ class FaceIdentityArcFaceModel(nn.Module):
     def embed(self, images: Tensor) -> Tensor:
         return self.backbone(images)
 
-    def set_backbone_trainable(self, trainable: bool) -> None:
-        self.backbone_frozen = not trainable
-        self.backbone.requires_grad_(trainable)
-        if self.backbone_frozen:
-            self.backbone.eval()
-
-    def train(self, mode: bool = True) -> FaceIdentityArcFaceModel:
-        super().train(mode)
-        if mode and self.backbone_frozen:
-            self.backbone.eval()
-        return self
+    def set_feature_extractor_trainable(self, trainable: bool) -> None:
+        self.backbone.set_feature_extractor_trainable(trainable)

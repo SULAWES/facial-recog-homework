@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from itertools import chain
 from pathlib import Path
 
 import torch
@@ -12,6 +13,35 @@ from facial_recog.core.utils import seed_everything
 from facial_recog.datasets.torch_datasets import FaceIdentityDataset
 from facial_recog.models.face_id import FaceIdentityArcFaceModel
 from facial_recog.trainers import ClassificationTrainer
+
+
+def _build_optimizer(
+    model: FaceIdentityArcFaceModel,
+    config: dict[str, object],
+) -> torch.optim.Optimizer:
+    if config["name"] == "sgd":
+        return torch.optim.SGD(
+            model.parameters(),
+            lr=float(config["lr"]),
+            momentum=float(config["momentum"]),
+            weight_decay=float(config["weight_decay"]),
+        )
+    return torch.optim.AdamW(
+        [
+            {
+                "params": model.backbone.backbone.parameters(),
+                "lr": float(config["backbone_lr"]),
+            },
+            {
+                "params": chain(
+                    model.backbone.embedding.parameters(),
+                    model.head.parameters(),
+                ),
+                "lr": float(config["head_lr"]),
+            },
+        ],
+        weight_decay=float(config["weight_decay"]),
+    )
 
 
 def train(args: argparse.Namespace) -> None:
@@ -60,28 +90,7 @@ def train(args: argparse.Namespace) -> None:
         margin=float(config["loss"]["margin"]),
         pretrained_weights=str(config["model"]["weights"]),
     )
-    optimizer_config = config["optimizer"]
-    if optimizer_config["name"] == "sgd":
-        optimizer = torch.optim.SGD(
-            model.parameters(),
-            lr=float(optimizer_config["lr"]),
-            momentum=float(optimizer_config["momentum"]),
-            weight_decay=float(optimizer_config["weight_decay"]),
-        )
-    else:
-        optimizer = torch.optim.AdamW(
-            [
-                {
-                    "params": model.backbone.parameters(),
-                    "lr": float(optimizer_config["backbone_lr"]),
-                },
-                {
-                    "params": model.head.parameters(),
-                    "lr": float(optimizer_config["head_lr"]),
-                },
-            ],
-            weight_decay=float(optimizer_config["weight_decay"]),
-        )
+    optimizer = _build_optimizer(model, config["optimizer"])
     epochs = args.epochs or int(config["epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     trainer = ClassificationTrainer(
@@ -109,11 +118,11 @@ def train(args: argparse.Namespace) -> None:
         else:
             margin = target_margin * min(1.0, (epoch - 1) / (warmup_epochs - 1))
         model.head.set_margin(margin)
-        backbone_trainable = epoch > freeze_backbone_epochs
-        model.set_backbone_trainable(backbone_trainable)
+        feature_extractor_trainable = epoch > freeze_backbone_epochs
+        model.set_feature_extractor_trainable(feature_extractor_trainable)
         print(
             f"arcface_margin={margin:.4f} "
-            f"backbone_trainable={backbone_trainable}"
+            f"feature_extractor_trainable={feature_extractor_trainable}"
         )
 
     trainer.fit(
