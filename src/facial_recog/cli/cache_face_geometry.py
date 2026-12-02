@@ -9,6 +9,7 @@ from pathlib import Path
 from PIL import Image
 from tqdm import tqdm
 
+from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.preprocessing.face_geometry import (
     MediaPipeFaceLandmarker,
@@ -19,13 +20,25 @@ from facial_recog.preprocessing.splits import image_paths
 
 _WORKER_DETECTOR: MediaPipeFaceLandmarker | None = None
 _WORKER_BOX_EXPAND_RATIO = 0.08
+_WORKER_CANVAS_SIZE = (256, 256)
 
 
-def _initialize_worker(model_asset: str, box_expand_ratio: float) -> None:
-    global _WORKER_BOX_EXPAND_RATIO, _WORKER_DETECTOR
+def _initialize_worker(
+    model_asset: str,
+    box_expand_ratio: float,
+    canvas_size: tuple[int, int],
+    min_face_detection_confidence: float,
+    min_face_presence_confidence: float,
+) -> None:
+    global _WORKER_BOX_EXPAND_RATIO, _WORKER_CANVAS_SIZE, _WORKER_DETECTOR
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     _WORKER_BOX_EXPAND_RATIO = box_expand_ratio
-    _WORKER_DETECTOR = MediaPipeFaceLandmarker(model_asset)
+    _WORKER_CANVAS_SIZE = canvas_size
+    _WORKER_DETECTOR = MediaPipeFaceLandmarker(
+        model_asset,
+        min_face_detection_confidence=min_face_detection_confidence,
+        min_face_presence_confidence=min_face_presence_confidence,
+    )
 
 
 def _process_one(job: tuple[str, str, str]) -> dict[str, object]:
@@ -45,6 +58,7 @@ def _process_one(job: tuple[str, str, str]) -> dict[str, object]:
         geometry = geometry_from_landmarks(
             landmarks,
             image_size,
+            canvas_size=_WORKER_CANVAS_SIZE,
             box_expand_ratio=_WORKER_BOX_EXPAND_RATIO,
         )
         save_geometry(geometry, destination)
@@ -67,6 +81,9 @@ def cache_geometry(
     limit: int | None = None,
     overwrite: bool = False,
     box_expand_ratio: float = 0.08,
+    canvas_size: tuple[int, int] = (256, 256),
+    min_face_detection_confidence: float = 0.5,
+    min_face_presence_confidence: float = 0.5,
     workers: int = 1,
 ) -> dict[str, object]:
     source_root = Path(input_root).resolve()
@@ -78,6 +95,16 @@ def cache_geometry(
         paths = paths[:limit]
     if workers <= 0:
         raise ValueError("workers must be positive")
+    if box_expand_ratio < 0:
+        raise ValueError("box_expand_ratio must be non-negative")
+    if len(canvas_size) != 2 or any(value <= 0 for value in canvas_size):
+        raise ValueError("canvas_size must contain two positive integers")
+    for name, value in (
+        ("min_face_detection_confidence", min_face_detection_confidence),
+        ("min_face_presence_confidence", min_face_presence_confidence),
+    ):
+        if not 0 <= value <= 1:
+            raise ValueError(f"{name} must be within [0, 1]")
     items: list[dict[str, object]] = []
     jobs: list[tuple[str, str, str]] = []
     started_total = time.perf_counter()
@@ -90,7 +117,13 @@ def cache_geometry(
             jobs.append((str(source), str(destination), relative.as_posix()))
 
     if workers == 1:
-        _initialize_worker(str(model_asset), box_expand_ratio)
+        _initialize_worker(
+            str(model_asset),
+            box_expand_ratio,
+            canvas_size,
+            min_face_detection_confidence,
+            min_face_presence_confidence,
+        )
         try:
             items.extend(_process_one(job) for job in tqdm(jobs, desc="face geometry"))
         finally:
@@ -100,7 +133,13 @@ def cache_geometry(
         with ProcessPoolExecutor(
             max_workers=workers,
             initializer=_initialize_worker,
-            initargs=(str(model_asset), box_expand_ratio),
+            initargs=(
+                str(model_asset),
+                box_expand_ratio,
+                canvas_size,
+                min_face_detection_confidence,
+                min_face_presence_confidence,
+            ),
         ) as pool:
             items.extend(
                 tqdm(
@@ -119,6 +158,10 @@ def cache_geometry(
         "input_root": str(source_root),
         "count": len(paths),
         "workers": workers,
+        "canvas_size": list(canvas_size),
+        "box_expand_ratio": box_expand_ratio,
+        "min_face_detection_confidence": min_face_detection_confidence,
+        "min_face_presence_confidence": min_face_presence_confidence,
         "successes": statuses.get("ok", 0),
         "failures": statuses.get("no_face", 0) + statuses.get("error", 0),
         "skipped": statuses.get("skipped", 0),
@@ -132,25 +175,65 @@ def cache_geometry(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Cache MediaPipe geometry for face images")
-    parser.add_argument("--input", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--model-asset", required=True)
+    parser.add_argument("--config", default="configs/preprocess/face_geometry.yaml")
+    parser.add_argument("--project-root", default=None)
+    parser.add_argument(
+        "--dataset", default=None, help="Dataset key declared under config.datasets"
+    )
+    parser.add_argument("--input", default=None)
+    parser.add_argument("--output", default=None)
+    parser.add_argument("--model-asset", default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--overwrite", action="store_true")
-    parser.add_argument("--box-expand-ratio", type=float, default=0.08)
+    parser.add_argument("--box-expand-ratio", type=float, default=None)
+    parser.add_argument("--canvas-size", type=int, nargs=2, default=None, metavar=("W", "H"))
+    parser.add_argument("--min-face-detection-confidence", type=float, default=None)
+    parser.add_argument("--min-face-presence-confidence", type=float, default=None)
     parser.add_argument("--workers", type=int, default=1)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    root = Path(args.project_root or Path.cwd()).resolve()
+    config = load_runtime_config(project_path(args.config, root), "face_geometry")
+    datasets = config["datasets"]
+    if not isinstance(datasets, dict):
+        raise TypeError("face_geometry datasets must be a mapping")
+    dataset = datasets.get(args.dataset) if args.dataset is not None else None
+    if dataset is not None and not isinstance(dataset, dict):
+        raise TypeError(f"face_geometry dataset {args.dataset!r} must be a mapping")
+    if args.dataset is not None and dataset is None:
+        raise ValueError(
+            f"Unknown geometry dataset {args.dataset!r}; choose from {sorted(datasets)}"
+        )
+    input_value = args.input or (dataset and dataset["input_root"])
+    output_value = args.output or (dataset and dataset["output_root"])
+    if input_value is None or output_value is None:
+        raise ValueError("Provide --dataset or both --input and --output")
+    canvas_size = tuple(args.canvas_size or config["canvas_size"])
     report = cache_geometry(
-        args.input,
-        args.output,
-        args.model_asset,
+        project_path(input_value, root),
+        project_path(output_value, root),
+        project_path(args.model_asset or config["model_asset"], root),
         limit=args.limit,
         overwrite=args.overwrite,
-        box_expand_ratio=args.box_expand_ratio,
+        box_expand_ratio=(
+            args.box_expand_ratio
+            if args.box_expand_ratio is not None
+            else float(config["face_box_expand"])
+        ),
+        canvas_size=(int(canvas_size[0]), int(canvas_size[1])),
+        min_face_detection_confidence=(
+            args.min_face_detection_confidence
+            if args.min_face_detection_confidence is not None
+            else float(config["min_face_detection_confidence"])
+        ),
+        min_face_presence_confidence=(
+            args.min_face_presence_confidence
+            if args.min_face_presence_confidence is not None
+            else float(config["min_face_presence_confidence"])
+        ),
         workers=args.workers,
     )
     print(

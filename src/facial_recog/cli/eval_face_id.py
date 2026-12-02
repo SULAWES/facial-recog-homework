@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from facial_recog.core.config import load_yaml, project_path
+from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.torch_datasets import FaceIdentityDataset
 from facial_recog.evaluation.classification import verification_scores
@@ -45,8 +45,8 @@ def _extract(
 
 def evaluate(args: argparse.Namespace) -> dict[str, object]:
     root = Path(args.project_root or Path.cwd()).resolve()
-    config = load_yaml(project_path(args.config, root))
-    data_config = load_yaml(root / "configs/data.yaml")["pins"]
+    config = load_runtime_config(project_path(args.config, root), "face_id")
+    data_config = load_runtime_config(root / "configs/data.yaml", "data")["pins"]
     dataset_options = {
         "root": project_path(data_config["root"], root),
         "manifest": project_path(data_config["manifest"], root),

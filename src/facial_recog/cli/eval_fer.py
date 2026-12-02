@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from facial_recog.core.config import load_yaml, project_path
+from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.torch_datasets import FER2013Dataset
 from facial_recog.evaluation.classification import classification_report
@@ -16,14 +16,19 @@ from facial_recog.models.fer import ResNetCBAM
 
 def evaluate(args: argparse.Namespace) -> dict[str, object]:
     root = Path(args.project_root or Path.cwd()).resolve()
-    config = load_yaml(project_path(args.config, root))
-    data_config = load_yaml(root / "configs/data.yaml")["fer2013"]
+    config = load_runtime_config(project_path(args.config, root), "fer")
+    data_config = load_runtime_config(root / "configs/data.yaml", "data")["fer2013"]
+    preprocessing = config["preprocessing"]
     dataset = FER2013Dataset(
         project_path(data_config["root"], root),
         project_path(data_config["manifest"], root),
         "test",
         input_size=int(config["model"]["input_size"][0]),
         augment=False,
+        clahe_clip_limit=float(preprocessing["clahe_clip_limit"]),
+        clahe_tile_grid_size=tuple(
+            int(value) for value in preprocessing["clahe_tile_grid_size"]
+        ),
     )
     loader = DataLoader(
         dataset,

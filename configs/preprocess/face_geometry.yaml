@@ -1,8 +1,6 @@
 model_asset: checkpoints/external/mediapipe/face_landmarker.task
-num_faces: 1
 min_face_detection_confidence: 0.5
 min_face_presence_confidence: 0.5
-min_tracking_confidence: 0.5
 face_box_expand: 0.08
 canvas_size: [256, 256]
 datasets:

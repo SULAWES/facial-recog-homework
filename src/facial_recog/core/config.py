@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
+
+RuntimeConfigKind = Literal["data", "face_id", "fer", "baseline", "face_geometry"]
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:
@@ -14,6 +16,273 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"Expected a YAML mapping in {config_path}")
     return value
+
+
+def _mapping(value: object, context: str) -> dict[str, Any]:
+    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+        raise ValueError(f"{context} must be a string-keyed mapping")
+    return value
+
+
+def _exact_keys(value: object, required: set[str], context: str) -> dict[str, Any]:
+    mapping = _mapping(value, context)
+    missing = required - mapping.keys()
+    unknown = mapping.keys() - required
+    if missing or unknown:
+        details = []
+        if missing:
+            details.append(f"missing={sorted(missing)}")
+        if unknown:
+            details.append(f"unknown={sorted(unknown)}")
+        raise ValueError(f"Invalid keys in {context}: {', '.join(details)}")
+    return mapping
+
+
+def _choice(value: object, choices: set[object], context: str) -> None:
+    if value not in choices:
+        raise ValueError(f"{context} must be one of {sorted(choices, key=str)}; got {value!r}")
+
+
+def _positive(value: object, context: str, *, allow_zero: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{context} must be numeric")
+    number = float(value)
+    if number < 0 if allow_zero else number <= 0:
+        qualifier = "non-negative" if allow_zero else "positive"
+        raise ValueError(f"{context} must be {qualifier}; got {number}")
+    return number
+
+
+def _size_pair(value: object, context: str) -> tuple[int, int]:
+    if not isinstance(value, list) or len(value) != 2:
+        raise ValueError(f"{context} must be a two-element list")
+    width, height = value
+    if isinstance(width, bool) or isinstance(height, bool):
+        raise ValueError(f"{context} dimensions must be integers")
+    if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+        raise ValueError(f"{context} dimensions must be positive integers")
+    return width, height
+
+
+def _validate_data(config: dict[str, Any]) -> None:
+    _exact_keys(config, {"seed", "pins", "celebahq", "fer2013"}, "data config")
+    pins = _exact_keys(
+        config["pins"],
+        {"root", "manifest", "split_ratio", "phash_hamming_threshold"},
+        "data.pins",
+    )
+    ratios = pins["split_ratio"]
+    if not isinstance(ratios, list) or len(ratios) != 3:
+        raise ValueError("data.pins.split_ratio must contain train/val/test ratios")
+    numeric_ratios = [_positive(value, "data.pins.split_ratio") for value in ratios]
+    if abs(sum(numeric_ratios) - 1.0) > 1e-6:
+        raise ValueError("data.pins.split_ratio must sum to one")
+    _positive(pins["phash_hamming_threshold"], "data.pins.phash_hamming_threshold", allow_zero=True)
+    celebahq = _exact_keys(
+        config["celebahq"], {"root", "manifest", "train_size"}, "data.celebahq"
+    )
+    _positive(celebahq["train_size"], "data.celebahq.train_size")
+    fer = _exact_keys(
+        config["fer2013"], {"root", "manifest", "train_ratio", "classes"}, "data.fer2013"
+    )
+    ratio = _positive(fer["train_ratio"], "data.fer2013.train_ratio")
+    if ratio >= 1:
+        raise ValueError("data.fer2013.train_ratio must be below one")
+    if not isinstance(fer["classes"], list) or not fer["classes"]:
+        raise ValueError("data.fer2013.classes must be a non-empty list")
+
+
+def _validate_face_id(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "experiment",
+            "seed",
+            "precision",
+            "model",
+            "loss",
+            "optimizer",
+            "scheduler",
+            "epochs",
+            "batch_size",
+        },
+        "face_id config",
+    )
+    _choice(config["precision"], {"fp16", "bf16"}, "face_id.precision")
+    model = _exact_keys(
+        config["model"],
+        {"backbone", "embedding_dim", "num_classes", "input_size", "pretrained"},
+        "face_id.model",
+    )
+    _choice(model["backbone"], {"resnet50"}, "face_id.model.backbone")
+    _choice(model["pretrained"], {False}, "face_id.model.pretrained")
+    input_width, input_height = _size_pair(model["input_size"], "face_id.model.input_size")
+    if input_width != input_height:
+        raise ValueError("face_id.model.input_size must be square")
+    _positive(model["embedding_dim"], "face_id.model.embedding_dim")
+    _positive(model["num_classes"], "face_id.model.num_classes")
+    loss = _exact_keys(
+        config["loss"],
+        {"name", "scale", "margin", "margin_warmup_epochs"},
+        "face_id.loss",
+    )
+    _choice(loss["name"], {"arcface"}, "face_id.loss.name")
+    _positive(loss["scale"], "face_id.loss.scale")
+    _positive(loss["margin"], "face_id.loss.margin", allow_zero=True)
+    _positive(loss["margin_warmup_epochs"], "face_id.loss.margin_warmup_epochs", allow_zero=True)
+    optimizer = _exact_keys(
+        config["optimizer"], {"name", "lr", "momentum", "weight_decay"}, "face_id.optimizer"
+    )
+    _choice(optimizer["name"], {"sgd"}, "face_id.optimizer.name")
+    _positive(optimizer["lr"], "face_id.optimizer.lr")
+    _positive(optimizer["momentum"], "face_id.optimizer.momentum", allow_zero=True)
+    _positive(optimizer["weight_decay"], "face_id.optimizer.weight_decay", allow_zero=True)
+    scheduler = _exact_keys(config["scheduler"], {"name"}, "face_id.scheduler")
+    _choice(scheduler["name"], {"cosine"}, "face_id.scheduler.name")
+
+
+def _validate_fer(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "experiment",
+            "seed",
+            "precision",
+            "model",
+            "loss",
+            "optimizer",
+            "scheduler",
+            "epochs",
+            "batch_size",
+            "augmentation",
+            "early_stopping",
+            "preprocessing",
+        },
+        "fer config",
+    )
+    _choice(config["precision"], {"fp16", "bf16"}, "fer.precision")
+    model = _exact_keys(
+        config["model"],
+        {"depth", "in_channels", "num_classes", "input_size", "pretrained", "dropout"},
+        "fer.model",
+    )
+    _choice(model["depth"], {18, 34}, "fer.model.depth")
+    _choice(model["pretrained"], {False}, "fer.model.pretrained")
+    input_width, input_height = _size_pair(model["input_size"], "fer.model.input_size")
+    if input_width != input_height:
+        raise ValueError("fer.model.input_size must be square")
+    loss = _exact_keys(
+        config["loss"], {"name", "beta", "label_smoothing"}, "fer.loss"
+    )
+    _choice(
+        loss["name"],
+        {"effective_number_label_smoothing_ce"},
+        "fer.loss.name",
+    )
+    optimizer = _exact_keys(
+        config["optimizer"], {"name", "lr", "momentum", "weight_decay"}, "fer.optimizer"
+    )
+    _choice(optimizer["name"], {"sgd"}, "fer.optimizer.name")
+    scheduler = _exact_keys(config["scheduler"], {"name"}, "fer.scheduler")
+    _choice(scheduler["name"], {"cosine"}, "fer.scheduler.name")
+    augmentation = _exact_keys(
+        config["augmentation"],
+        {"horizontal_flip_probability", "random_erasing_probability", "translation_ratio"},
+        "fer.augmentation",
+    )
+    for key, value in augmentation.items():
+        number = _positive(value, f"fer.augmentation.{key}", allow_zero=True)
+        if number > 1:
+            raise ValueError(f"fer.augmentation.{key} must not exceed one")
+    early_stopping = _exact_keys(
+        config["early_stopping"], {"patience", "min_delta", "min_epochs"}, "fer.early_stopping"
+    )
+    _positive(early_stopping["patience"], "fer.early_stopping.patience")
+    _positive(early_stopping["min_delta"], "fer.early_stopping.min_delta", allow_zero=True)
+    _positive(early_stopping["min_epochs"], "fer.early_stopping.min_epochs")
+    preprocessing = _exact_keys(
+        config["preprocessing"],
+        {"clahe_clip_limit", "clahe_tile_grid_size"},
+        "fer.preprocessing",
+    )
+    _positive(preprocessing["clahe_clip_limit"], "fer.preprocessing.clahe_clip_limit")
+    _size_pair(preprocessing["clahe_tile_grid_size"], "fer.preprocessing.clahe_tile_grid_size")
+
+
+def _validate_baseline(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "input_root",
+            "output_root",
+            "manifest",
+            "geometry_root",
+            "split",
+            "missing_geometry",
+            "png_compress_level",
+            "methods",
+            "mask",
+        },
+        "baseline config",
+    )
+    _choice(config["missing_geometry"], {"error", "skip", "fallback"}, "baseline.missing_geometry")
+    compress_level = _positive(
+        config["png_compress_level"], "baseline.png_compress_level", allow_zero=True
+    )
+    if compress_level > 9:
+        raise ValueError("baseline.png_compress_level must be within [0, 9]")
+    methods = _exact_keys(config["methods"], {"gaussian", "mosaic"}, "baseline.methods")
+    for name, method in methods.items():
+        values = _exact_keys(method, {"strengths"}, f"baseline.methods.{name}")["strengths"]
+        if not isinstance(values, list) or not values:
+            raise ValueError(f"baseline.methods.{name}.strengths must be a non-empty list")
+        for value in values:
+            _positive(value, f"baseline.methods.{name}.strengths")
+    mask = _exact_keys(config["mask"], {"kind", "feather_radius"}, "baseline.mask")
+    _choice(mask["kind"], {"inner_face_mask"}, "baseline.mask.kind")
+    _positive(mask["feather_radius"], "baseline.mask.feather_radius", allow_zero=True)
+
+
+def _validate_face_geometry(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "model_asset",
+            "min_face_detection_confidence",
+            "min_face_presence_confidence",
+            "face_box_expand",
+            "canvas_size",
+            "datasets",
+        },
+        "face_geometry config",
+    )
+    for key in ("min_face_detection_confidence", "min_face_presence_confidence"):
+        value = _positive(config[key], f"face_geometry.{key}", allow_zero=True)
+        if value > 1:
+            raise ValueError(f"face_geometry.{key} must not exceed one")
+    _positive(config["face_box_expand"], "face_geometry.face_box_expand", allow_zero=True)
+    _size_pair(config["canvas_size"], "face_geometry.canvas_size")
+    datasets = _mapping(config["datasets"], "face_geometry.datasets")
+    if not datasets:
+        raise ValueError("face_geometry.datasets must not be empty")
+    for name, dataset in datasets.items():
+        _exact_keys(dataset, {"input_root", "output_root"}, f"face_geometry.datasets.{name}")
+
+
+_VALIDATORS = {
+    "data": _validate_data,
+    "face_id": _validate_face_id,
+    "fer": _validate_fer,
+    "baseline": _validate_baseline,
+    "face_geometry": _validate_face_geometry,
+}
+
+
+def load_runtime_config(path: str | Path, kind: RuntimeConfigKind) -> dict[str, Any]:
+    """Load and strictly validate a runtime config, rejecting silently ignored fields."""
+    config = load_yaml(path)
+    _VALIDATORS[kind](config)
+    return config
 
 
 def project_path(value: str | Path, project_root: str | Path | None = None) -> Path:

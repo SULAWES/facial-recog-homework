@@ -6,7 +6,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
 
-from facial_recog.core.config import load_yaml, project_path
+from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything
 from facial_recog.datasets.torch_datasets import FER2013Dataset
 from facial_recog.models.fer import EffectiveNumberCrossEntropy, ResNetCBAM
@@ -14,12 +14,19 @@ from facial_recog.trainers import ClassificationTrainer
 
 
 def train(args: argparse.Namespace) -> None:
-    config = load_yaml(args.config)
     root = Path(args.project_root or Path.cwd()).resolve()
-    data_config = load_yaml(root / "configs/data.yaml")["fer2013"]
+    config = load_runtime_config(project_path(args.config, root), "fer")
+    data_config = load_runtime_config(root / "configs/data.yaml", "data")["fer2013"]
     seed_everything(int(config["seed"]))
     limit = args.limit
     augmentation = config.get("augmentation", {})
+    preprocessing = config["preprocessing"]
+    preprocessing_options = {
+        "clahe_clip_limit": float(preprocessing["clahe_clip_limit"]),
+        "clahe_tile_grid_size": tuple(
+            int(value) for value in preprocessing["clahe_tile_grid_size"]
+        ),
+    }
     train_data = FER2013Dataset(
         project_path(data_config["root"], root),
         project_path(data_config["manifest"], root),
@@ -34,6 +41,7 @@ def train(args: argparse.Namespace) -> None:
         ),
         translation_ratio=float(augmentation.get("translation_ratio", 0.0)),
         limit=limit,
+        **preprocessing_options,
     )
     val_data = FER2013Dataset(
         project_path(data_config["root"], root),
@@ -42,6 +50,7 @@ def train(args: argparse.Namespace) -> None:
         input_size=int(config["model"]["input_size"][0]),
         augment=False,
         limit=limit,
+        **preprocessing_options,
     )
     batch_size = args.batch_size or int(config["batch_size"])
     loader_options = {

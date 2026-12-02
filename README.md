@@ -13,6 +13,7 @@
 - 隐私与表情效用核心指标的纯 NumPy 实现。
 - 模块一 ArcFace 和模块三 ResNet-18+CBAM 的可训练模型骨架。
 - 带 AMP/BF16、有效 optimizer-step 检查、Val 选模和远端 checkpoint 的训练入口。
+- 运行时 YAML 采用严格 schema 校验；未知字段和当前不支持的组件名称会立即报错，不再静默忽略。
 
 ## 环境
 
@@ -48,9 +49,8 @@ fr-build-splits --config configs/data.yaml
 
 ```bash
 fr-cache-face-geometry \
-  --input data/raw/celebahq_256/celeba_hq_256 \
-  --output data/processed/celebahq/geometry \
-  --model-asset checkpoints/external/mediapipe/face_landmarker.task
+  --config configs/preprocess/face_geometry.yaml \
+  --dataset celebahq
 ```
 
 启动 scratch 训练：
@@ -75,12 +75,8 @@ fr-eval-face-id
 
 ```bash
 fr-generate-baseline \
-  --input data/raw/pins_face_recognition/105_classes_pins_dataset \
   --output outputs/anonymized/gaussian_sigma11 \
-  --manifest data/processed/pins/splits.csv \
-  --geometry-root data/processed/pins/geometry \
-  --split test --missing-geometry skip \
   --method gaussian --strength 11 --limit 32
 ```
 
-匿名化直接读取逐图 NPZ 中的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。
+未传 `--method/--strength` 时，命令会按 `configs/anonymizer/baselines.yaml` 生成全部 8 个强度目录。匿名化直接读取逐图 NPZ 中的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。

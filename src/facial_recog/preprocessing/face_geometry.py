@@ -262,7 +262,6 @@ class MediaPipeFaceLandmarker:
         *,
         min_face_detection_confidence: float = 0.5,
         min_face_presence_confidence: float = 0.5,
-        min_tracking_confidence: float = 0.5,
     ) -> None:
         try:
             import mediapipe as mp
@@ -281,7 +280,6 @@ class MediaPipeFaceLandmarker:
             num_faces=1,
             min_face_detection_confidence=min_face_detection_confidence,
             min_face_presence_confidence=min_face_presence_confidence,
-            min_tracking_confidence=min_tracking_confidence,
             output_face_blendshapes=False,
             output_facial_transformation_matrixes=False,
         )

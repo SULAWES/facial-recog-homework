@@ -47,16 +47,14 @@ fr-build-splits --config configs/data.yaml
 
 # 全量人脸几何缓存
 fr-cache-face-geometry \
-  --input data/raw/celebahq_256/celeba_hq_256 \
-  --output data/processed/celebahq/geometry \
-  --model-asset checkpoints/external/mediapipe/face_landmarker.task \
+  --config configs/preprocess/face_geometry.yaml \
+  --dataset celebahq \
   --workers 16
 
-# Pins 使用相同命令，只替换输入与输出目录
+# Pins 使用同一份严格校验配置中的另一数据集条目
 fr-cache-face-geometry \
-  --input data/raw/pins_face_recognition/105_classes_pins_dataset \
-  --output data/processed/pins/geometry \
-  --model-asset checkpoints/external/mediapipe/face_landmarker.task \
+  --config configs/preprocess/face_geometry.yaml \
+  --dataset pins \
   --workers 16
 
 # 训练

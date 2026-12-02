@@ -7,7 +7,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
-from facial_recog.core.config import load_yaml, project_path
+from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything
 from facial_recog.datasets.torch_datasets import FaceIdentityDataset
 from facial_recog.models.face_id import FaceIdentityArcFaceModel
@@ -15,9 +15,9 @@ from facial_recog.trainers import ClassificationTrainer
 
 
 def train(args: argparse.Namespace) -> None:
-    config = load_yaml(args.config)
     root = Path(args.project_root or Path.cwd()).resolve()
-    data_config = load_yaml(root / "configs/data.yaml")["pins"]
+    config = load_runtime_config(project_path(args.config, root), "face_id")
+    data_config = load_runtime_config(root / "configs/data.yaml", "data")["pins"]
     seed_everything(int(config["seed"]))
     dataset_options = {
         "geometry_root": project_path(args.geometry_root, root) if args.geometry_root else None,

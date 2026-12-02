@@ -1,0 +1,52 @@
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+from facial_recog.core.config import load_runtime_config, load_yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNTIME_CONFIGS = {
+    "configs/data.yaml": "data",
+    "configs/face_id/scratch_r50.yaml": "face_id",
+    "configs/fer/scratch_r18_cbam.yaml": "fer",
+    "configs/anonymizer/baselines.yaml": "baseline",
+    "configs/preprocess/face_geometry.yaml": "face_geometry",
+}
+
+
+@pytest.mark.parametrize(
+    ("path", "kind"),
+    tuple(RUNTIME_CONFIGS.items()),
+)
+def test_runtime_configs_have_no_unknown_or_missing_fields(path: str, kind: str) -> None:
+    assert load_runtime_config(ROOT / path, kind)  # type: ignore[arg-type]
+
+
+def test_every_runtime_yaml_has_an_explicit_schema() -> None:
+    discovered = {
+        path.relative_to(ROOT).as_posix() for path in (ROOT / "configs").rglob("*.yaml")
+    }
+    assert discovered == set(RUNTIME_CONFIGS)
+
+
+def test_runtime_config_rejects_unknown_fields(tmp_path: Path) -> None:
+    config = deepcopy(load_yaml(ROOT / "configs/fer/scratch_r18_cbam.yaml"))
+    config["model"]["silently_ignored"] = True
+    path = tmp_path / "invalid.yaml"
+    import yaml
+
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown=.*silently_ignored"):
+        load_runtime_config(path, "fer")
+
+
+def test_runtime_config_rejects_unsupported_declared_component(tmp_path: Path) -> None:
+    config = deepcopy(load_yaml(ROOT / "configs/face_id/scratch_r50.yaml"))
+    config["optimizer"]["name"] = "adamw"
+    path = tmp_path / "invalid.yaml"
+    import yaml
+
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="face_id.optimizer.name"):
+        load_runtime_config(path, "face_id")

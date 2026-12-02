@@ -1,4 +1,4 @@
-# Every external model/tool must be registered here before it is used in an experiment.
+# External dependency registry. This is documentation, not a runtime configuration file.
 frontends:
   face_landmarks:
     name: MediaPipe Face Landmarker

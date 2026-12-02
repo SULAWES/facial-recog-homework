@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from facial_recog.cli.generate_baseline import generate
+from facial_recog.cli.generate_baseline import _configured_runs, _run_name, generate
+from facial_recog.core.config import load_runtime_config
 from facial_recog.datasets.manifest import ImageRecord, write_manifest
 from facial_recog.models.anonymizer.baselines import GaussianAnonymizer
 from facial_recog.preprocessing.face_geometry import FaceGeometry, save_geometry
@@ -75,8 +76,28 @@ def test_generation_uses_test_manifest_and_cached_mask(tmp_path: Path) -> None:
     assert manifest["selected_count"] == 2
     assert manifest["count"] == 1
     assert manifest["skipped_missing_geometry"] == 1
+    assert manifest["feather_radius"] == 5.0
+    assert manifest["png_compress_level"] == 3
     assert (output_root / "person/a.png").is_file()
     assert not (output_root / "person/b.png").exists()
     assert not (output_root / "person/train.png").exists()
     generated = next(item for item in manifest["items"] if item["status"] == "ok")
     assert generated["mask_source"] == "cached_inner_face_mask"
+
+
+def test_baseline_config_expands_all_declared_strengths() -> None:
+    root = Path(__file__).resolve().parents[1]
+    config = load_runtime_config(root / "configs/anonymizer/baselines.yaml", "baseline")
+    runs = _configured_runs(config, None, None)
+    assert runs == [
+        ("gaussian", 5.0),
+        ("gaussian", 11.0),
+        ("gaussian", 21.0),
+        ("gaussian", 31.0),
+        ("mosaic", 8.0),
+        ("mosaic", 16.0),
+        ("mosaic", 24.0),
+        ("mosaic", 32.0),
+    ]
+    assert _run_name("gaussian", 11) == "gaussian_sigma11"
+    assert _run_name("mosaic", 16) == "mosaic_block16"

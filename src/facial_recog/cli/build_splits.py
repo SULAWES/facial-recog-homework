@@ -4,7 +4,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
-from facial_recog.core.config import load_yaml, project_path
+from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.manifest import ImageRecord, write_manifest
 from facial_recog.preprocessing.splits import (
@@ -24,8 +24,8 @@ def _summary(records: list[ImageRecord]) -> dict[str, object]:
 
 
 def build_all(config_path: str | Path, project_root: str | Path | None = None) -> dict[str, object]:
-    config = load_yaml(config_path)
     root = Path(project_root).resolve() if project_root else Path.cwd().resolve()
+    config = load_runtime_config(project_path(config_path, root), "data")
     seed = int(config["seed"])
     report: dict[str, object] = {"seed": seed, "datasets": {}}
 

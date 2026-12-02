@@ -144,6 +144,8 @@ class FER2013Dataset(ManifestDataset):
         random_erasing_probability: float = 0.25,
         horizontal_flip_probability: float = 0.5,
         translation_ratio: float = 0.0,
+        clahe_clip_limit: float = 2.0,
+        clahe_tile_grid_size: tuple[int, int] = (8, 8),
         limit: int | None = None,
     ) -> None:
         super().__init__(root, manifest, split, limit=limit)
@@ -152,6 +154,8 @@ class FER2013Dataset(ManifestDataset):
         self.random_erasing_probability = random_erasing_probability
         self.horizontal_flip_probability = horizontal_flip_probability
         self.translation_ratio = translation_ratio
+        self.clahe_clip_limit = clahe_clip_limit
+        self.clahe_tile_grid_size = clahe_tile_grid_size
         for name, value in (
             ("random_erasing_probability", random_erasing_probability),
             ("horizontal_flip_probability", horizontal_flip_probability),
@@ -160,10 +164,19 @@ class FER2013Dataset(ManifestDataset):
                 raise ValueError(f"{name} must be within [0, 1]")
         if not 0.0 <= translation_ratio < 0.5:
             raise ValueError("translation_ratio must be within [0, 0.5)")
+        if clahe_clip_limit <= 0:
+            raise ValueError("clahe_clip_limit must be positive")
+        if len(clahe_tile_grid_size) != 2 or any(value <= 0 for value in clahe_tile_grid_size):
+            raise ValueError("clahe_tile_grid_size must contain two positive integers")
 
     def __getitem__(self, index: int) -> tuple[Tensor, int]:
         record = self.records[index]
-        gray = clahe_gray(self._open(record), size=(self.input_size, self.input_size))
+        gray = clahe_gray(
+            self._open(record),
+            size=(self.input_size, self.input_size),
+            clip_limit=self.clahe_clip_limit,
+            tile_grid_size=self.clahe_tile_grid_size,
+        )
         if self.augment and self.translation_ratio > 0:
             gray = self._random_translate(gray, self.translation_ratio)
         if self.augment and torch.rand(()) < self.horizontal_flip_probability:

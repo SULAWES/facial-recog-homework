@@ -1,3 +1,4 @@
+# Design draft only. Move under configs/eval after the joint evaluator consumes every field.
 privacy:
   far_target: 0.01
   topk: [1, 5]
