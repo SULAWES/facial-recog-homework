@@ -20,6 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 data = ["pandas>=2.1", "scikit-learn>=1.4"]
+geometry = ["mediapipe>=0.10.21"]
 eval = ["clean-fid>=0.1.35", "matplotlib>=3.8", "seaborn>=0.13"]
 demo = ["gradio>=5"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.8"]
@@ -36,7 +37,12 @@ all = [
 
 [project.scripts]
 fr-build-splits = "facial_recog.cli.build_splits:main"
+fr-cache-face-geometry = "facial_recog.cli.cache_face_geometry:main"
 fr-generate-baseline = "facial_recog.cli.generate_baseline:main"
+fr-eval-face-id = "facial_recog.cli.eval_face_id:main"
+fr-eval-fer = "facial_recog.cli.eval_fer:main"
+fr-train-face-id = "facial_recog.cli.train_face_id:main"
+fr-train-fer = "facial_recog.cli.train_fer:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
