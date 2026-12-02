@@ -6,7 +6,8 @@ model:
   embedding_dim: 512
   num_classes: 105
   input_size: [112, 112]
-  pretrained: false
+  weights: none
+  normalization: arcface
 loss:
   name: arcface
   scale: 32.0
@@ -21,3 +22,5 @@ scheduler:
   name: cosine
 epochs: 80
 batch_size: 128
+fine_tuning:
+  freeze_backbone_epochs: 0

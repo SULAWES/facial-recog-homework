@@ -9,9 +9,12 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
     "configs/data.yaml": "data",
     "configs/face_id/scratch_r50.yaml": "face_id",
+    "configs/face_id/pretrained_r50_imagenet.yaml": "face_id",
     "configs/fer/scratch_r18_cbam.yaml": "fer",
+    "configs/fer/pretrained_r34_imagenet.yaml": "fer",
     "configs/anonymizer/baselines.yaml": "baseline",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
+    "configs/eval/joint_pareto.yaml": "joint_eval",
 }
 
 
@@ -43,7 +46,7 @@ def test_runtime_config_rejects_unknown_fields(tmp_path: Path) -> None:
 
 def test_runtime_config_rejects_unsupported_declared_component(tmp_path: Path) -> None:
     config = deepcopy(load_yaml(ROOT / "configs/face_id/scratch_r50.yaml"))
-    config["optimizer"]["name"] = "adamw"
+    config["optimizer"]["name"] = "rmsprop"
     path = tmp_path / "invalid.yaml"
     import yaml
 

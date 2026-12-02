@@ -1,0 +1,468 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+import torch
+from PIL import Image
+from torch import Tensor
+from torch.utils.data import DataLoader, Dataset
+
+from facial_recog.core.config import load_runtime_config, project_path
+from facial_recog.core.utils import write_json
+from facial_recog.datasets.manifest import ImageRecord, read_manifest
+from facial_recog.datasets.torch_datasets import FaceIdentityDataset
+from facial_recog.datasets.transforms import align_five_points, as_rgb_array, clahe_gray, clip_box
+from facial_recog.evaluation.classification import verification_scores
+from facial_recog.evaluation.joint import (
+    pareto_frontier_flags,
+    plot_privacy_utility,
+    write_joint_table,
+)
+from facial_recog.evaluation.privacy import (
+    calibrate_far_threshold,
+    closed_set_topk,
+    paired_cosine,
+)
+from facial_recog.evaluation.utility import expression_consistency
+from facial_recog.models.face_id import FaceIdentityArcFaceModel
+from facial_recog.models.fer import build_fer_model
+from facial_recog.preprocessing.face_geometry import load_geometry
+
+
+class JointImageDataset(Dataset[tuple[Tensor, Tensor, int]]):
+    def __init__(
+        self,
+        records: list[ImageRecord],
+        image_root: str | Path,
+        geometry_root: str | Path,
+        *,
+        anonymized: bool,
+        identity_size: int,
+        expression_size: int,
+        identity_normalization: Literal["arcface", "imagenet"],
+        clahe_clip_limit: float,
+        clahe_tile_grid_size: tuple[int, int],
+    ) -> None:
+        self.records = records
+        self.image_root = Path(image_root)
+        self.geometry_root = Path(geometry_root)
+        self.anonymized = anonymized
+        self.identity_size = identity_size
+        self.expression_size = expression_size
+        if identity_normalization not in ("arcface", "imagenet"):
+            raise ValueError(
+                f"Unsupported identity normalization: {identity_normalization}"
+            )
+        self.identity_normalization = identity_normalization
+        self.clahe_clip_limit = clahe_clip_limit
+        self.clahe_tile_grid_size = clahe_tile_grid_size
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+    def __getitem__(self, index: int) -> tuple[Tensor, Tensor, int]:
+        record = self.records[index]
+        relative = Path(record.path)
+        image_relative = relative.with_suffix(".png") if self.anonymized else relative
+        with Image.open(self.image_root / image_relative) as image:
+            rgb = as_rgb_array(image)
+        geometry = load_geometry(self.geometry_root / relative.with_suffix(".npz"))
+        if tuple(int(value) for value in geometry.source_size) != (rgb.shape[1], rgb.shape[0]):
+            raise ValueError(f"Image size does not match locked geometry: {image_relative}")
+        aligned = align_five_points(rgb, geometry.five_points, self.identity_size)
+        identity = torch.from_numpy(np.ascontiguousarray(aligned.transpose(2, 0, 1)))
+        identity = identity.float().div_(255.0)
+        if self.identity_normalization == "arcface":
+            identity = identity.sub_(0.5).div_(0.5)
+        else:
+            mean = identity.new_tensor((0.485, 0.456, 0.406))[:, None, None]
+            std = identity.new_tensor((0.229, 0.224, 0.225))[:, None, None]
+            identity = identity.sub_(mean).div_(std)
+        x1, y1, x2, y2 = clip_box(geometry.face_box, (rgb.shape[1], rgb.shape[0]))
+        gray = clahe_gray(
+            rgb[y1:y2, x1:x2],
+            size=(self.expression_size, self.expression_size),
+            clip_limit=self.clahe_clip_limit,
+            tile_grid_size=self.clahe_tile_grid_size,
+        )
+        expression = torch.from_numpy(np.ascontiguousarray(gray[None])).float()
+        expression = expression.div_(127.5).sub_(1.0)
+        return identity, expression, record.label
+
+
+def _eligible_records(
+    manifest: Path,
+    geometry_root: Path,
+    split: str,
+    policy: Literal["error", "skip"],
+    limit: int | None,
+) -> tuple[list[ImageRecord], int]:
+    records = read_manifest(manifest, split=split)
+    available: list[ImageRecord] = []
+    missing: list[ImageRecord] = []
+    for record in records:
+        geometry_path = geometry_root / Path(record.path).with_suffix(".npz")
+        (available if geometry_path.is_file() else missing).append(record)
+    if missing and policy == "error":
+        raise FileNotFoundError(f"Missing geometry for {len(missing)} {split} samples")
+    selected = available
+    if limit is not None:
+        if limit <= 0:
+            raise ValueError("limit must be positive")
+        selected = selected[:limit]
+    if not selected:
+        raise ValueError("No geometry-valid records available for joint evaluation")
+    return selected, len(missing)
+
+
+def _validate_run(
+    run_root: Path,
+    records: list[ImageRecord],
+    *,
+    require_exact_subset: bool,
+) -> dict[str, Any]:
+    manifest_path = run_root / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing anonymization manifest: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    successful = {
+        item["input"]
+        for item in manifest["items"]
+        if item["status"] == "ok" and item["mask_source"] == "cached_inner_face_mask"
+    }
+    expected = {record.path for record in records}
+    subset_mismatch = successful != expected if require_exact_subset else not expected <= successful
+    if subset_mismatch:
+        missing = sorted(expected - successful)[:5]
+        extra = sorted(successful - expected)[:5]
+        raise ValueError(
+            f"Run {run_root.name} does not match the common subset; "
+            f"missing={missing} extra={extra}"
+        )
+    for record in records:
+        output = run_root / Path(record.path).with_suffix(".png")
+        if not output.is_file():
+            raise FileNotFoundError(f"Manifest output is missing: {output}")
+    return manifest
+
+
+def _extract(
+    identity_model: FaceIdentityArcFaceModel,
+    expression_model: torch.nn.Module,
+    dataset: JointImageDataset,
+    *,
+    batch_size: int,
+    workers: int,
+    device: torch.device,
+    tta: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=workers,
+        pin_memory=device.type == "cuda",
+    )
+    features: list[np.ndarray] = []
+    probabilities: list[np.ndarray] = []
+    labels: list[np.ndarray] = []
+    with torch.inference_mode():
+        for identity, expression, batch_labels in loader:
+            identity = identity.to(device, non_blocking=True)
+            expression = expression.to(device, non_blocking=True)
+            features.append(identity_model.embed(identity).cpu().numpy())
+            expression_probabilities = expression_model(expression).softmax(dim=1)
+            if tta:
+                flipped = expression_model(torch.flip(expression, dims=(3,))).softmax(dim=1)
+                expression_probabilities = 0.5 * (expression_probabilities + flipped)
+            probabilities.append(expression_probabilities.cpu().numpy())
+            labels.append(batch_labels.numpy())
+    return np.concatenate(features), np.concatenate(probabilities), np.concatenate(labels)
+
+
+def _row(
+    *,
+    name: str,
+    method: str,
+    strength: float,
+    labels: np.ndarray,
+    features: np.ndarray,
+    original_features: np.ndarray,
+    probabilities: np.ndarray,
+    original_probabilities: np.ndarray,
+    gallery: np.ndarray,
+    gallery_labels: np.ndarray,
+    topk: tuple[int, ...],
+    threshold: float,
+    confidence_thresholds: tuple[float, ...],
+    active_threshold: float,
+    latency: float,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    closed = closed_set_topk(features, labels, gallery, gallery_labels, topk=topk)
+    cosines = paired_cosine(original_features, features)
+    utility = expression_consistency(
+        original_probabilities,
+        probabilities,
+        confidence_thresholds=confidence_thresholds,
+        active_threshold=active_threshold,
+    )
+    details: dict[str, Any] = {
+        "run": name,
+        "method": method,
+        "strength": strength,
+        "samples": len(labels),
+        "privacy": {
+            "closed_set": closed,
+            "paired_cosine_mean": float(cosines.mean()),
+            "paired_tar_at_val_far": float(np.mean(cosines >= threshold)),
+            "threshold": threshold,
+        },
+        "utility": utility,
+        "mean_latency_ms": latency,
+    }
+    flattened: dict[str, Any] = {
+        "run": name,
+        "method": method,
+        "strength": strength,
+        "samples": len(labels),
+        "identity_top1": closed.get("top1", float("nan")),
+        "identity_top5": closed.get("top5", float("nan")),
+        "paired_cosine_mean": float(cosines.mean()),
+        "paired_tar_at_val_far": float(np.mean(cosines >= threshold)),
+        "ecr": utility["ecr"],
+        "macro_ecr": utility["macro_ecr"],
+        "mean_js_divergence": utility["mean_js_divergence"],
+        "active_expression_classes": utility["anonymized"]["active_classes_at_threshold"],
+        "expression_entropy": utility["anonymized"]["entropy"],
+        "mean_latency_ms": latency,
+        "pareto": False,
+    }
+    return details, flattened
+
+
+def evaluate(args: argparse.Namespace) -> dict[str, Any]:
+    root = Path(args.project_root or Path.cwd()).resolve()
+    config = load_runtime_config(project_path(args.config, root), "joint_eval")
+    data_config = config["data"]
+    original_root = project_path(data_config["original_root"], root)
+    manifest_path = project_path(data_config["manifest"], root)
+    geometry_root = project_path(data_config["geometry_root"], root)
+    records, missing_geometry = _eligible_records(
+        manifest_path,
+        geometry_root,
+        str(data_config["split"]),
+        str(data_config["missing_geometry"]),  # type: ignore[arg-type]
+        args.limit,
+    )
+    models_config = config["models"]
+    identity_runtime = models_config["identity"]
+    expression_runtime = models_config["expression"]
+    identity_config = load_runtime_config(
+        project_path(identity_runtime["config"], root), "face_id"
+    )
+    expression_config = load_runtime_config(
+        project_path(expression_runtime["config"], root), "fer"
+    )
+    device = torch.device(args.device)
+    identity_model = FaceIdentityArcFaceModel(
+        embedding_dim=int(identity_config["model"]["embedding_dim"]),
+        num_classes=int(identity_config["model"]["num_classes"]),
+        scale=float(identity_config["loss"]["scale"]),
+        margin=float(identity_config["loss"]["margin"]),
+    ).to(device)
+    identity_checkpoint = torch.load(
+        project_path(identity_runtime["checkpoint"], root),
+        map_location=device,
+        weights_only=False,
+    )
+    identity_model.load_state_dict(identity_checkpoint["model"])
+    identity_model.eval()
+    expression_model = build_fer_model(expression_config["model"]).to(device)
+    expression_checkpoint = torch.load(
+        project_path(expression_runtime["checkpoint"], root),
+        map_location=device,
+        weights_only=False,
+    )
+    expression_model.load_state_dict(expression_checkpoint["model"])
+    expression_model.eval()
+
+    val_data = FaceIdentityDataset(
+        original_root,
+        manifest_path,
+        "val",
+        geometry_root=geometry_root,
+        input_size=int(identity_config["model"]["input_size"][0]),
+        normalization=str(identity_config["model"]["normalization"]),
+        augment=False,
+        missing_geometry="skip",
+    )
+    val_loader = DataLoader(
+        val_data,
+        batch_size=int(identity_runtime["batch_size"]),
+        shuffle=False,
+        num_workers=int(identity_runtime["workers"]),
+        pin_memory=device.type == "cuda",
+    )
+    val_features: list[np.ndarray] = []
+    val_labels: list[np.ndarray] = []
+    with torch.inference_mode():
+        for images, batch_labels in val_loader:
+            val_features.append(identity_model.embed(images.to(device)).cpu().numpy())
+            val_labels.append(batch_labels.numpy())
+    val_positive, val_negative = verification_scores(
+        np.concatenate(val_features), np.concatenate(val_labels)
+    )
+    far_target = float(config["privacy"]["far_target"])
+    threshold = calibrate_far_threshold(val_negative, far_target)
+    gallery = identity_model.head.weight.detach().cpu().numpy()
+    gallery_labels = np.arange(len(gallery))
+    preprocessing = expression_config["preprocessing"]
+    dataset_options = {
+        "records": records,
+        "geometry_root": geometry_root,
+        "identity_size": int(identity_config["model"]["input_size"][0]),
+        "identity_normalization": str(identity_config["model"]["normalization"]),
+        "expression_size": int(expression_config["model"]["input_size"][0]),
+        "clahe_clip_limit": float(preprocessing["clahe_clip_limit"]),
+        "clahe_tile_grid_size": tuple(
+            int(value) for value in preprocessing["clahe_tile_grid_size"]
+        ),
+    }
+    original_dataset = JointImageDataset(
+        image_root=original_root, anonymized=False, **dataset_options
+    )
+    inference_batch_size = min(
+        int(identity_runtime["batch_size"]), int(expression_runtime["batch_size"])
+    )
+    original_features, original_probabilities, labels = _extract(
+        identity_model,
+        expression_model,
+        original_dataset,
+        batch_size=inference_batch_size,
+        workers=max(int(identity_runtime["workers"]), int(expression_runtime["workers"])),
+        device=device,
+        tta=bool(expression_runtime["tta_horizontal_flip"]),
+    )
+    topk = tuple(int(value) for value in config["privacy"]["topk"])
+    confidence_thresholds = tuple(
+        float(value) for value in config["utility"]["confidence_thresholds"]
+    )
+    active_threshold = float(config["utility"]["active_class_threshold"])
+    original_details, original_row = _row(
+        name="original",
+        method="original",
+        strength=0.0,
+        labels=labels,
+        features=original_features,
+        original_features=original_features,
+        probabilities=original_probabilities,
+        original_probabilities=original_probabilities,
+        gallery=gallery,
+        gallery_labels=gallery_labels,
+        topk=topk,
+        threshold=threshold,
+        confidence_thresholds=confidence_thresholds,
+        active_threshold=active_threshold,
+        latency=0.0,
+    )
+    details = [original_details]
+    rows = [original_row]
+    anonymized_root = project_path(config["anonymized"]["root"], root)
+    for run_name in config["anonymized"]["runs"]:
+        run_root = anonymized_root / run_name
+        manifest = _validate_run(
+            run_root,
+            records,
+            require_exact_subset=args.limit is None,
+        )
+        run_dataset = JointImageDataset(
+            image_root=run_root, anonymized=True, **dataset_options
+        )
+        features, probabilities, run_labels = _extract(
+            identity_model,
+            expression_model,
+            run_dataset,
+            batch_size=inference_batch_size,
+            workers=max(
+                int(identity_runtime["workers"]), int(expression_runtime["workers"])
+            ),
+            device=device,
+            tta=bool(expression_runtime["tta_horizontal_flip"]),
+        )
+        if not np.array_equal(labels, run_labels):
+            raise ValueError(f"Label order changed in anonymized run {run_name}")
+        run_details, run_row = _row(
+            name=run_name,
+            method=str(manifest["method"]),
+            strength=float(manifest["strength"]),
+            labels=labels,
+            features=features,
+            original_features=original_features,
+            probabilities=probabilities,
+            original_probabilities=original_probabilities,
+            gallery=gallery,
+            gallery_labels=gallery_labels,
+            topk=topk,
+            threshold=threshold,
+            confidence_thresholds=confidence_thresholds,
+            active_threshold=active_threshold,
+            latency=float(manifest["mean_latency_ms"]),
+        )
+        details.append(run_details)
+        rows.append(run_row)
+    anonymized_rows = rows[1:]
+    for row, flag in zip(anonymized_rows, pareto_frontier_flags(anonymized_rows), strict=True):
+        row["pareto"] = flag
+    for detail, row in zip(details[1:], anonymized_rows, strict=True):
+        detail["pareto"] = row["pareto"]
+    output = config["output"]
+    write_joint_table(project_path(output["table"], root), rows)
+    plot_privacy_utility(project_path(output["plot"], root), rows)
+    report: dict[str, Any] = {
+        "experiment": config["experiment"],
+        "samples": len(records),
+        "missing_geometry": missing_geometry,
+        "identity_checkpoint_epoch": int(identity_checkpoint["epoch"]),
+        "expression_checkpoint_epoch": int(expression_checkpoint["epoch"]),
+        "inference_batch_size": inference_batch_size,
+        "far_calibration": {
+            "target": far_target,
+            "threshold": threshold,
+            "val_positive_pairs": len(val_positive),
+            "val_negative_pairs": len(val_negative),
+            "observed_far": float(np.mean(val_negative >= threshold)),
+        },
+        "runs": details,
+        "pareto_runs": [row["run"] for row in anonymized_rows if row["pareto"]],
+        "table": str(project_path(output["table"], root)),
+        "plot": str(project_path(output["plot"], root)),
+    }
+    write_json(project_path(output["report"], root), report)
+    return report
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Evaluate final anonymized PNGs with frozen identity and expression models"
+    )
+    parser.add_argument("--config", default="configs/eval/joint_pareto.yaml")
+    parser.add_argument("--project-root", default=None)
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--limit", type=int, default=None)
+    return parser.parse_args()
+
+
+def main() -> None:
+    report = evaluate(parse_args())
+    print(
+        f"joint evaluation: samples={report['samples']} runs={len(report['runs']) - 1} "
+        f"pareto={','.join(report['pareto_runs'])}"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,26 @@
+experiment: M1-Core-2-ImageNet-ResNet50
+seed: 20261203
+precision: bf16
+model:
+  backbone: resnet50
+  embedding_dim: 512
+  num_classes: 105
+  input_size: [112, 112]
+  weights: imagenet1k_v2
+  normalization: imagenet
+loss:
+  name: arcface
+  scale: 32.0
+  margin: 0.5
+  margin_warmup_epochs: 5
+optimizer:
+  name: adamw
+  backbone_lr: 0.00005
+  head_lr: 0.0005
+  weight_decay: 0.0005
+scheduler:
+  name: cosine
+epochs: 25
+batch_size: 128
+fine_tuning:
+  freeze_backbone_epochs: 5

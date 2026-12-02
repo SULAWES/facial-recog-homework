@@ -41,6 +41,7 @@ fr-cache-face-geometry = "facial_recog.cli.cache_face_geometry:main"
 fr-generate-baseline = "facial_recog.cli.generate_baseline:main"
 fr-eval-face-id = "facial_recog.cli.eval_face_id:main"
 fr-eval-fer = "facial_recog.cli.eval_fer:main"
+fr-eval-joint = "facial_recog.cli.eval_joint:main"
 fr-train-face-id = "facial_recog.cli.train_face_id:main"
 fr-train-fer = "facial_recog.cli.train_fer:main"
 

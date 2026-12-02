@@ -52,6 +52,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, object]:
         "manifest": project_path(data_config["manifest"], root),
         "geometry_root": project_path(args.geometry_root, root),
         "input_size": int(config["model"]["input_size"][0]),
+        "normalization": str(config["model"]["normalization"]),
         "augment": False,
         "missing_geometry": "skip",
     }

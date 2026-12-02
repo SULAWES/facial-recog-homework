@@ -1,7 +1,7 @@
 import torch
 
 from facial_recog.models.face_id.arcface import ArcFaceHead
-from facial_recog.models.fer.resnet_cbam import ResNetCBAM
+from facial_recog.models.fer import ImageNetResNet34FER, ResNetCBAM
 
 
 def test_arcface_shape_and_inference_logits() -> None:
@@ -20,3 +20,18 @@ def test_fer_model_accepts_native_48_gray() -> None:
     logits = model(torch.randn(2, 1, 48, 48))
     assert logits.shape == (2, 7)
     assert model.dropout.p == 0.35
+
+
+def test_pretrained_fer_architecture_accepts_112_gray_without_downloading() -> None:
+    model = ImageNetResNet34FER(pretrained_weights="none")
+    logits = model(torch.randn(2, 1, 112, 112))
+    assert logits.shape == (2, 7)
+    assert model.backbone.conv1.in_channels == 1
+
+
+def test_pretrained_fer_backbone_can_be_frozen() -> None:
+    model = ImageNetResNet34FER(pretrained_weights="none")
+    model.set_backbone_trainable(False)
+    model.train()
+    assert not model.backbone.training
+    assert not any(parameter.requires_grad for parameter in model.backbone.parameters())

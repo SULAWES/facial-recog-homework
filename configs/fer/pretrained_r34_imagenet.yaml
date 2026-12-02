@@ -1,0 +1,37 @@
+experiment: M3-Core-2-ImageNet-ResNet34
+seed: 20261203
+precision: fp16
+model:
+  architecture: torchvision_resnet34
+  depth: 34
+  in_channels: 1
+  num_classes: 7
+  input_size: [112, 112]
+  weights: imagenet1k_v1
+  dropout: 0.35
+loss:
+  name: effective_number_label_smoothing_ce
+  beta: 0.9999
+  label_smoothing: 0.1
+optimizer:
+  name: adamw
+  backbone_lr: 0.0001
+  head_lr: 0.001
+  weight_decay: 0.01
+scheduler:
+  name: cosine
+epochs: 40
+batch_size: 128
+fine_tuning:
+  freeze_backbone_epochs: 0
+augmentation:
+  horizontal_flip_probability: 0.5
+  random_erasing_probability: 0.35
+  translation_ratio: 0.08
+early_stopping:
+  patience: 10
+  min_delta: 0.001
+  min_epochs: 15
+preprocessing:
+  clahe_clip_limit: 2.0
+  clahe_tile_grid_size: [8, 8]

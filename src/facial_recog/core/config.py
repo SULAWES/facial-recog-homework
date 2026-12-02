@@ -5,7 +5,14 @@ from typing import Any, Literal
 
 import yaml
 
-RuntimeConfigKind = Literal["data", "face_id", "fer", "baseline", "face_geometry"]
+RuntimeConfigKind = Literal[
+    "data",
+    "face_id",
+    "fer",
+    "baseline",
+    "face_geometry",
+    "joint_eval",
+]
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:
@@ -105,17 +112,28 @@ def _validate_face_id(config: dict[str, Any]) -> None:
             "scheduler",
             "epochs",
             "batch_size",
+            "fine_tuning",
         },
         "face_id config",
     )
     _choice(config["precision"], {"fp16", "bf16"}, "face_id.precision")
     model = _exact_keys(
         config["model"],
-        {"backbone", "embedding_dim", "num_classes", "input_size", "pretrained"},
+        {
+            "backbone",
+            "embedding_dim",
+            "num_classes",
+            "input_size",
+            "weights",
+            "normalization",
+        },
         "face_id.model",
     )
     _choice(model["backbone"], {"resnet50"}, "face_id.model.backbone")
-    _choice(model["pretrained"], {False}, "face_id.model.pretrained")
+    _choice(model["weights"], {"none", "imagenet1k_v2"}, "face_id.model.weights")
+    _choice(model["normalization"], {"arcface", "imagenet"}, "face_id.model.normalization")
+    if model["weights"] != "none" and model["normalization"] != "imagenet":
+        raise ValueError("pretrained face_id models require ImageNet normalization")
     input_width, input_height = _size_pair(model["input_size"], "face_id.model.input_size")
     if input_width != input_height:
         raise ValueError("face_id.model.input_size must be square")
@@ -130,15 +148,35 @@ def _validate_face_id(config: dict[str, Any]) -> None:
     _positive(loss["scale"], "face_id.loss.scale")
     _positive(loss["margin"], "face_id.loss.margin", allow_zero=True)
     _positive(loss["margin_warmup_epochs"], "face_id.loss.margin_warmup_epochs", allow_zero=True)
-    optimizer = _exact_keys(
-        config["optimizer"], {"name", "lr", "momentum", "weight_decay"}, "face_id.optimizer"
-    )
-    _choice(optimizer["name"], {"sgd"}, "face_id.optimizer.name")
-    _positive(optimizer["lr"], "face_id.optimizer.lr")
-    _positive(optimizer["momentum"], "face_id.optimizer.momentum", allow_zero=True)
+    optimizer = _mapping(config["optimizer"], "face_id.optimizer")
+    _choice(optimizer.get("name"), {"sgd", "adamw"}, "face_id.optimizer.name")
+    if optimizer["name"] == "sgd":
+        optimizer = _exact_keys(
+            optimizer, {"name", "lr", "momentum", "weight_decay"}, "face_id.optimizer"
+        )
+        _positive(optimizer["lr"], "face_id.optimizer.lr")
+        _positive(optimizer["momentum"], "face_id.optimizer.momentum", allow_zero=True)
+    else:
+        optimizer = _exact_keys(
+            optimizer,
+            {"name", "backbone_lr", "head_lr", "weight_decay"},
+            "face_id.optimizer",
+        )
+        _positive(optimizer["backbone_lr"], "face_id.optimizer.backbone_lr")
+        _positive(optimizer["head_lr"], "face_id.optimizer.head_lr")
     _positive(optimizer["weight_decay"], "face_id.optimizer.weight_decay", allow_zero=True)
     scheduler = _exact_keys(config["scheduler"], {"name"}, "face_id.scheduler")
     _choice(scheduler["name"], {"cosine"}, "face_id.scheduler.name")
+    fine_tuning = _exact_keys(
+        config["fine_tuning"], {"freeze_backbone_epochs"}, "face_id.fine_tuning"
+    )
+    freeze_epochs = _positive(
+        fine_tuning["freeze_backbone_epochs"],
+        "face_id.fine_tuning.freeze_backbone_epochs",
+        allow_zero=True,
+    )
+    if freeze_epochs > int(config["epochs"]):
+        raise ValueError("face_id.fine_tuning.freeze_backbone_epochs exceeds epochs")
 
 
 def _validate_fer(config: dict[str, Any]) -> None:
@@ -154,6 +192,7 @@ def _validate_fer(config: dict[str, Any]) -> None:
             "scheduler",
             "epochs",
             "batch_size",
+            "fine_tuning",
             "augmentation",
             "early_stopping",
             "preprocessing",
@@ -163,11 +202,30 @@ def _validate_fer(config: dict[str, Any]) -> None:
     _choice(config["precision"], {"fp16", "bf16"}, "fer.precision")
     model = _exact_keys(
         config["model"],
-        {"depth", "in_channels", "num_classes", "input_size", "pretrained", "dropout"},
+        {
+            "architecture",
+            "depth",
+            "in_channels",
+            "num_classes",
+            "input_size",
+            "weights",
+            "dropout",
+        },
         "fer.model",
     )
+    _choice(
+        model["architecture"],
+        {"resnet_cbam", "torchvision_resnet34"},
+        "fer.model.architecture",
+    )
     _choice(model["depth"], {18, 34}, "fer.model.depth")
-    _choice(model["pretrained"], {False}, "fer.model.pretrained")
+    _choice(model["weights"], {"none", "imagenet1k_v1"}, "fer.model.weights")
+    if model["architecture"] == "resnet_cbam" and model["weights"] != "none":
+        raise ValueError("fer.model.weights are unsupported for resnet_cbam")
+    if model["architecture"] == "torchvision_resnet34" and model["weights"] == "none":
+        raise ValueError("torchvision_resnet34 requires ImageNet weights")
+    if model["architecture"] == "torchvision_resnet34" and model["depth"] != 34:
+        raise ValueError("torchvision_resnet34 requires fer.model.depth=34")
     input_width, input_height = _size_pair(model["input_size"], "fer.model.input_size")
     if input_width != input_height:
         raise ValueError("fer.model.input_size must be square")
@@ -179,10 +237,23 @@ def _validate_fer(config: dict[str, Any]) -> None:
         {"effective_number_label_smoothing_ce"},
         "fer.loss.name",
     )
-    optimizer = _exact_keys(
-        config["optimizer"], {"name", "lr", "momentum", "weight_decay"}, "fer.optimizer"
-    )
-    _choice(optimizer["name"], {"sgd"}, "fer.optimizer.name")
+    optimizer = _mapping(config["optimizer"], "fer.optimizer")
+    _choice(optimizer.get("name"), {"sgd", "adamw"}, "fer.optimizer.name")
+    if optimizer["name"] == "sgd":
+        optimizer = _exact_keys(
+            optimizer, {"name", "lr", "momentum", "weight_decay"}, "fer.optimizer"
+        )
+        _positive(optimizer["lr"], "fer.optimizer.lr")
+        _positive(optimizer["momentum"], "fer.optimizer.momentum", allow_zero=True)
+    else:
+        optimizer = _exact_keys(
+            optimizer,
+            {"name", "backbone_lr", "head_lr", "weight_decay"},
+            "fer.optimizer",
+        )
+        _positive(optimizer["backbone_lr"], "fer.optimizer.backbone_lr")
+        _positive(optimizer["head_lr"], "fer.optimizer.head_lr")
+    _positive(optimizer["weight_decay"], "fer.optimizer.weight_decay", allow_zero=True)
     scheduler = _exact_keys(config["scheduler"], {"name"}, "fer.scheduler")
     _choice(scheduler["name"], {"cosine"}, "fer.scheduler.name")
     augmentation = _exact_keys(
@@ -207,6 +278,16 @@ def _validate_fer(config: dict[str, Any]) -> None:
     )
     _positive(preprocessing["clahe_clip_limit"], "fer.preprocessing.clahe_clip_limit")
     _size_pair(preprocessing["clahe_tile_grid_size"], "fer.preprocessing.clahe_tile_grid_size")
+    fine_tuning = _exact_keys(
+        config["fine_tuning"], {"freeze_backbone_epochs"}, "fer.fine_tuning"
+    )
+    freeze_epochs = _positive(
+        fine_tuning["freeze_backbone_epochs"],
+        "fer.fine_tuning.freeze_backbone_epochs",
+        allow_zero=True,
+    )
+    if freeze_epochs > int(config["epochs"]):
+        raise ValueError("fer.fine_tuning.freeze_backbone_epochs exceeds epochs")
 
 
 def _validate_baseline(config: dict[str, Any]) -> None:
@@ -269,12 +350,96 @@ def _validate_face_geometry(config: dict[str, Any]) -> None:
         _exact_keys(dataset, {"input_root", "output_root"}, f"face_geometry.datasets.{name}")
 
 
+def _validate_joint_eval(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "experiment",
+            "data",
+            "anonymized",
+            "models",
+            "privacy",
+            "utility",
+            "output",
+        },
+        "joint_eval config",
+    )
+    data = _exact_keys(
+        config["data"],
+        {"original_root", "manifest", "geometry_root", "split", "missing_geometry"},
+        "joint_eval.data",
+    )
+    _choice(data["missing_geometry"], {"error", "skip"}, "joint_eval.data.missing_geometry")
+    anonymized = _exact_keys(
+        config["anonymized"], {"root", "runs"}, "joint_eval.anonymized"
+    )
+    if not isinstance(anonymized["runs"], list) or not anonymized["runs"]:
+        raise ValueError("joint_eval.anonymized.runs must be a non-empty list")
+    if not all(isinstance(value, str) and value for value in anonymized["runs"]):
+        raise ValueError("joint_eval.anonymized.runs entries must be non-empty strings")
+    if len(set(anonymized["runs"])) != len(anonymized["runs"]):
+        raise ValueError("joint_eval.anonymized.runs must not contain duplicates")
+    models = _exact_keys(config["models"], {"identity", "expression"}, "joint_eval.models")
+    identity = _exact_keys(
+        models["identity"], {"config", "checkpoint", "batch_size", "workers"},
+        "joint_eval.models.identity",
+    )
+    expression = _exact_keys(
+        models["expression"],
+        {"config", "checkpoint", "batch_size", "workers", "tta_horizontal_flip"},
+        "joint_eval.models.expression",
+    )
+    for name, model in (("identity", identity), ("expression", expression)):
+        _positive(model["batch_size"], f"joint_eval.models.{name}.batch_size")
+        _positive(model["workers"], f"joint_eval.models.{name}.workers", allow_zero=True)
+    if not isinstance(expression["tta_horizontal_flip"], bool):
+        raise ValueError("joint_eval.models.expression.tta_horizontal_flip must be boolean")
+    privacy = _exact_keys(
+        config["privacy"], {"far_target", "topk"}, "joint_eval.privacy"
+    )
+    far_target = _positive(privacy["far_target"], "joint_eval.privacy.far_target")
+    if far_target >= 1:
+        raise ValueError("joint_eval.privacy.far_target must be below one")
+    if (
+        not isinstance(privacy["topk"], list)
+        or not privacy["topk"]
+        or any(
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0
+            for value in privacy["topk"]
+        )
+    ):
+        raise ValueError("joint_eval.privacy.topk must contain positive integers")
+    utility = _exact_keys(
+        config["utility"],
+        {"confidence_thresholds", "active_class_threshold"},
+        "joint_eval.utility",
+    )
+    thresholds = utility["confidence_thresholds"]
+    if not isinstance(thresholds, list) or not thresholds:
+        raise ValueError("joint_eval.utility.confidence_thresholds must be a non-empty list")
+    for value in thresholds:
+        threshold = _positive(
+            value, "joint_eval.utility.confidence_thresholds", allow_zero=True
+        )
+        if threshold > 1:
+            raise ValueError("joint_eval.utility.confidence_thresholds must not exceed one")
+    active = _positive(
+        utility["active_class_threshold"],
+        "joint_eval.utility.active_class_threshold",
+        allow_zero=True,
+    )
+    if active > 1:
+        raise ValueError("joint_eval.utility.active_class_threshold must not exceed one")
+    _exact_keys(config["output"], {"report", "table", "plot"}, "joint_eval.output")
+
+
 _VALIDATORS = {
     "data": _validate_data,
     "face_id": _validate_face_id,
     "fer": _validate_fer,
     "baseline": _validate_baseline,
     "face_geometry": _validate_face_geometry,
+    "joint_eval": _validate_joint_eval,
 }
 
 

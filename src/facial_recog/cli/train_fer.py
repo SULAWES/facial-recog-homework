@@ -9,7 +9,7 @@ from torch.utils.data import DataLoader
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything
 from facial_recog.datasets.torch_datasets import FER2013Dataset
-from facial_recog.models.fer import EffectiveNumberCrossEntropy, ResNetCBAM
+from facial_recog.models.fer import EffectiveNumberCrossEntropy, build_fer_model
 from facial_recog.trainers import ClassificationTrainer
 
 
@@ -60,23 +60,41 @@ def train(args: argparse.Namespace) -> None:
     }
     train_loader = DataLoader(train_data, shuffle=True, drop_last=False, **loader_options)
     val_loader = DataLoader(val_data, shuffle=False, drop_last=False, **loader_options)
-    model = ResNetCBAM(
-        depth=int(config["model"]["depth"]),
-        in_channels=int(config["model"]["in_channels"]),
-        num_classes=int(config["model"]["num_classes"]),
-        dropout=float(config["model"].get("dropout", 0.0)),
+    model = build_fer_model(
+        config["model"],
+        initialize_pretrained=config["model"]["weights"] != "none",
     )
     criterion = EffectiveNumberCrossEntropy(
         train_data.class_counts,
         beta=float(config["loss"]["beta"]),
         label_smoothing=float(config["loss"]["label_smoothing"]),
     )
-    optimizer = torch.optim.SGD(
-        model.parameters(),
-        lr=float(config["optimizer"]["lr"]),
-        momentum=float(config["optimizer"]["momentum"]),
-        weight_decay=float(config["optimizer"]["weight_decay"]),
-    )
+    optimizer_config = config["optimizer"]
+    if optimizer_config["name"] == "sgd":
+        optimizer = torch.optim.SGD(
+            model.parameters(),
+            lr=float(optimizer_config["lr"]),
+            momentum=float(optimizer_config["momentum"]),
+            weight_decay=float(optimizer_config["weight_decay"]),
+        )
+    else:
+        optimizer = torch.optim.AdamW(
+            [
+                {
+                    "params": model.backbone.parameters(),
+                    "lr": float(optimizer_config["backbone_lr"]),
+                },
+                {
+                    "params": [
+                        parameter
+                        for name, parameter in model.named_parameters()
+                        if not name.startswith("backbone.")
+                    ],
+                    "lr": float(optimizer_config["head_lr"]),
+                },
+            ],
+            weight_decay=float(optimizer_config["weight_decay"]),
+        )
     epochs = args.epochs or int(config["epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     trainer = ClassificationTrainer(
@@ -100,16 +118,27 @@ def train(args: argparse.Namespace) -> None:
     )
     if args.resume:
         trainer.resume(project_path(args.resume, root))
+    freeze_backbone_epochs = int(config["fine_tuning"]["freeze_backbone_epochs"])
+
+    def set_backbone_state(epoch: int) -> None:
+        trainable = epoch > freeze_backbone_epochs
+        if hasattr(model, "set_backbone_trainable"):
+            model.set_backbone_trainable(trainable)
+        elif not trainable:
+            raise ValueError("Configured FER model does not support backbone freezing")
+        print(f"backbone_trainable={trainable}")
+
     trainer.fit(
         train_loader,
         val_loader,
         epochs,
         metadata={"experiment": config["experiment"], "config": str(args.config)},
+        epoch_start_callback=set_backbone_state,
     )
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Train the scratch FER ResNet-CBAM baseline")
+    parser = argparse.ArgumentParser(description="Train a FER classification experiment")
     parser.add_argument("--config", default="configs/fer/scratch_r18_cbam.yaml")
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--checkpoint-dir", default="checkpoints/fer/scratch_r18_cbam")

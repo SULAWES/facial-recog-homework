@@ -11,9 +11,18 @@ from torchvision.models import ResNet50_Weights, resnet50
 class ResNet50Embedding(nn.Module):
     """ResNet-50 backbone with a unit-normalized 512-D face embedding."""
 
-    def __init__(self, embedding_dim: int = 512, pretrained: bool = False) -> None:
+    def __init__(
+        self,
+        embedding_dim: int = 512,
+        pretrained_weights: str = "none",
+    ) -> None:
         super().__init__()
-        weights = ResNet50_Weights.DEFAULT if pretrained else None
+        if pretrained_weights == "none":
+            weights = None
+        elif pretrained_weights == "imagenet1k_v2":
+            weights = ResNet50_Weights.IMAGENET1K_V2
+        else:
+            raise ValueError(f"Unsupported ResNet-50 weights: {pretrained_weights}")
         network = resnet50(weights=weights)
         features = network.fc.in_features
         network.fc = nn.Identity()
@@ -79,10 +88,15 @@ class FaceIdentityArcFaceModel(nn.Module):
         num_classes: int = 105,
         scale: float = 32.0,
         margin: float = 0.5,
+        pretrained_weights: str = "none",
     ) -> None:
         super().__init__()
-        self.backbone = ResNet50Embedding(embedding_dim=embedding_dim, pretrained=False)
+        self.backbone = ResNet50Embedding(
+            embedding_dim=embedding_dim,
+            pretrained_weights=pretrained_weights,
+        )
         self.head = ArcFaceHead(embedding_dim, num_classes, scale=scale, margin=margin)
+        self.backbone_frozen = False
 
     def forward(self, images: Tensor, labels: Tensor | None = None) -> Tensor:
         embeddings = self.backbone(images)
@@ -90,3 +104,15 @@ class FaceIdentityArcFaceModel(nn.Module):
 
     def embed(self, images: Tensor) -> Tensor:
         return self.backbone(images)
+
+    def set_backbone_trainable(self, trainable: bool) -> None:
+        self.backbone_frozen = not trainable
+        self.backbone.requires_grad_(trainable)
+        if self.backbone_frozen:
+            self.backbone.eval()
+
+    def train(self, mode: bool = True) -> FaceIdentityArcFaceModel:
+        super().train(mode)
+        if mode and self.backbone_frozen:
+            self.backbone.eval()
+        return self

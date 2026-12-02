@@ -22,6 +22,7 @@ def train(args: argparse.Namespace) -> None:
     dataset_options = {
         "geometry_root": project_path(args.geometry_root, root) if args.geometry_root else None,
         "input_size": int(config["model"]["input_size"][0]),
+        "normalization": str(config["model"]["normalization"]),
         "missing_geometry": "unaligned" if args.allow_unaligned else args.missing_geometry,
         "limit": args.limit,
     }
@@ -57,13 +58,30 @@ def train(args: argparse.Namespace) -> None:
         num_classes=int(config["model"]["num_classes"]),
         scale=float(config["loss"]["scale"]),
         margin=float(config["loss"]["margin"]),
+        pretrained_weights=str(config["model"]["weights"]),
     )
-    optimizer = torch.optim.SGD(
-        model.parameters(),
-        lr=float(config["optimizer"]["lr"]),
-        momentum=float(config["optimizer"]["momentum"]),
-        weight_decay=float(config["optimizer"]["weight_decay"]),
-    )
+    optimizer_config = config["optimizer"]
+    if optimizer_config["name"] == "sgd":
+        optimizer = torch.optim.SGD(
+            model.parameters(),
+            lr=float(optimizer_config["lr"]),
+            momentum=float(optimizer_config["momentum"]),
+            weight_decay=float(optimizer_config["weight_decay"]),
+        )
+    else:
+        optimizer = torch.optim.AdamW(
+            [
+                {
+                    "params": model.backbone.parameters(),
+                    "lr": float(optimizer_config["backbone_lr"]),
+                },
+                {
+                    "params": model.head.parameters(),
+                    "lr": float(optimizer_config["head_lr"]),
+                },
+            ],
+            weight_decay=float(optimizer_config["weight_decay"]),
+        )
     epochs = args.epochs or int(config["epochs"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     trainer = ClassificationTrainer(
@@ -83,6 +101,7 @@ def train(args: argparse.Namespace) -> None:
         trainer.resume(project_path(args.resume, root))
     target_margin = float(config["loss"]["margin"])
     warmup_epochs = int(config["loss"].get("margin_warmup_epochs", 0))
+    freeze_backbone_epochs = int(config["fine_tuning"]["freeze_backbone_epochs"])
 
     def set_epoch_margin(epoch: int) -> None:
         if warmup_epochs <= 1:
@@ -90,7 +109,12 @@ def train(args: argparse.Namespace) -> None:
         else:
             margin = target_margin * min(1.0, (epoch - 1) / (warmup_epochs - 1))
         model.head.set_margin(margin)
-        print(f"arcface_margin={margin:.4f}")
+        backbone_trainable = epoch > freeze_backbone_epochs
+        model.set_backbone_trainable(backbone_trainable)
+        print(
+            f"arcface_margin={margin:.4f} "
+            f"backbone_trainable={backbone_trainable}"
+        )
 
     trainer.fit(
         train_loader,
@@ -102,7 +126,7 @@ def train(args: argparse.Namespace) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Train the scratch face-ID ArcFace baseline")
+    parser = argparse.ArgumentParser(description="Train a face-ID ArcFace experiment")
     parser.add_argument("--config", default="configs/face_id/scratch_r50.yaml")
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--geometry-root", default="data/processed/pins/geometry")

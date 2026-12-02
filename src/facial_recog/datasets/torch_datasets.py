@@ -15,9 +15,16 @@ from facial_recog.datasets.transforms import align_five_points, clahe_gray, resi
 from facial_recog.preprocessing.face_geometry import load_geometry
 
 
-def _rgb_tensor(image: np.ndarray) -> Tensor:
+def _rgb_tensor(image: np.ndarray, normalization: Literal["arcface", "imagenet"]) -> Tensor:
     contiguous = np.ascontiguousarray(image.transpose(2, 0, 1))
-    return torch.from_numpy(contiguous).float().div_(127.5).sub_(1.0)
+    tensor = torch.from_numpy(contiguous).float().div_(255.0)
+    if normalization == "arcface":
+        return tensor.sub_(0.5).div_(0.5)
+    if normalization == "imagenet":
+        mean = tensor.new_tensor((0.485, 0.456, 0.406))[:, None, None]
+        std = tensor.new_tensor((0.229, 0.224, 0.225))[:, None, None]
+        return tensor.sub_(mean).div_(std)
+    raise ValueError(f"Unsupported RGB normalization: {normalization}")
 
 
 def _balanced_prefix(records: list[ImageRecord], limit: int) -> list[ImageRecord]:
@@ -83,6 +90,7 @@ class FaceIdentityDataset(ManifestDataset):
         geometry_root: str | Path | None = None,
         input_size: int = 112,
         augment: bool = False,
+        normalization: Literal["arcface", "imagenet"] = "arcface",
         missing_geometry: Literal["skip", "error", "unaligned"] = "skip",
         limit: int | None = None,
     ) -> None:
@@ -90,6 +98,9 @@ class FaceIdentityDataset(ManifestDataset):
         self.geometry_root = Path(geometry_root) if geometry_root else None
         self.input_size = input_size
         self.augment = augment
+        if normalization not in ("arcface", "imagenet"):
+            raise ValueError(f"Unsupported RGB normalization: {normalization}")
+        self.normalization = normalization
         self.missing_geometry = missing_geometry
         self.missing_geometry_count = 0
         if missing_geometry not in ("skip", "error", "unaligned"):
@@ -129,7 +140,7 @@ class FaceIdentityDataset(ManifestDataset):
             array = resize_rgb(image, (self.input_size, self.input_size))
         if self.augment and torch.rand(()) < 0.5:
             array = np.flip(array, axis=1)
-        return _rgb_tensor(array), record.label
+        return _rgb_tensor(array, self.normalization), record.label
 
 
 class FER2013Dataset(ManifestDataset):

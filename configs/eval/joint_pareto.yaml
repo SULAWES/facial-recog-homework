@@ -1,0 +1,40 @@
+experiment: M2-Core-0-joint-scratch-v1
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: test
+  missing_geometry: skip
+anonymized:
+  root: outputs/anonymized
+  runs:
+    - gaussian_sigma5
+    - gaussian_sigma11
+    - gaussian_sigma21
+    - gaussian_sigma31
+    - mosaic_block8
+    - mosaic_block16
+    - mosaic_block24
+    - mosaic_block32
+models:
+  identity:
+    config: configs/face_id/scratch_r50.yaml
+    checkpoint: checkpoints/face_id/scratch_r50_antialias_v2/best.pt
+    batch_size: 256
+    workers: 16
+  expression:
+    config: configs/fer/scratch_r18_cbam.yaml
+    checkpoint: checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt
+    batch_size: 256
+    workers: 16
+    tta_horizontal_flip: true
+privacy:
+  far_target: 0.01
+  topk: [1, 5]
+utility:
+  confidence_thresholds: [0.7, 0.8]
+  active_class_threshold: 0.01
+output:
+  report: outputs/reports/joint/m2_core0_scratch_v1.json
+  table: outputs/reports/joint/m2_core0_scratch_v1.csv
+  plot: outputs/reports/joint/m2_core0_scratch_v1.png

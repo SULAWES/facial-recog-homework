@@ -2,11 +2,12 @@ experiment: M3-Core-1-ResNet18-CBAM
 seed: 20261202
 precision: fp16
 model:
+  architecture: resnet_cbam
   depth: 18
   in_channels: 1
   num_classes: 7
   input_size: [48, 48]
-  pretrained: false
+  weights: none
   dropout: 0.35
 loss:
   name: effective_number_label_smoothing_ce
@@ -21,6 +22,8 @@ scheduler:
   name: cosine
 epochs: 100
 batch_size: 128
+fine_tuning:
+  freeze_backbone_epochs: 0
 augmentation:
   horizontal_flip_probability: 0.5
   random_erasing_probability: 0.35

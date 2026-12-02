@@ -11,7 +11,7 @@ from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.torch_datasets import FER2013Dataset
 from facial_recog.evaluation.classification import classification_report
-from facial_recog.models.fer import ResNetCBAM
+from facial_recog.models.fer import build_fer_model
 
 
 def evaluate(args: argparse.Namespace) -> dict[str, object]:
@@ -38,12 +38,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, object]:
         pin_memory=torch.cuda.is_available(),
     )
     device = torch.device(args.device)
-    model = ResNetCBAM(
-        depth=int(config["model"]["depth"]),
-        in_channels=int(config["model"]["in_channels"]),
-        num_classes=int(config["model"]["num_classes"]),
-        dropout=float(config["model"].get("dropout", 0.0)),
-    ).to(device)
+    model = build_fer_model(config["model"]).to(device)
     checkpoint = torch.load(
         project_path(args.checkpoint, root), map_location=device, weights_only=False
     )
