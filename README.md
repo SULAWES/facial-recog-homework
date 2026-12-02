@@ -21,11 +21,11 @@
 | 模块 | 当前模型 | Val | Test |
 |---|---|---:|---:|
 | M1-Core-1 | ResNet-50 + ArcFace（scratch） | Top-1 89.21% | Top-1/Top-5 88.94%/95.86%，TAR@Val FAR=1% 86.87% |
-| M1-Core-2 | ImageNet ResNet-50 + ArcFace（旧误冻结结果） | Top-1 70.97% | Top-1/Top-5 69.83%/88.05%，待修复重训 |
+| M1-Core-2 | ImageNet ResNet-50 + ArcFace（冻结边界修复） | Top-1 63.36% | Top-1/Top-5 63.21%/82.17%，TAR@Val FAR=1% 31.63% |
 | M3-Core-1 | ResNet-18 + CBAM（scratch） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
 | M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
-传统匿名化基线曾在 2,585 张共同 Test 子集上完成全部 8 档生成，但复核发现旧结果保留了 Pins 原始变尺寸，不符合方案要求的 256×256 联合画布；旧报告仅作为历史消融，修复后需要重新生成和评测。生成式匿名化、Clean-FID/匿名图再检测和最终报告材料仍待完成。
+传统匿名化基线已在 2,585 张共同 Test 子集上按 256×256 几何画布重新生成全部 8 档，共 20,680 张 PNG；Val FAR 标定、原图和匿名图联合评测也已统一到同一画布。旧的 Pins 原始变尺寸报告仅作为历史消融。生成式匿名化、Clean-FID/匿名图再检测和最终报告材料仍待完成。
 
 ## 环境
 
@@ -80,7 +80,7 @@ fr-train-fer \
   --checkpoint-dir checkpoints/fer/pretrained_r34_imagenet_v1
 fr-train-face-id \
   --config configs/face_id/pretrained_r50_imagenet.yaml \
-  --checkpoint-dir checkpoints/face_id/pretrained_r50_imagenet_v1
+  --checkpoint-dir checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2
 ```
 
 模块一默认使用 BF16，避免 ArcFace 从零训练时 FP16 梯度溢出；模块三使用已验证稳定的 FP16。训练器会记录真实 optimizer step，并在整个 epoch 均被跳过时立即失败。
@@ -102,11 +102,11 @@ fr-eval-face-id \
 
 ```bash
 fr-generate-baseline \
-  --output outputs/anonymized/gaussian_sigma11 \
+  --output outputs/smoke/m2_canvas256_gaussian_sigma11 \
   --method gaussian --strength 11 --limit 32
 ```
 
-未传 `--method/--strength` 时，命令会按 `configs/anonymizer/baselines.yaml` 生成全部 8 个强度目录。匿名化直接读取逐图 NPZ 中的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。
+未传 `--method/--strength` 时，命令会按 `configs/anonymizer/baselines.yaml` 在 `outputs/anonymized_canvas256/` 生成全部 8 个强度目录。原图先以与几何缓存相同的非等比变换缩放到 256×256，匿名化直接使用该画布上的 `inner_face_mask`，并按 `splits.csv` 仅处理指定集合。正式联合评测使用 `error` 或全方法共享的 `skip` 子集；中心椭圆仅能通过显式 `--missing-geometry fallback` 用于诊断，不能混入正式结果。
 
 冻结模型并评测全部最终 PNG：
 
@@ -114,6 +114,6 @@ fr-generate-baseline \
 fr-eval-joint --config configs/eval/joint_pareto.yaml
 ```
 
-报告保存在远端 `outputs/reports/joint/m2_core0_scratch_v1.{json,csv,png}`。
+报告保存在远端 `outputs/reports/joint/m2_core0_scratch_canvas256_v2.{json,csv,png}`。
 
 数据、几何缓存、checkpoint、匿名图和评测 JSON 仅保存在远端，不纳入 Git；本地与远端只同步源码、配置和文档。

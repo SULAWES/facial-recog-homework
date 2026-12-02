@@ -73,7 +73,7 @@ fr-train-fer \
 fr-train-face-id \
   --config configs/face_id/pretrained_r50_imagenet.yaml \
   --workers 16 \
-  --checkpoint-dir checkpoints/face_id/pretrained_r50_imagenet_v1
+  --checkpoint-dir checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2
 
 # 断点续训，epochs 仍表示总目标轮数
 fr-train-fer \
@@ -96,8 +96,8 @@ fr-eval-fer \
   --output outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 fr-eval-face-id \
   --config configs/face_id/pretrained_r50_imagenet.yaml \
-  --checkpoint checkpoints/face_id/pretrained_r50_imagenet_v1/best.pt \
-  --output outputs/reports/face_id/pretrained_r50_imagenet_v1_test.json
+  --checkpoint checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/best.pt \
+  --output outputs/reports/face_id/pretrained_r50_imagenet_freeze_fix_v2_test.json
 
 # M2-Core-0 全量 8 强度；默认读取 Test split 和 inner_face_mask
 fr-generate-baseline
@@ -108,7 +108,7 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 # 单档冒烟
 fr-generate-baseline \
   --method gaussian --strength 11 --limit 32 \
-  --output outputs/anonymized/gaussian_sigma11_mask_smoke
+  --output outputs/smoke/m2_canvas256_gaussian_sigma11
 
 # 检查
 /root/miniconda3/bin/python -m ruff check src tests scripts
@@ -121,7 +121,7 @@ fr-generate-baseline \
 
 - 数据与几何缓存：`data/processed/`
 - 最佳/最后模型及训练历史：`checkpoints/<module>/<experiment>/`
-- 匿名图：`outputs/anonymized/`
+- 匿名图：`outputs/anonymized_canvas256/`
 - 评测报告：`outputs/reports/`
 
 这些目录均被 Git 忽略，只保留在远端；同步代码时继续排除它们。
@@ -134,13 +134,14 @@ checkpoints/face_id/scratch_r50_antialias_v2/{best.pt,last.pt,history.json}
 outputs/reports/fer/scratch_r18_cbam_regularized_v2_test.json
 outputs/reports/face_id/scratch_r50_antialias_v2_test.json
 checkpoints/fer/pretrained_r34_imagenet_v1/{best.pt,last.pt,history.json}
-checkpoints/face_id/pretrained_r50_imagenet_v1/{best.pt,last.pt,history.json}
+checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/{best.pt,last.pt,history.json}
 outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
-outputs/reports/face_id/pretrained_r50_imagenet_v1_test.json
-outputs/reports/joint/m2_core0_scratch_v1.{json,csv,png}
+outputs/reports/face_id/pretrained_r50_imagenet_freeze_fix_v2_test.json
+outputs/anonymized_canvas256/<run>/{manifest.json,<identity>/*.png}
+outputs/reports/joint/m2_core0_scratch_canvas256_v2.{json,csv,png}
 ```
 
-旧 `scratch_r18_cbam` 和 `scratch_r50` 目录仅用于历史对照。M2 正式运行前确认 8 个目标目录不存在或为空，避免把不同代码版本的 PNG 混在同一目录；运行后核对各目录 `manifest.json` 的选中数、生成数、跳过数和 `mask_source`。
+旧 `scratch_r18_cbam`、`scratch_r50`、`pretrained_r50_imagenet_v1` 和 `outputs/anonymized/` 目录仅用于历史对照。M2 正式运行前确认 8 个目标目录不存在或为空，避免把不同代码版本的 PNG 混在同一目录；运行后核对各目录 `manifest.json` 的选中数、生成数、坐标域、画布尺寸和 `mask_source`。
 
 ## 常见问题
 

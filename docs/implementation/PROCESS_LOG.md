@@ -51,7 +51,7 @@ scratch 训练先用小样本和单 epoch 验证数据、GPU、checkpoint 与指
 
 - FER-2013 正则化 v2 官方 Test：Accuracy 64.91%，Macro Accuracy 64.16%；原始配置为 62.44% / 59.89%。
 - Pins 抗混叠 v2 Test：Top-1 88.94%，Top-5 95.86%，TAR@FAR=1% 为 86.87%；旧重采样版本为 89.36% / 96.29% / 88.04%。
-- 当前测试为 `37 passed`，Ruff 全仓通过，本地与远端代码保持一致。
+- 当前测试为 `41 passed`，Ruff 全仓通过，本地与远端代码保持一致。
 
 FER 的训练准确率显著高于验证准确率，存在过拟合现象，因此报告应使用 best checkpoint 的官方 Test 结果，并结合各类准确率和混淆矩阵分析。Pins scratch 模型已具备后续隐私评测所需的原图识别可靠性，但仍需和预训练微调组对照。
 
@@ -72,10 +72,16 @@ CLAHE 顺序也统一调整为“灰度化—抗混叠缩放到 48×48—CLAHE�
 - 完成 M1 ImageNet ResNet-50 迁移组：冻结骨干 5 轮、全量微调 20 轮。Test Top-1/Top-5 为 69.83%/88.05%，弱于 scratch ArcFace，表明通用 ImageNet 特征不等同于人脸域预训练。
 - 完成 M3 ImageNet ResNet-34 迁移组：首层卷积核按 RGB 通道求和适配单通道输入。官方 Test Accuracy/Macro Accuracy 为 70.13%/69.32%，优于 scratch 的 64.91%/64.16%。
 
-当前 `37 passed` 且 Ruff 全仓通过。下一步实现 M2-Core-1，并补齐 Clean-FID、匿名图再检测和最终报告材料。详细结果与依赖顺序见最新状态页。
+旧 M1 迁移组后来确认误冻结随机投影层，因此本段 69.83% 结果仅保留为历史记录，不再作为正式预训练对照。详细结果与依赖顺序见最新状态页。
 
-## 第五阶段复核：两项结果需重做
+## 第五阶段复核与重做
 
 - M1-Core-2 的“冻结骨干”实际冻结了整个 `ResNet50Embedding`，其中包含随机初始化的 512 维投影；投影解冻后也错误地沿用骨干低学习率。旧 checkpoint 保留，但不再作为正式预训练对照。
 - M2-Core-0 将缓存的 256×256 内脸掩码放大回 Pins 原图后执行匿名化，输出仍是原始变尺寸；联合评测也以 `source_size` 为强约束。这使匿名化强度和耗时受分辨率混杂，旧 PNG、CSV 和 Pareto 图改列为 `source-resolution` 历史消融。
 - 修复验收要求：M1 前 5 轮仅冻结 torchvision 特征提取器；投影与 ArcFace head 从首轮使用 head LR。M2 的原图、mask、五点和锁框统一处于 256×256 `geometry canvas`，所有正式输出严格为 256×256。
+
+两项修复随后按独立提交完成。M1 增加特征提取器专用冻结接口和显式 optimizer 参数组；自动测试确认冻结期投影仍可训练且位于 head LR 组，远端冒烟通过。正式重训 best epoch 23，Val Top-1 63.36%；独立 Test 为 Top-1 63.21%、Top-5 82.17%、TAR@Val FAR=1% 31.63%（实际 FAR 0.98%）。新 checkpoint 位于 `checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/`。
+
+M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原图、内脸掩码、五点和锁框统一到 256×256；联合评测的 Val 标定也改用同一画布。全量 8 档共重新生成 20,680 张 PNG，逐目录检查均为 256×256、均使用 `cached_inner_face_mask`。正式 Pareto 集为 Gaussian σ=5/21/31 与 Mosaic b=16/32，报告写入 `outputs/reports/joint/m2_core0_scratch_canvas256_v2.*`。旧变尺寸产物没有覆盖。
+
+修复后远端 `41 passed` 且 Ruff 全仓通过。下一步实现 M2-Core-1，并补齐 Clean-FID、匿名图再检测和最终报告材料。
