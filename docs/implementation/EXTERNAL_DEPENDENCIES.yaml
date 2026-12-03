@@ -39,7 +39,7 @@ models:
     status: cached_remote
   module2_diffusion:
     name: stable-diffusion-v1-5
-    role: optional_pretrained_generation_prior
+    role: pretrained_generation_prior
     pretrained: true
     status: not_downloaded
   module3_pretrained:
