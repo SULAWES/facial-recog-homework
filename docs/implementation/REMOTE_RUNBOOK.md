@@ -113,6 +113,16 @@ fr-generate-cgan \
   --batch-size 96 --workers 16
 fr-eval-joint --config configs/eval/joint_cgan_alpha.yaml
 
+# M2-Core-2：冻结 SD v1.5 主干训练 ControlNet，生成五档掩码重绘结果
+/root/miniconda3/bin/python -m pip install -e '.[diffusion]'
+fr-train-controlnet --config configs/anonymizer/controlnet_v1.yaml
+fr-generate-controlnet \
+  --checkpoint checkpoints/anonymizer/controlnet_v1/best \
+  --batch-size 8 --workers 8
+fr-eval-joint --config configs/eval/joint_controlnet_v1.yaml
+fr-eval-quality --config configs/eval/quality_controlnet_v1.yaml
+fr-benchmark-controlnet --strength 1.0 --batch-sizes 1 8
+
 # 单档冒烟
 fr-generate-baseline \
   --method gaussian --strength 11 --limit 32 \
@@ -131,6 +141,7 @@ fr-generate-baseline \
 - 最佳/最后模型及训练历史：`checkpoints/<module>/<experiment>/`
 - 匿名图：`outputs/anonymized_canvas256/`
 - 条件 GAN 匿名图：`outputs/anonymized_cgan_alpha_v1/`
+- ControlNet 匿名图：`outputs/anonymized_controlnet_v1/`
 - 评测报告：`outputs/reports/`
 
 这些目录均被 Git 忽略，只保留在远端；同步代码时继续排除它们。
@@ -147,10 +158,19 @@ checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/{best.pt,last.pt,histo
 outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 outputs/reports/face_id/pretrained_r50_imagenet_freeze_fix_v2_test.json
 outputs/anonymized_canvas256/<run>/{manifest.json,<identity>/*.png}
+checkpoints/anonymizer/controlnet_v1/{best,last}/
+outputs/anonymized_controlnet_v1/controlnet_strength*/
+outputs/reports/joint/m2_core2_controlnet_v1.{json,csv,png}
+outputs/reports/quality/m2_core2_controlnet_v1.{json,csv}
+outputs/reports/quality/m2_core2_controlnet_v1_latency.{json,csv}
 outputs/reports/joint/m2_core0_scratch_canvas256_v2.{json,csv,png}
 checkpoints/anonymizer/cgan_alpha_v1/{best.pt,last.pt,history.json,auxiliary_calibration.pt}
 outputs/anonymized_cgan_alpha_v1/cgan_alpha*/{manifest.json,<identity>/*.png}
 outputs/reports/joint/m2_core1_cgan_alpha_canvas256_v1.{json,csv,png}
+checkpoints/anonymizer/controlnet_v1/{best,last}/
+outputs/anonymized_controlnet_v1/controlnet_strength*/{manifest.json,<identity>/*.png}
+outputs/reports/joint/m2_core2_controlnet_v1.{json,csv,png}
+outputs/reports/quality/m2_core2_controlnet_v1.{json,csv}
 ```
 
 旧 `scratch_r18_cbam`、`scratch_r50`、`pretrained_r50_imagenet_v1` 和 `outputs/anonymized/` 目录仅用于历史对照。M2 正式运行前确认 8 个目标目录不存在或为空，避免把不同代码版本的 PNG 混在同一目录；运行后核对各目录 `manifest.json` 的选中数、生成数、坐标域、画布尺寸和 `mask_source`。

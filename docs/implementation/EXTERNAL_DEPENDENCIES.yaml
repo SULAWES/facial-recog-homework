@@ -41,7 +41,22 @@ models:
     name: stable-diffusion-v1-5
     role: pretrained_generation_prior
     pretrained: true
-    status: not_downloaded
+    source: https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5
+    source_revision: 451f4fe16113bff5a5d2269ed5ad43b0592e9a14
+    download_mirror: https://www.modelscope.cn/models/AI-ModelScope/stable-diffusion-v1-5
+    license: creativeml-openrail-m
+    files:
+      text_encoder/model.safetensors: d008943c017f0092921106440254dbbe00b6a285f7883ec8ba160c3faad88334
+      unet/diffusion_pytorch_model.safetensors: 19da7aaa4b880e59d56843f1fcb4dd9b599c28a1d9d9af7c1143057c8ffae9f1
+      vae/diffusion_pytorch_model.safetensors: a2b5134f4dbc140d9c11f11cba3233099e00af40f262f136c691fb7d38d2194c
+    remote_path: checkpoints/external/sd-v1-5
+    runtime_versions:
+      accelerate: 1.16.0
+      diffusers: 0.37.1
+      huggingface_hub: 0.36.2
+      safetensors: 0.8.0
+      transformers: 4.57.6
+    status: cached_remote
   module3_pretrained:
     name: torchvision_resnet34_imagenet1k_v1
     role: expression_classifier

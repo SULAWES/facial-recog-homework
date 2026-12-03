@@ -124,3 +124,13 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 
 - 在技术方案 v2 的两条候选路线中选择路线 B：基于冻结的预训练 `Stable Diffusion v1.5`，在 `CelebA-HQ` Train 上微调 `ControlNet` 适配去外脸型表情轮廓条件，推理时结合内脸掩码按重绘强度采样。
 - 该方向与 `M1/M3` 的“从零训练 vs. 预训练微调”对照结构一致，并与 `M2-Core-1` 共用同一数据边界和评测口径；具体实现细节与最终权衡表现留待训练和统一评测后确认，简要说明见 `M2_CORE2_ROUTE_SPEC_2026-12-03.md`。
+
+## 第十阶段：M2-Core-2 实现、训练与评测
+
+- 增加严格的 ControlNet 配置、训练、生成与独立延迟入口；冻结 SD v1.5 主干，只训练 FP32 ControlNet，并为 VAE scaling、掩码加权损失和强度旁路补充测试。
+- 正式使用 25,441/1,500 张 CelebA-HQ Train 内部训练/验证划分，batch 32 训练 12 epochs，共 9,540 updates；第 12 轮固定验证 loss 0.143592，为最佳检查点。
+- 在 Pins 共同 Test 子集生成 5 档共 12,925 张 256×256 无损 PNG；所有 manifest 和实际文件数均为每档 2,585，统一使用缓存内脸掩码。
+- 完成冻结 M1/M3 联合评测、Clean-FID、人脸再检测和 batch 1/8 延迟基准。Top-1 随 strength 从 85.73% 降至 9.13%，ECR 从 100% 降至 39.34%，聚合强度严格单调。
+- 小样 A/B 表明将 conditioning scale 从 1.0 降到 0.5 会增加彩色纹理伪影，因此正式结果保留 1.0。高强度仍可出现墨镜、遮挡和拼接感，并表现为 `strength=1` 的 FID 36.46、再检测率 92.30%。
+
+完整结果与限制见 `M2_CORE2_RESULTS_2026-12-03.md`。实现结束时远端 Ruff 全仓通过，`74 passed`；checkpoint、匿名图和原始报告继续只保存在远端。

@@ -6,6 +6,7 @@
 - [`M2_CORE1_ANALYSIS_2026-12-03.md`](M2_CORE1_ANALYSIS_2026-12-03.md)：条件 GAN 的收敛、全局 Pareto、端点偏差、表情类别偏差与验收结论。
 - [`M2_P0_P3_RESULTS_2026-12-03.md`](M2_P0_P3_RESULTS_2026-12-03.md)：质量/延迟验收、掩码重建修复、稠密 alpha 扫描和 ADA 消融结果。
 - [`M2_CORE2_ROUTE_SPEC_2026-12-03.md`](M2_CORE2_ROUTE_SPEC_2026-12-03.md)：M2-Core-2 路线方向与基本对比边界说明。
+- [`M2_CORE2_RESULTS_2026-12-03.md`](M2_CORE2_RESULTS_2026-12-03.md)：ControlNet 的实现、训练、五档联合指标、质量、延迟与失败模式。
 - [`STATUS_2026-12-02.md`](STATUS_2026-12-02.md)：上一版状态快照，保留用于追溯。
 
 日常接续工作先看最新状态和远端备忘；需要了解决策背景时看过程简记，需要核对精确指标时以远端 `outputs/reports/` 中的 JSON 报告为准。
