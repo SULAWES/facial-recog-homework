@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 
 from facial_recog.cli.benchmark_anonymizers import _summary
-from facial_recog.cli.eval_quality import _validate_run
+from facial_recog.cli.eval_quality import _fid_distance, _validate_run
 from facial_recog.datasets.manifest import ImageRecord
 
 
@@ -44,3 +44,9 @@ def test_latency_summary_reports_per_image_distribution() -> None:
     assert result["p50_ms"] == 2.0
     assert result["p95_ms"] == pytest.approx(2.9)
     assert result["throughput_per_second"] == 500.0
+
+
+def test_fid_distance_is_zero_for_identical_statistics() -> None:
+    mean = np.asarray([1.0, 2.0])
+    covariance = np.asarray([[2.0, 0.5], [0.5, 1.0]])
+    assert _fid_distance((mean, covariance), (mean, covariance)) == pytest.approx(0.0)

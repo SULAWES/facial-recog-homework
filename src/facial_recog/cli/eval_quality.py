@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
+import torch
 from PIL import Image
 
 from facial_recog.cli.cache_face_geometry import cache_geometry
@@ -100,31 +102,65 @@ def _validate_run(
     return manifest
 
 
-def _compute_clean_fid(
-    reference_root: Path,
-    run_root: Path,
+def _fid_folder_statistics(
+    folder: Path,
+    feature_model: Any,
     *,
-    device: str,
+    device: torch.device,
     batch_size: int,
     workers: int,
     mode: str,
-) -> float:
+) -> tuple[np.ndarray, np.ndarray]:
     try:
         from cleanfid import fid
     except ImportError as exc:
         raise RuntimeError(
             "Clean-FID is optional; install the project with the 'eval' extra"
         ) from exc
-    return float(
-        fid.compute_fid(
-            str(reference_root),
-            str(run_root),
-            mode=mode,
-            device=device,
-            batch_size=batch_size,
-            num_workers=workers,
-            verbose=False,
+    features = fid.get_folder_features(
+        str(folder),
+        model=feature_model,
+        num_workers=workers,
+        batch_size=batch_size,
+        device=device,
+        mode=mode,
+        description=f"FID {folder.name}",
+        verbose=True,
+    )
+    return np.mean(features, axis=0), np.cov(features, rowvar=False)
+
+
+def _fid_distance(
+    reference: tuple[np.ndarray, np.ndarray],
+    candidate: tuple[np.ndarray, np.ndarray],
+    *,
+    epsilon: float = 1e-6,
+) -> float:
+    try:
+        from scipy import linalg
+    except ImportError as exc:
+        raise RuntimeError("Clean-FID requires SciPy for the Fréchet distance") from exc
+    mean_left, covariance_left = reference
+    mean_right, covariance_right = candidate
+    difference = mean_left - mean_right
+    covariance_mean = linalg.sqrtm(covariance_left.dot(covariance_right))
+    if not np.isfinite(covariance_mean).all():
+        offset = np.eye(covariance_left.shape[0]) * epsilon
+        covariance_mean = linalg.sqrtm(
+            (covariance_left + offset).dot(covariance_right + offset)
         )
+    if np.iscomplexobj(covariance_mean):
+        maximum_imaginary = float(np.max(np.abs(np.diagonal(covariance_mean).imag)))
+        if maximum_imaginary > 1e-3:
+            raise ValueError(
+                f"FID covariance square root has imaginary component {maximum_imaginary}"
+            )
+        covariance_mean = covariance_mean.real
+    return float(
+        difference.dot(difference)
+        + np.trace(covariance_left)
+        + np.trace(covariance_right)
+        - 2.0 * np.trace(covariance_mean)
     )
 
 
@@ -170,19 +206,41 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     detection = config["detection"]
     detection_cache = project_path(detection["cache_root"], root)
     fid_config = config["fid"]
+    fid_device = torch.device(str(args.device or fid_config["device"]))
+    try:
+        from cleanfid import fid
+    except ImportError as exc:
+        raise RuntimeError(
+            "Clean-FID is optional; install the project with the 'eval' extra"
+        ) from exc
+    feature_model = fid.build_feature_extractor(
+        str(fid_config["mode"]),
+        fid_device,
+        use_dataparallel=False,
+    )
+    print("quality reference: extracting Clean-FID features once")
+    reference_statistics = _fid_folder_statistics(
+        reference_root,
+        feature_model,
+        device=fid_device,
+        batch_size=int(fid_config["batch_size"]),
+        workers=int(fid_config["workers"]),
+        mode=str(fid_config["mode"]),
+    )
     run_results: list[dict[str, Any]] = []
     for run_config in config["runs"]:
         run_root = project_path(run_config["root"], root)
         _validate_run(run_root, records, canvas_size)
         print(f"quality run={run_config['name']}: Clean-FID")
-        clean_fid = _compute_clean_fid(
-            reference_root,
+        candidate_statistics = _fid_folder_statistics(
             run_root,
-            device=str(args.device or fid_config["device"]),
+            feature_model,
+            device=fid_device,
             batch_size=int(fid_config["batch_size"]),
             workers=int(fid_config["workers"]),
             mode=str(fid_config["mode"]),
         )
+        clean_fid = _fid_distance(reference_statistics, candidate_statistics)
         print(f"quality run={run_config['name']}: face re-detection")
         detection_report = cache_geometry(
             run_root,
