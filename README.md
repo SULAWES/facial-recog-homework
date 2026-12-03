@@ -11,6 +11,7 @@
 - 单点复用的 RGB/CLAHE/锁框裁剪/五点对齐/无损 PNG 预处理。
 - MediaPipe 478 点、五点、锁定框、去外脸型表情轮廓和内脸掩码的离线 NPZ 缓存。
 - `M2-Core-0` 高斯模糊与马赛克基线批量生成，输出最终 PNG 和耗时清单。
+- `M2-Core-1` 连续 alpha 条件 GAN：从零训练 U-Net/AdaIN 生成器与谱归一化 PatchGAN，并用隔离的 CASIA-WebFace 身份编码器构造连续代理身份条件。
 - 隐私与表情效用核心指标的纯 NumPy 实现。
 - 模块一 ArcFace 和模块三 ResNet-18+CBAM 的可训练模型骨架。
 - 带 AMP/BF16、有效 optimizer-step 检查、Val 选模和远端 checkpoint 的训练入口。
@@ -25,7 +26,7 @@
 | M3-Core-1 | ResNet-18 + CBAM（scratch） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
 | M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
-传统匿名化基线已在 2,585 张共同 Test 子集上按 256×256 几何画布重新生成全部 8 档，共 20,680 张 PNG；Val FAR 标定、原图和匿名图联合评测也已统一到同一画布。旧的 Pins 原始变尺寸报告仅作为历史消融。生成式匿名化、Clean-FID/匿名图再检测和最终报告材料仍待完成。
+传统匿名化基线已在 2,585 张共同 Test 子集上按 256×256 几何画布重新生成全部 8 档，共 20,680 张 PNG；连续 alpha 条件 GAN 也已完成 30 轮训练，并以第 26 轮 best checkpoint 生成 5 档共 12,925 张 PNG。联合评测中，alpha 从 0 增至 1 时身份 Top-1 从 31.80% 单调降至 4.41%，ECR 从 49.75% 降至 39.30%。旧的 Pins 原始变尺寸报告仅作为历史消融；Clean-FID、匿名图再检测和最终报告材料仍待完成。
 
 ## 环境
 
@@ -34,7 +35,7 @@
 ```bash
 cd /root/autodl-tmp/facial-recog-homework
 apt-get install -y libegl1 libgles2
-python -m pip install -e '.[data,dev,geometry,eval]'
+python -m pip install -e '.[data,dev,geometry,eval,generative]'
 pytest
 ```
 
@@ -115,5 +116,18 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 ```
 
 报告保存在远端 `outputs/reports/joint/m2_core0_scratch_canvas256_v2.{json,csv,png}`。
+
+训练并生成连续 alpha 条件 GAN：
+
+```bash
+fr-train-cgan --config configs/anonymizer/cgan_alpha.yaml
+fr-generate-cgan \
+  --checkpoint checkpoints/anonymizer/cgan_alpha_v1/best.pt \
+  --calibration-path checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt \
+  --batch-size 96 --workers 16
+fr-eval-joint --config configs/eval/joint_cgan_alpha.yaml
+```
+
+CelebA-HQ Train 中共有 26,941 张几何有效图片，固定留出 1,500 张作验证，余下 25,441 张用于训练；CelebA-HQ 官方 Test 未参与训练或选模。生成式正式报告位于远端 `outputs/reports/joint/m2_core1_cgan_alpha_canvas256_v1.{json,csv,png}`。
 
 数据、几何缓存、checkpoint、匿名图和评测 JSON 仅保存在远端，不纳入 Git；本地与远端只同步源码、配置和文档。

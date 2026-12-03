@@ -13,7 +13,7 @@
 ```bash
 apt-get install -y libegl1 libgles2
 cd /root/autodl-tmp/facial-recog-homework
-/root/miniconda3/bin/python -m pip install -e '.[data,dev,geometry]'
+/root/miniconda3/bin/python -m pip install -e '.[data,dev,geometry,eval,generative]'
 ```
 
 `source /etc/network_turbo` 仅在访问 GitHub/Hugging Face 较慢时启用；下载 Google Storage 模型时关闭更稳定。
@@ -105,6 +105,14 @@ fr-generate-baseline
 # 冻结 scratch 评测器，汇总 8 档结果并生成 JSON/CSV/Pareto PNG
 fr-eval-joint --config configs/eval/joint_pareto.yaml
 
+# M2-Core-1：校准、训练并用 best checkpoint 生成五档连续强度结果
+fr-train-cgan --config configs/anonymizer/cgan_alpha.yaml
+fr-generate-cgan \
+  --checkpoint checkpoints/anonymizer/cgan_alpha_v1/best.pt \
+  --calibration-path checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt \
+  --batch-size 96 --workers 16
+fr-eval-joint --config configs/eval/joint_cgan_alpha.yaml
+
 # 单档冒烟
 fr-generate-baseline \
   --method gaussian --strength 11 --limit 32 \
@@ -122,6 +130,7 @@ fr-generate-baseline \
 - 数据与几何缓存：`data/processed/`
 - 最佳/最后模型及训练历史：`checkpoints/<module>/<experiment>/`
 - 匿名图：`outputs/anonymized_canvas256/`
+- 条件 GAN 匿名图：`outputs/anonymized_cgan_alpha_v1/`
 - 评测报告：`outputs/reports/`
 
 这些目录均被 Git 忽略，只保留在远端；同步代码时继续排除它们。
@@ -139,6 +148,9 @@ outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 outputs/reports/face_id/pretrained_r50_imagenet_freeze_fix_v2_test.json
 outputs/anonymized_canvas256/<run>/{manifest.json,<identity>/*.png}
 outputs/reports/joint/m2_core0_scratch_canvas256_v2.{json,csv,png}
+checkpoints/anonymizer/cgan_alpha_v1/{best.pt,last.pt,history.json,auxiliary_calibration.pt}
+outputs/anonymized_cgan_alpha_v1/cgan_alpha*/{manifest.json,<identity>/*.png}
+outputs/reports/joint/m2_core1_cgan_alpha_canvas256_v1.{json,csv,png}
 ```
 
 旧 `scratch_r18_cbam`、`scratch_r50`、`pretrained_r50_imagenet_v1` 和 `outputs/anonymized/` 目录仅用于历史对照。M2 正式运行前确认 8 个目标目录不存在或为空，避免把不同代码版本的 PNG 混在同一目录；运行后核对各目录 `manifest.json` 的选中数、生成数、坐标域、画布尺寸和 `mask_source`。

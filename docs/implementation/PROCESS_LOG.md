@@ -85,3 +85,16 @@ CLAHE 顺序也统一调整为“灰度化—抗混叠缩放到 48×48—CLAHE�
 M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原图、内脸掩码、五点和锁框统一到 256×256；联合评测的 Val 标定也改用同一画布。全量 8 档共重新生成 20,680 张 PNG，逐目录检查均为 256×256、均使用 `cached_inner_face_mask`。正式 Pareto 集为 Gaussian σ=5/21/31 与 Mosaic b=16/32，报告写入 `outputs/reports/joint/m2_core0_scratch_canvas256_v2.*`。旧变尺寸产物没有覆盖。
 
 修复后远端 `41 passed` 且 Ruff 全仓通过。下一步实现 M2-Core-1，并补齐 Clean-FID、匿名图再检测和最终报告材料。
+
+## 第六阶段：M2-Core-1 连续 alpha 条件 GAN
+
+- 实现 CelebA-HQ 匿名化 Dataset、U-Net/AdaIN 生成器、谱归一化 PatchGAN、连续 Slerp 身份条件、可微颜色对齐和羽化合成。
+- 使用独立冻结的 CASIA-WebFace Inception-ResNet-v1 作为辅助身份编码器，不读取 M1 正式评测权重；外部权重来源与 SHA-256 已登记。
+- 训练前在 CelebA-HQ Train 上抽取 50,000 个异人对，并用 256 个 K-Means 中心建立代理身份分布；经验阈值为 `q50=0.1157`、`q95=0.3510`。
+- 先以 72 张图片完成单轮端到端冒烟，再将批量调到 96；正式训练吞吐约 350～400 samples/s，显存约 8 GB。
+- 正式训练 30 epochs，best epoch 26 的 Val total loss 为 5.9111、目标身份余弦为 0.8447。检查点、校准文件、训练日志和预览只保存在远端。
+- 用 best checkpoint 在 Pins Test 共同子集生成 alpha=0/0.25/0.5/0.75/1 五档共 12,925 张 PNG，并完成冻结 M1/M3 的联合评测。
+
+联合结果呈连续单调权衡：身份 Top-1 从 31.80% 降至 4.41%，ECR 从 49.75% 降至 39.30%，五个采样点均处于当前 Pareto 前沿。alpha=0 仍需从被擦除的内脸、器官轮廓和身份嵌入重建，未达到原图自重建水平，因此记录为当前局限而不是把它等同于原图基线。
+
+实现结束后远端 Ruff 全仓通过，`47 passed`。正式匿名图、checkpoint 和报告均留在远端，本地仅保存源码、配置与文档。
