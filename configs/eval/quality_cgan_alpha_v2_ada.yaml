@@ -1,0 +1,63 @@
+experiment: M2-Core-1-quality-canvas256-v2-ada-ablation
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: test
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size: [256, 256]
+  reference_cache: outputs/cache/pins_test_canvas256
+detection:
+  model_asset: checkpoints/external/mediapipe/face_landmarker.task
+  min_face_detection_confidence: 0.5
+  min_face_presence_confidence: 0.5
+  face_box_expand: 0.08
+  workers: 16
+  cache_root: outputs/reports/quality/detection_geometry_cgan_v2_ada
+  failure_examples: 20
+fid:
+  device: cuda
+  batch_size: 64
+  workers: 16
+  mode: clean
+runs:
+  - name: cap05_alpha0
+    method: cgan
+    strength: 0.0
+    root: outputs/anonymized_cgan_alpha_v2_ada_cap05/cgan_alpha0
+  - name: cap05_alpha0p5
+    method: cgan
+    strength: 0.5
+    root: outputs/anonymized_cgan_alpha_v2_ada_cap05/cgan_alpha0p5
+  - name: cap05_alpha1
+    method: cgan
+    strength: 1.0
+    root: outputs/anonymized_cgan_alpha_v2_ada_cap05/cgan_alpha1
+  - name: slow_alpha0
+    method: cgan
+    strength: 0.0
+    root: outputs/anonymized_cgan_alpha_v2_ada_slow/cgan_alpha0
+  - name: slow_alpha0p5
+    method: cgan
+    strength: 0.5
+    root: outputs/anonymized_cgan_alpha_v2_ada_slow/cgan_alpha0p5
+  - name: slow_alpha1
+    method: cgan
+    strength: 1.0
+    root: outputs/anonymized_cgan_alpha_v2_ada_slow/cgan_alpha1
+  - name: off_alpha0
+    method: cgan
+    strength: 0.0
+    root: outputs/anonymized_cgan_alpha_v2_ada_off/cgan_alpha0
+  - name: off_alpha0p5
+    method: cgan
+    strength: 0.5
+    root: outputs/anonymized_cgan_alpha_v2_ada_off/cgan_alpha0p5
+  - name: off_alpha1
+    method: cgan
+    strength: 1.0
+    root: outputs/anonymized_cgan_alpha_v2_ada_off/cgan_alpha1
+output:
+  report: outputs/reports/quality/m2_core1_quality_canvas256_v2_ada.json
+  table: outputs/reports/quality/m2_core1_quality_canvas256_v2_ada.csv
