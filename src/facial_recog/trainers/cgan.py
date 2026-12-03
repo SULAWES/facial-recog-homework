@@ -73,6 +73,7 @@ class ConditionalGANTrainer:
         align_color: bool,
         gradient_clip_norm: float,
         ada_initial_probability: float,
+        ada_maximum_probability: float,
         ada_target: float,
         ada_interval: int,
         ada_speed_kimg: float,
@@ -106,6 +107,7 @@ class ConditionalGANTrainer:
         self.align_color = align_color
         self.gradient_clip_norm = gradient_clip_norm
         self.ada_probability = ada_initial_probability
+        self.ada_maximum_probability = ada_maximum_probability
         self.ada_target = ada_target
         self.ada_interval = ada_interval
         self.ada_speed_kimg = ada_speed_kimg
@@ -196,7 +198,10 @@ class ConditionalGANTrainer:
         adjustment = direction * (
             batch_size * self.ada_interval / (self.ada_speed_kimg * 1000.0)
         )
-        self.ada_probability = min(1.0, max(0.0, self.ada_probability + adjustment))
+        self.ada_probability = min(
+            self.ada_maximum_probability,
+            max(0.0, self.ada_probability + adjustment),
+        )
 
     def run_train_epoch(self, loader: DataLoader) -> dict[str, float]:
         self.generator.train()

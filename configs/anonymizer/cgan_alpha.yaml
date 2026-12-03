@@ -60,6 +60,7 @@ augmentation:
   horizontal_flip_probability: 0.5
 ada:
   initial_probability: 0.0
+  maximum_probability: 1.0
   target: 0.6
   interval: 4
   speed_kimg: 500.0

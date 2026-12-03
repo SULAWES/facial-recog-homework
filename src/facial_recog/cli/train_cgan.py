@@ -294,6 +294,7 @@ def train(args: argparse.Namespace) -> None:
         align_color=bool(composition_config["align_color"]),
         gradient_clip_norm=float(training_config["gradient_clip_norm"]),
         ada_initial_probability=float(ada["initial_probability"]),
+        ada_maximum_probability=float(ada["maximum_probability"]),
         ada_target=float(ada["target"]),
         ada_interval=int(ada["interval"]),
         ada_speed_kimg=float(ada["speed_kimg"]),

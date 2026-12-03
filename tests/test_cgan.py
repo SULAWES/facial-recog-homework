@@ -10,7 +10,10 @@ from facial_recog.models.anonymizer.cgan import (
     select_proxy_embeddings,
     spherical_interpolate,
 )
-from facial_recog.trainers.cgan import masked_reconstruction_per_sample
+from facial_recog.trainers.cgan import (
+    ConditionalGANTrainer,
+    masked_reconstruction_per_sample,
+)
 
 
 def test_slerp_preserves_unit_endpoints() -> None:
@@ -87,3 +90,15 @@ def test_masked_reconstruction_rejects_invalid_mask_shape() -> None:
     image = torch.zeros(1, 3, 8, 8)
     with pytest.raises(ValueError, match="Nx1xHxW"):
         masked_reconstruction_per_sample(image, image, torch.zeros(1, 3, 8, 8))
+
+
+def test_ada_probability_respects_configured_maximum() -> None:
+    trainer = object.__new__(ConditionalGANTrainer)
+    trainer.ada_interval = 1
+    trainer.global_step = 1
+    trainer.ada_target = 0.6
+    trainer.ada_speed_kimg = 0.001
+    trainer.ada_probability = 0.4
+    trainer.ada_maximum_probability = 0.5
+    trainer._update_ada(torch.ones(4, 1), batch_size=4)
+    assert trainer.ada_probability == 0.5

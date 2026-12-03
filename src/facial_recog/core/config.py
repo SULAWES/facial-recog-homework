@@ -766,6 +766,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         config["ada"],
         {
             "initial_probability",
+            "maximum_probability",
             "target",
             "interval",
             "speed_kimg",
@@ -774,9 +775,19 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         },
         "cgan.ada",
     )
-    for key in ("initial_probability", "target", "brightness", "contrast"):
+    for key in (
+        "initial_probability",
+        "maximum_probability",
+        "target",
+        "brightness",
+        "contrast",
+    ):
         _probability(ada[key], f"cgan.ada.{key}")
-    _positive_integer(ada["interval"], "cgan.ada.interval")
+    if float(ada["initial_probability"]) > float(ada["maximum_probability"]):
+        raise ValueError(
+            "cgan.ada.initial_probability must not exceed maximum_probability"
+        )
+    _positive_integer(ada["interval"], "cgan.ada.interval", allow_zero=True)
     _positive(ada["speed_kimg"], "cgan.ada.speed_kimg")
     output = _exact_keys(
         config["output"],
