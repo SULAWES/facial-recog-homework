@@ -17,6 +17,7 @@ from facial_recog.datasets.manifest import ImageRecord, read_manifest
 from facial_recog.datasets.transforms import align_five_points, as_rgb_array, clahe_gray, clip_box
 from facial_recog.evaluation.classification import verification_scores
 from facial_recog.evaluation.joint import (
+    monotonic_decrease_summary,
     pareto_frontier_flags,
     plot_privacy_utility,
     write_joint_table,
@@ -234,7 +235,7 @@ def _row(
     confidence_thresholds: tuple[float, ...],
     active_threshold: float,
     latency: float,
-) -> tuple[dict[str, Any], dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any], np.ndarray]:
     closed = closed_set_topk(features, labels, gallery, gallery_labels, topk=topk)
     cosines = paired_cosine(original_features, features)
     utility = expression_consistency(
@@ -274,7 +275,7 @@ def _row(
         "mean_latency_ms": latency,
         "pareto": False,
     }
-    return details, flattened
+    return details, flattened, cosines
 
 
 def evaluate(args: argparse.Namespace) -> dict[str, Any]:
@@ -393,7 +394,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         float(value) for value in config["utility"]["confidence_thresholds"]
     )
     active_threshold = float(config["utility"]["active_class_threshold"])
-    original_details, original_row = _row(
+    original_details, original_row, _ = _row(
         name="original",
         method="original",
         strength=0.0,
@@ -412,6 +413,8 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     )
     details = [original_details]
     rows = [original_row]
+    cgan_strengths: list[float] = []
+    cgan_cosines: list[np.ndarray] = []
     anonymized_root = project_path(config["anonymized"]["root"], root)
     for run_name in config["anonymized"]["runs"]:
         run_root = anonymized_root / run_name
@@ -437,7 +440,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         )
         if not np.array_equal(labels, run_labels):
             raise ValueError(f"Label order changed in anonymized run {run_name}")
-        run_details, run_row = _row(
+        run_details, run_row, run_cosines = _row(
             name=run_name,
             method=str(manifest["method"]),
             strength=float(manifest["strength"]),
@@ -456,11 +459,20 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         )
         details.append(run_details)
         rows.append(run_row)
+        if str(manifest["method"]) == "cgan":
+            cgan_strengths.append(float(manifest["strength"]))
+            cgan_cosines.append(run_cosines)
     anonymized_rows = rows[1:]
     for row, flag in zip(anonymized_rows, pareto_frontier_flags(anonymized_rows), strict=True):
         row["pareto"] = flag
     for detail, row in zip(details[1:], anonymized_rows, strict=True):
         detail["pareto"] = row["pareto"]
+    alpha_monotonicity = None
+    if len(cgan_strengths) >= 3:
+        alpha_monotonicity = monotonic_decrease_summary(
+            np.asarray(cgan_strengths),
+            np.stack(cgan_cosines),
+        )
     output = config["output"]
     write_joint_table(project_path(output["table"], root), rows)
     plot_privacy_utility(project_path(output["plot"], root), rows)
@@ -484,6 +496,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         },
         "runs": details,
         "pareto_runs": [row["run"] for row in anonymized_rows if row["pareto"]],
+        "alpha_monotonicity": alpha_monotonicity,
         "table": str(project_path(output["table"], root)),
         "plot": str(project_path(output["plot"], root)),
     }

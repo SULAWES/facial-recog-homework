@@ -1,5 +1,7 @@
 import numpy as np
+import pytest
 
+from facial_recog.evaluation.joint import monotonic_decrease_summary
 from facial_recog.evaluation.privacy import (
     calibrate_far_threshold,
     closed_set_topk,
@@ -30,3 +32,19 @@ def test_expression_consistency_includes_collapse_diagnostics() -> None:
     assert result["anonymized"]["nonzero_classes"] == 2
     assert result["high_confidence"]["0.80"]["coverage"] == 1.0
     assert len(result["transition_matrix"]) == 3
+
+
+def test_monotonic_decrease_summary_reports_sample_violations() -> None:
+    strengths = np.asarray([0.0, 0.5, 1.0])
+    scores = np.asarray(
+        [
+            [0.9, 0.8, 0.5],
+            [0.6, 0.9, 0.5],
+            [0.2, 0.4, 0.5],
+        ]
+    )
+    result = monotonic_decrease_summary(strengths, scores)
+    assert result["sample_monotonic_rate"] == 2 / 3
+    assert result["sample_violation_rate"] == pytest.approx(1 / 3)
+    assert result["constant_samples"] == 1
+    assert result["aggregate_mean_spearman"] == -1.0

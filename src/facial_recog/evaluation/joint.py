@@ -4,6 +4,8 @@ import csv
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 
 def pareto_frontier_flags(
     rows: list[dict[str, Any]],
@@ -29,6 +31,72 @@ def pareto_frontier_flags(
                 break
         flags.append(not dominated)
     return flags
+
+
+def _average_ranks(values: np.ndarray) -> np.ndarray:
+    order = np.argsort(values, kind="mergesort")
+    sorted_values = values[order]
+    ranks = np.empty(len(values), dtype=np.float64)
+    start = 0
+    while start < len(values):
+        end = start + 1
+        while end < len(values) and sorted_values[end] == sorted_values[start]:
+            end += 1
+        ranks[order[start:end]] = 0.5 * (start + end - 1)
+        start = end
+    return ranks
+
+
+def _spearman(left: np.ndarray, right: np.ndarray) -> float:
+    left_ranks = _average_ranks(np.asarray(left, dtype=np.float64))
+    right_ranks = _average_ranks(np.asarray(right, dtype=np.float64))
+    if float(left_ranks.std()) == 0.0 or float(right_ranks.std()) == 0.0:
+        return float("nan")
+    return float(np.corrcoef(left_ranks, right_ranks)[0, 1])
+
+
+def monotonic_decrease_summary(
+    strengths: np.ndarray,
+    scores: np.ndarray,
+    *,
+    tolerance: float = 1e-6,
+) -> dict[str, Any]:
+    """Summarize whether per-sample linkability decreases as strength increases."""
+    strengths = np.asarray(strengths, dtype=np.float64)
+    scores = np.asarray(scores, dtype=np.float64)
+    if strengths.ndim != 1 or scores.ndim != 2 or scores.shape[0] != len(strengths):
+        raise ValueError("strengths must be R and scores must be RxN")
+    if len(strengths) < 2 or scores.shape[1] == 0:
+        raise ValueError("monotonic analysis needs at least two runs and one sample")
+    order = np.argsort(strengths)
+    ordered_strengths = strengths[order]
+    if len(np.unique(ordered_strengths)) != len(ordered_strengths):
+        raise ValueError("monotonic analysis strengths must be unique")
+    ordered_scores = scores[order]
+    violations = np.diff(ordered_scores, axis=0) > tolerance
+    per_sample_monotonic = ~violations.any(axis=0)
+    correlations = np.asarray(
+        [_spearman(ordered_strengths, ordered_scores[:, index]) for index in range(scores.shape[1])]
+    )
+    valid_correlations = correlations[np.isfinite(correlations)]
+    aggregate_means = ordered_scores.mean(axis=1)
+    return {
+        "strengths": ordered_strengths.tolist(),
+        "runs": int(len(ordered_strengths)),
+        "samples": int(scores.shape[1]),
+        "expected_direction": "decreasing",
+        "sample_monotonic_rate": float(per_sample_monotonic.mean()),
+        "sample_violation_rate": float(1.0 - per_sample_monotonic.mean()),
+        "transition_violation_rate": float(violations.mean()),
+        "mean_sample_spearman": (
+            float(valid_correlations.mean()) if len(valid_correlations) else float("nan")
+        ),
+        "median_sample_spearman": (
+            float(np.median(valid_correlations)) if len(valid_correlations) else float("nan")
+        ),
+        "constant_samples": int(len(correlations) - len(valid_correlations)),
+        "aggregate_mean_spearman": _spearman(ordered_strengths, aggregate_means),
+    }
 
 
 def write_joint_table(path: str | Path, rows: list[dict[str, Any]]) -> None:
