@@ -15,6 +15,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/baselines.yaml": "baseline",
     "configs/anonymizer/cgan_alpha.yaml": "cgan",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
+    "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
     "configs/eval/joint_pareto.yaml": "joint_eval",
 }
 
