@@ -226,6 +226,7 @@ def train(args: argparse.Namespace) -> None:
                 "train_samples": len(calibration_data),
             },
         )
+        del calibration_loader
     else:
         calibration = _load_calibration(calibration_path)
         print(

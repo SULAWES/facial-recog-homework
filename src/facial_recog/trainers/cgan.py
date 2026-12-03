@@ -181,7 +181,8 @@ class ConditionalGANTrainer:
         sums: dict[str, float] = {}
         samples = 0
         started = time.perf_counter()
-        for raw_batch in loader:
+        total_steps = len(loader)
+        for step, raw_batch in enumerate(loader, start=1):
             batch = self._move_batch(raw_batch)
             original = batch["image"]
             mask = batch["mask"]
@@ -278,6 +279,14 @@ class ConditionalGANTrainer:
             for name, value in metrics.items():
                 sums[name] = sums.get(name, 0.0) + float(value.detach()) * batch_size
             samples += batch_size
+            if step % 100 == 0 or step == total_steps:
+                elapsed = time.perf_counter() - started
+                print(
+                    f"train_step={step}/{total_steps} "
+                    f"g={sums['total'] / samples:.4f} "
+                    f"d={sums['discriminator'] / samples:.4f} "
+                    f"samples_per_second={samples / elapsed:.1f}"
+                )
         return {
             **{name: value / samples for name, value in sums.items()},
             "samples": float(samples),

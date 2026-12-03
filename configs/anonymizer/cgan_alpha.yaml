@@ -28,8 +28,8 @@ model:
   discriminator_layers: 4
 training:
   epochs: 30
-  batch_size: 12
-  validation_batch_size: 24
+  batch_size: 96
+  validation_batch_size: 96
   workers: 16
   gradient_clip_norm: 5.0
 optimizers:
