@@ -13,6 +13,7 @@ RUNTIME_CONFIGS = {
     "configs/fer/scratch_r18_cbam.yaml": "fer",
     "configs/fer/pretrained_r34_imagenet.yaml": "fer",
     "configs/anonymizer/baselines.yaml": "baseline",
+    "configs/anonymizer/cgan_alpha.yaml": "cgan",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_pareto.yaml": "joint_eval",
 }

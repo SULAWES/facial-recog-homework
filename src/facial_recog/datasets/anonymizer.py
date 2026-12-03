@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+import cv2
+import numpy as np
+import torch
+from PIL import Image
+from torch import Tensor
+from torch.utils.data import Dataset
+
+from facial_recog.datasets.manifest import ImageRecord, read_manifest
+from facial_recog.datasets.transforms import CANONICAL_FIVE_POINTS_112
+from facial_recog.preprocessing.face_geometry import (
+    load_geometry,
+    source_image_to_canvas,
+    source_to_canvas_points,
+)
+
+
+def affine_theta_from_five_points(
+    five_points: np.ndarray,
+    canvas_size: tuple[int, int],
+    output_size: int,
+) -> np.ndarray:
+    """Return affine_grid theta mapping an aligned output back to the input canvas."""
+    source = np.asarray(five_points, dtype=np.float32)
+    if source.shape != (5, 2):
+        raise ValueError(f"Expected five points with shape (5, 2); got {source.shape}")
+    destination = CANONICAL_FIVE_POINTS_112 * (output_size / 112.0)
+    source_to_output, _ = cv2.estimateAffinePartial2D(source, destination, method=cv2.LMEDS)
+    if source_to_output is None:
+        raise ValueError("Could not estimate auxiliary face alignment")
+    homogeneous = np.eye(3, dtype=np.float64)
+    homogeneous[:2] = source_to_output
+    output_to_source = np.linalg.inv(homogeneous)
+    canvas_width, canvas_height = canvas_size
+    output_normalized_to_pixel = np.asarray(
+        (
+            (output_size / 2.0, 0.0, (output_size - 1.0) / 2.0),
+            (0.0, output_size / 2.0, (output_size - 1.0) / 2.0),
+            (0.0, 0.0, 1.0),
+        ),
+        dtype=np.float64,
+    )
+    source_pixel_to_normalized = np.asarray(
+        (
+            (2.0 / canvas_width, 0.0, 1.0 / canvas_width - 1.0),
+            (0.0, 2.0 / canvas_height, 1.0 / canvas_height - 1.0),
+            (0.0, 0.0, 1.0),
+        ),
+        dtype=np.float64,
+    )
+    theta = source_pixel_to_normalized @ output_to_source @ output_normalized_to_pixel
+    return theta[:2].astype(np.float32)
+
+
+def _soft_mask(mask: np.ndarray, feather_radius: float) -> np.ndarray:
+    normalized = np.asarray(mask, dtype=np.float32) / 255.0
+    if feather_radius <= 0:
+        return normalized
+    kernel = max(3, int(round(feather_radius * 4)) | 1)
+    return cv2.GaussianBlur(normalized, (kernel, kernel), feather_radius)
+
+
+def _expression_region(contour: np.ndarray, dilation: int) -> np.ndarray:
+    binary = (np.asarray(contour) > 0).astype(np.uint8)
+    if dilation > 0:
+        size = dilation * 2 + 1
+        binary = cv2.dilate(binary, np.ones((size, size), dtype=np.uint8))
+    return binary.astype(np.float32)
+
+
+class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
+    """Geometry-locked 256px samples shared by calibration, GAN training and inference."""
+
+    def __init__(
+        self,
+        root: str | Path,
+        manifest: str | Path,
+        split: str,
+        *,
+        geometry_root: str | Path,
+        canvas_size: tuple[int, int] = (256, 256),
+        auxiliary_input_size: int = 160,
+        missing_geometry: Literal["skip", "error"] = "skip",
+        augment: bool = False,
+        horizontal_flip_probability: float = 0.5,
+        mask_feather_radius: float = 5.0,
+        contour_dilation: int = 3,
+        limit: int | None = None,
+    ) -> None:
+        self.root = Path(root)
+        self.geometry_root = Path(geometry_root)
+        self.canvas_size = canvas_size
+        self.auxiliary_input_size = auxiliary_input_size
+        self.augment = augment
+        self.horizontal_flip_probability = horizontal_flip_probability
+        self.mask_feather_radius = mask_feather_radius
+        self.contour_dilation = contour_dilation
+        if missing_geometry not in ("skip", "error"):
+            raise ValueError(f"Unsupported missing-geometry policy: {missing_geometry}")
+        if not 0 <= horizontal_flip_probability <= 1:
+            raise ValueError("horizontal_flip_probability must be within [0, 1]")
+        if mask_feather_radius < 0 or contour_dilation < 0:
+            raise ValueError("mask feather and contour dilation must be non-negative")
+        records = read_manifest(manifest, split=split)
+        available: list[ImageRecord] = []
+        missing: list[ImageRecord] = []
+        for record in records:
+            geometry_path = self.geometry_root / Path(record.path).with_suffix(".npz")
+            (available if geometry_path.is_file() else missing).append(record)
+        self.missing_geometry_count = len(missing)
+        if missing and missing_geometry == "error":
+            raise FileNotFoundError(f"Missing geometry for {len(missing)} {split} samples")
+        self.records = available
+        if limit is not None:
+            if limit <= 0:
+                raise ValueError("limit must be positive")
+            self.records = self.records[:limit]
+        if not self.records:
+            raise ValueError(f"No geometry-valid {split!r} samples")
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+    def __getitem__(self, index: int) -> dict[str, Tensor | str]:
+        record = self.records[index]
+        relative = Path(record.path)
+        geometry = load_geometry(self.geometry_root / relative.with_suffix(".npz"))
+        geometry_canvas = tuple(int(value) for value in geometry.canvas_size)
+        if geometry_canvas != self.canvas_size:
+            raise ValueError(
+                f"Geometry canvas {geometry_canvas} does not match {self.canvas_size}: {relative}"
+            )
+        with Image.open(self.root / relative) as image:
+            canvas = source_image_to_canvas(image, geometry)
+        hard_mask = (geometry.inner_face_mask > 0).astype(np.float32)
+        soft_mask = _soft_mask(geometry.inner_face_mask, self.mask_feather_radius)
+        contour = _expression_region(geometry.expression_contour, self.contour_dilation)
+        five_points = source_to_canvas_points(geometry.five_points, geometry)
+        if self.augment and torch.rand(()) < self.horizontal_flip_probability:
+            canvas = np.ascontiguousarray(np.flip(canvas, axis=1))
+            hard_mask = np.ascontiguousarray(np.flip(hard_mask, axis=1))
+            soft_mask = np.ascontiguousarray(np.flip(soft_mask, axis=1))
+            contour = np.ascontiguousarray(np.flip(contour, axis=1))
+            five_points = five_points.copy()
+            five_points[:, 0] = self.canvas_size[0] - 1 - five_points[:, 0]
+            five_points = five_points[[1, 0, 2, 4, 3]]
+        theta = affine_theta_from_five_points(
+            five_points,
+            self.canvas_size,
+            self.auxiliary_input_size,
+        )
+        image_tensor = torch.from_numpy(
+            np.ascontiguousarray(canvas.transpose(2, 0, 1))
+        ).float().div_(255.0)
+        return {
+            "image": image_tensor,
+            "mask": torch.from_numpy(hard_mask[None]),
+            "soft_mask": torch.from_numpy(soft_mask[None]),
+            "contour": torch.from_numpy(contour[None]),
+            "aux_theta": torch.from_numpy(theta),
+            "path": record.path,
+        }

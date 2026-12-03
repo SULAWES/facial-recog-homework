@@ -12,6 +12,7 @@ RuntimeConfigKind = Literal[
     "baseline",
     "face_geometry",
     "joint_eval",
+    "cgan",
 ]
 
 
@@ -447,6 +448,215 @@ def _validate_joint_eval(config: dict[str, Any]) -> None:
     _exact_keys(config["output"], {"report", "table", "plot"}, "joint_eval.output")
 
 
+def _probability(value: object, context: str) -> float:
+    number = _positive(value, context, allow_zero=True)
+    if number > 1:
+        raise ValueError(f"{context} must not exceed one")
+    return number
+
+
+def _positive_integer(value: object, context: str, *, allow_zero: bool = False) -> int:
+    number = _positive(value, context, allow_zero=allow_zero)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{context} must be an integer")
+    return int(number)
+
+
+def _validate_cgan(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "experiment",
+            "seed",
+            "precision",
+            "data",
+            "aux_identity",
+            "model",
+            "training",
+            "optimizers",
+            "alpha",
+            "losses",
+            "composition",
+            "augmentation",
+            "ada",
+            "output",
+        },
+        "cgan config",
+    )
+    _choice(config["precision"], {"fp16", "bf16"}, "cgan.precision")
+    data = _exact_keys(
+        config["data"],
+        {
+            "input_root",
+            "manifest",
+            "geometry_root",
+            "train_split",
+            "validation_size",
+            "missing_geometry",
+            "coordinate_space",
+            "canvas_size",
+        },
+        "cgan.data",
+    )
+    _positive_integer(data["validation_size"], "cgan.data.validation_size")
+    _choice(data["missing_geometry"], {"skip", "error"}, "cgan.data.missing_geometry")
+    _choice(data["coordinate_space"], {"geometry_canvas"}, "cgan.data.coordinate_space")
+    width, height = _size_pair(data["canvas_size"], "cgan.data.canvas_size")
+    if width != height or width % 32:
+        raise ValueError("cgan.data.canvas_size must be square and divisible by 32")
+    auxiliary = _exact_keys(
+        config["aux_identity"],
+        {
+            "architecture",
+            "weights",
+            "input_size",
+            "embedding_dim",
+            "calibration_path",
+            "negative_pairs",
+            "proxy_count",
+            "kmeans_batch_size",
+        },
+        "cgan.aux_identity",
+    )
+    _choice(
+        auxiliary["architecture"],
+        {"inception_resnet_v1"},
+        "cgan.aux_identity.architecture",
+    )
+    _choice(auxiliary["weights"], {"casia-webface"}, "cgan.aux_identity.weights")
+    aux_width, aux_height = _size_pair(auxiliary["input_size"], "cgan.aux_identity.input_size")
+    if aux_width != aux_height:
+        raise ValueError("cgan.aux_identity.input_size must be square")
+    for key in ("embedding_dim", "negative_pairs", "proxy_count", "kmeans_batch_size"):
+        _positive_integer(auxiliary[key], f"cgan.aux_identity.{key}")
+    model = _exact_keys(
+        config["model"],
+        {
+            "generator",
+            "generator_base_channels",
+            "condition_dim",
+            "discriminator",
+            "discriminator_base_channels",
+            "discriminator_layers",
+        },
+        "cgan.model",
+    )
+    _choice(model["generator"], {"conditional_unet_adain"}, "cgan.model.generator")
+    _choice(model["discriminator"], {"spectral_patchgan"}, "cgan.model.discriminator")
+    for key in (
+        "generator_base_channels",
+        "condition_dim",
+        "discriminator_base_channels",
+        "discriminator_layers",
+    ):
+        _positive_integer(model[key], f"cgan.model.{key}")
+    training = _exact_keys(
+        config["training"],
+        {"epochs", "batch_size", "validation_batch_size", "workers", "gradient_clip_norm"},
+        "cgan.training",
+    )
+    for key in ("epochs", "batch_size", "validation_batch_size"):
+        _positive_integer(training[key], f"cgan.training.{key}")
+    _positive_integer(training["workers"], "cgan.training.workers", allow_zero=True)
+    _positive(training["gradient_clip_norm"], "cgan.training.gradient_clip_norm")
+    optimizers = _exact_keys(
+        config["optimizers"], {"generator", "discriminator"}, "cgan.optimizers"
+    )
+    for name in ("generator", "discriminator"):
+        optimizer = _exact_keys(
+            optimizers[name], {"name", "lr", "betas", "weight_decay"}, f"cgan.optimizers.{name}"
+        )
+        _choice(optimizer["name"], {"adam"}, f"cgan.optimizers.{name}.name")
+        _positive(optimizer["lr"], f"cgan.optimizers.{name}.lr")
+        _positive(
+            optimizer["weight_decay"],
+            f"cgan.optimizers.{name}.weight_decay",
+            allow_zero=True,
+        )
+        betas = optimizer["betas"]
+        if not isinstance(betas, list) or len(betas) != 2:
+            raise ValueError(f"cgan.optimizers.{name}.betas must contain two values")
+        for beta in betas:
+            if _probability(beta, f"cgan.optimizers.{name}.betas") >= 1:
+                raise ValueError(f"cgan.optimizers.{name}.betas must be below one")
+    alpha = _exact_keys(
+        config["alpha"], {"zero_probability", "one_probability"}, "cgan.alpha"
+    )
+    endpoint_probability = _probability(
+        alpha["zero_probability"], "cgan.alpha.zero_probability"
+    ) + _probability(alpha["one_probability"], "cgan.alpha.one_probability")
+    if endpoint_probability > 1:
+        raise ValueError("cgan alpha endpoint probabilities must not sum above one")
+    losses = _exact_keys(
+        config["losses"],
+        {
+            "adversarial_weight",
+            "identity_weight",
+            "expression_weight",
+            "reconstruction_weight",
+            "push_weight",
+        },
+        "cgan.losses",
+    )
+    for key, value in losses.items():
+        _positive(value, f"cgan.losses.{key}", allow_zero=True)
+    composition = _exact_keys(
+        config["composition"],
+        {"align_color", "mask_feather_radius", "contour_dilation"},
+        "cgan.composition",
+    )
+    if not isinstance(composition["align_color"], bool):
+        raise ValueError("cgan.composition.align_color must be boolean")
+    _positive(
+        composition["mask_feather_radius"],
+        "cgan.composition.mask_feather_radius",
+        allow_zero=True,
+    )
+    _positive_integer(
+        composition["contour_dilation"], "cgan.composition.contour_dilation", allow_zero=True
+    )
+    augmentation = _exact_keys(
+        config["augmentation"], {"horizontal_flip_probability"}, "cgan.augmentation"
+    )
+    _probability(
+        augmentation["horizontal_flip_probability"],
+        "cgan.augmentation.horizontal_flip_probability",
+    )
+    ada = _exact_keys(
+        config["ada"],
+        {
+            "initial_probability",
+            "target",
+            "interval",
+            "speed_kimg",
+            "brightness",
+            "contrast",
+        },
+        "cgan.ada",
+    )
+    for key in ("initial_probability", "target", "brightness", "contrast"):
+        _probability(ada[key], f"cgan.ada.{key}")
+    _positive_integer(ada["interval"], "cgan.ada.interval")
+    _positive(ada["speed_kimg"], "cgan.ada.speed_kimg")
+    output = _exact_keys(
+        config["output"],
+        {"checkpoint_dir", "inference_root", "alphas", "png_compress_level"},
+        "cgan.output",
+    )
+    alphas = output["alphas"]
+    if not isinstance(alphas, list) or not alphas:
+        raise ValueError("cgan.output.alphas must be a non-empty list")
+    for value in alphas:
+        _probability(value, "cgan.output.alphas")
+    if len(set(float(value) for value in alphas)) != len(alphas):
+        raise ValueError("cgan.output.alphas must not contain duplicates")
+    compression = _positive(
+        output["png_compress_level"], "cgan.output.png_compress_level", allow_zero=True
+    )
+    if compression > 9:
+        raise ValueError("cgan.output.png_compress_level must be within [0, 9]")
+
+
 _VALIDATORS = {
     "data": _validate_data,
     "face_id": _validate_face_id,
@@ -454,6 +664,7 @@ _VALIDATORS = {
     "baseline": _validate_baseline,
     "face_geometry": _validate_face_geometry,
     "joint_eval": _validate_joint_eval,
+    "cgan": _validate_cgan,
 }
 
 

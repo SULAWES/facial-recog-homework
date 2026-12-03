@@ -1,0 +1,386 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import torch
+import torch.nn.functional as F
+from torch import Tensor, nn
+from torch.nn.utils import spectral_norm
+
+
+def l2_normalize(features: Tensor, eps: float = 1e-8) -> Tensor:
+    return F.normalize(features, p=2, dim=1, eps=eps)
+
+
+def spherical_interpolate(start: Tensor, end: Tensor, alpha: Tensor) -> Tensor:
+    """Stable batched Slerp on unit embeddings for alpha shaped [B] or [B, 1]."""
+    if start.shape != end.shape or start.ndim != 2:
+        raise ValueError("Slerp endpoints must have matching [B, D] shapes")
+    if alpha.ndim == 1:
+        alpha = alpha[:, None]
+    if alpha.shape != (start.shape[0], 1):
+        raise ValueError("alpha must have shape [B] or [B, 1]")
+    left = l2_normalize(start)
+    right = l2_normalize(end)
+    cosine = (left * right).sum(dim=1, keepdim=True).clamp(-1.0, 1.0)
+    angle = torch.acos(cosine)
+    sine = torch.sin(angle)
+    linear = l2_normalize((1.0 - alpha) * left + alpha * right)
+    spherical = (
+        torch.sin((1.0 - alpha) * angle) / sine.clamp_min(1e-6) * left
+        + torch.sin(alpha * angle) / sine.clamp_min(1e-6) * right
+    )
+    use_linear = sine.abs() < 1e-4
+    return l2_normalize(torch.where(use_linear, linear, spherical))
+
+
+def sample_alpha(
+    batch_size: int,
+    *,
+    zero_probability: float,
+    one_probability: float,
+    device: torch.device,
+    generator: torch.Generator | None = None,
+) -> Tensor:
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    if zero_probability < 0 or one_probability < 0:
+        raise ValueError("alpha endpoint probabilities must be non-negative")
+    if zero_probability + one_probability > 1:
+        raise ValueError("alpha endpoint probabilities must not sum above one")
+    choices = torch.rand(batch_size, device=device, generator=generator)
+    alpha = torch.rand(batch_size, device=device, generator=generator)
+    alpha = torch.where(choices < zero_probability, torch.zeros_like(alpha), alpha)
+    alpha = torch.where(
+        choices >= 1.0 - one_probability,
+        torch.ones_like(alpha),
+        alpha,
+    )
+    return alpha
+
+
+def select_proxy_embeddings(
+    original: Tensor,
+    prototypes: Tensor,
+    maximum_similarity: float,
+    *,
+    random: bool,
+    generator: torch.Generator | None = None,
+) -> Tensor:
+    """Select a sufficiently dissimilar proxy, falling back to the least similar center."""
+    source = l2_normalize(original)
+    centers = l2_normalize(prototypes)
+    similarities = source @ centers.T
+    eligible = similarities <= maximum_similarity
+    fallback = similarities.argmin(dim=1)
+    selected: list[Tensor] = []
+    for row in range(len(source)):
+        candidates = eligible[row].nonzero(as_tuple=False).flatten()
+        if len(candidates) == 0:
+            index = fallback[row]
+        elif random:
+            offset = torch.randint(
+                len(candidates),
+                (),
+                device=candidates.device,
+                generator=generator,
+            )
+            index = candidates[offset]
+        else:
+            index = candidates[0]
+        selected.append(centers[index])
+    return torch.stack(selected)
+
+
+class AdaptiveInstanceNorm(nn.Module):
+    def __init__(self, channels: int, condition_dim: int) -> None:
+        super().__init__()
+        self.normalization = nn.InstanceNorm2d(channels, affine=False, eps=1e-5)
+        self.style = nn.Linear(condition_dim, channels * 2)
+        nn.init.zeros_(self.style.weight)
+        with torch.no_grad():
+            self.style.bias[:channels].fill_(1.0)
+            self.style.bias[channels:].zero_()
+
+    def forward(self, inputs: Tensor, condition: Tensor) -> Tensor:
+        scale, shift = self.style(condition).chunk(2, dim=1)
+        return self.normalization(inputs) * scale[:, :, None, None] + shift[:, :, None, None]
+
+
+class DownBlock(nn.Module):
+    def __init__(self, in_channels: int, out_channels: int, *, normalize: bool) -> None:
+        super().__init__()
+        layers: list[nn.Module] = [
+            nn.Conv2d(in_channels, out_channels, kernel_size=4, stride=2, padding=1)
+        ]
+        if normalize:
+            layers.append(nn.InstanceNorm2d(out_channels, affine=True))
+        layers.append(nn.LeakyReLU(0.2, inplace=True))
+        self.block = nn.Sequential(*layers)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        return self.block(inputs)
+
+
+class ConditionalUpBlock(nn.Module):
+    def __init__(
+        self,
+        in_channels: int,
+        skip_channels: int,
+        out_channels: int,
+        condition_dim: int,
+    ) -> None:
+        super().__init__()
+        self.convolution = nn.Conv2d(
+            in_channels + skip_channels,
+            out_channels,
+            kernel_size=3,
+            padding=1,
+        )
+        self.adain = AdaptiveInstanceNorm(out_channels, condition_dim)
+
+    def forward(
+        self,
+        inputs: Tensor,
+        condition: Tensor,
+        skip: Tensor | None = None,
+    ) -> Tensor:
+        output = F.interpolate(inputs, scale_factor=2.0, mode="bilinear", align_corners=False)
+        if skip is not None:
+            output = torch.cat((output, skip), dim=1)
+        output = self.convolution(output)
+        return F.leaky_relu(self.adain(output, condition), 0.2, inplace=True)
+
+
+class ConditionalUNetGenerator(nn.Module):
+    """U-Net generator with a continuous identity condition injected by AdaIN."""
+
+    def __init__(
+        self,
+        *,
+        embedding_dim: int = 512,
+        condition_dim: int = 256,
+        base_channels: int = 32,
+    ) -> None:
+        super().__init__()
+        c = base_channels
+        self.condition = nn.Sequential(
+            nn.Linear(embedding_dim, condition_dim),
+            nn.LeakyReLU(0.2, inplace=True),
+            nn.Linear(condition_dim, condition_dim),
+            nn.LeakyReLU(0.2, inplace=True),
+        )
+        self.down1 = DownBlock(5, c, normalize=False)
+        self.down2 = DownBlock(c, c * 2, normalize=True)
+        self.down3 = DownBlock(c * 2, c * 4, normalize=True)
+        self.down4 = DownBlock(c * 4, c * 8, normalize=True)
+        self.bottleneck = DownBlock(c * 8, c * 8, normalize=True)
+        self.bottleneck_style = AdaptiveInstanceNorm(c * 8, condition_dim)
+        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim)
+        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim)
+        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim)
+        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim)
+        self.up5 = ConditionalUpBlock(c, 0, c, condition_dim)
+        self.output = nn.Conv2d(c, 3, kernel_size=3, padding=1)
+        self.apply(self._initialize)
+        for module in self.modules():
+            if isinstance(module, AdaptiveInstanceNorm):
+                nn.init.zeros_(module.style.weight)
+                with torch.no_grad():
+                    channels = module.style.bias.numel() // 2
+                    module.style.bias[:channels].fill_(1.0)
+                    module.style.bias[channels:].zero_()
+
+    @staticmethod
+    def _initialize(module: nn.Module) -> None:
+        if isinstance(module, (nn.Conv2d, nn.Linear)):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+
+    def forward(
+        self,
+        masked_rgb: Tensor,
+        inner_face_mask: Tensor,
+        expression_contour: Tensor,
+        identity_condition: Tensor,
+    ) -> Tensor:
+        if masked_rgb.ndim != 4 or masked_rgb.shape[1] != 3:
+            raise ValueError("masked_rgb must have shape [B, 3, H, W]")
+        if inner_face_mask.shape != masked_rgb[:, :1].shape:
+            raise ValueError("inner_face_mask must have shape [B, 1, H, W]")
+        if expression_contour.shape != inner_face_mask.shape:
+            raise ValueError("expression_contour must match inner_face_mask")
+        style = self.condition(identity_condition)
+        encoded1 = self.down1(torch.cat((masked_rgb, inner_face_mask, expression_contour), dim=1))
+        encoded2 = self.down2(encoded1)
+        encoded3 = self.down3(encoded2)
+        encoded4 = self.down4(encoded3)
+        bottleneck = self.bottleneck(encoded4)
+        bottleneck = F.leaky_relu(
+            self.bottleneck_style(bottleneck, style),
+            0.2,
+            inplace=True,
+        )
+        output = self.up1(bottleneck, style, encoded4)
+        output = self.up2(output, style, encoded3)
+        output = self.up3(output, style, encoded2)
+        output = self.up4(output, style, encoded1)
+        output = self.up5(output, style)
+        return torch.sigmoid(self.output(output))
+
+
+class PatchDiscriminator(nn.Module):
+    def __init__(self, base_channels: int = 64, layers: int = 4) -> None:
+        super().__init__()
+        if layers < 2:
+            raise ValueError("PatchDiscriminator requires at least two layers")
+        blocks: list[nn.Module] = []
+        in_channels = 3
+        for index in range(layers):
+            out_channels = min(base_channels * (2**index), base_channels * 8)
+            stride = 1 if index == layers - 1 else 2
+            blocks.extend(
+                (
+                    spectral_norm(
+                        nn.Conv2d(
+                            in_channels,
+                            out_channels,
+                            kernel_size=4,
+                            stride=stride,
+                            padding=1,
+                        )
+                    ),
+                    nn.LeakyReLU(0.2, inplace=True),
+                )
+            )
+            in_channels = out_channels
+        blocks.append(spectral_norm(nn.Conv2d(in_channels, 1, kernel_size=3, padding=1)))
+        self.network = nn.Sequential(*blocks)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        return self.network(inputs)
+
+
+def masked_channel_statistics(
+    image: Tensor,
+    mask: Tensor,
+    eps: float = 1e-6,
+) -> tuple[Tensor, Tensor]:
+    weight = mask.sum(dim=(2, 3), keepdim=True).clamp_min(eps)
+    mean = (image * mask).sum(dim=(2, 3), keepdim=True) / weight
+    variance = ((image - mean).square() * mask).sum(dim=(2, 3), keepdim=True) / weight
+    return mean, torch.sqrt(variance + eps)
+
+
+def compose_inner_face(
+    prediction: Tensor,
+    original: Tensor,
+    soft_mask: Tensor,
+    *,
+    align_color: bool,
+) -> Tensor:
+    """Differentiably color-align and composite the prediction into the final image."""
+    if prediction.shape != original.shape:
+        raise ValueError("prediction and original must have identical shapes")
+    if soft_mask.shape != original[:, :1].shape:
+        raise ValueError("soft_mask must have shape [B, 1, H, W]")
+    changed = prediction
+    if align_color:
+        predicted_mean, predicted_std = masked_channel_statistics(prediction, soft_mask)
+        original_mean, original_std = masked_channel_statistics(original, soft_mask)
+        changed = (prediction - predicted_mean) * (original_std / predicted_std.clamp_min(1e-4))
+        changed = (changed + original_mean).clamp(0.0, 1.0)
+    return changed * soft_mask + original * (1.0 - soft_mask)
+
+
+def image_gradients(image: Tensor) -> tuple[Tensor, Tensor]:
+    channels = image.shape[1]
+    dtype = image.dtype
+    device = image.device
+    kernel_x = image.new_tensor(((-1, 0, 1), (-2, 0, 2), (-1, 0, 1))).view(1, 1, 3, 3)
+    kernel_y = kernel_x.transpose(2, 3)
+    repeated_x = kernel_x.to(device=device, dtype=dtype).repeat(channels, 1, 1, 1)
+    repeated_y = kernel_y.to(device=device, dtype=dtype).repeat(channels, 1, 1, 1)
+    return (
+        F.conv2d(image, repeated_x, padding=1, groups=channels),
+        F.conv2d(image, repeated_y, padding=1, groups=channels),
+    )
+
+
+def expression_gradient_loss(generated: Tensor, original: Tensor, contour: Tensor) -> Tensor:
+    generated_x, generated_y = image_gradients(generated)
+    original_x, original_y = image_gradients(original)
+    weight = contour.expand_as(generated)
+    denominator = weight.sum().clamp_min(1.0)
+    return (
+        ((generated_x - original_x).abs() + (generated_y - original_y).abs()) * weight
+    ).sum() / denominator
+
+
+def apply_adaptive_augmentation(
+    images: Tensor,
+    probability: float,
+    *,
+    brightness: float,
+    contrast: float,
+) -> Tensor:
+    """Small differentiable ADA subset: horizontal flip, brightness and contrast."""
+    if probability <= 0:
+        return images
+    batch = images.shape[0]
+    device = images.device
+    flip = torch.rand(batch, 1, 1, 1, device=device) < probability
+    output = torch.where(flip, torch.flip(images, dims=(3,)), images)
+    use_color = torch.rand(batch, 1, 1, 1, device=device) < probability
+    brightness_delta = (torch.rand(batch, 1, 1, 1, device=device) * 2 - 1) * brightness
+    contrast_scale = 1.0 + (torch.rand(batch, 1, 1, 1, device=device) * 2 - 1) * contrast
+    mean = output.mean(dim=(2, 3), keepdim=True)
+    changed = (output - mean) * contrast_scale + mean + brightness_delta
+    return torch.where(use_color, changed, output).clamp(0.0, 1.0)
+
+
+class AuxiliaryFaceEncoder(nn.Module):
+    """Frozen, M1-independent FaceNet encoder with differentiable geometry alignment."""
+
+    def __init__(self, pretrained: str = "casia-webface", input_size: int = 160) -> None:
+        super().__init__()
+        try:
+            from facenet_pytorch import InceptionResnetV1
+        except ImportError as error:
+            raise RuntimeError(
+                "facenet-pytorch is required for M2-Core-1; install the generative extra"
+            ) from error
+        self.encoder = InceptionResnetV1(pretrained=pretrained, classify=False)
+        self.input_size = input_size
+        self.encoder.requires_grad_(False)
+        self.encoder.eval()
+
+    def train(self, mode: bool = True) -> AuxiliaryFaceEncoder:
+        super().train(False)
+        self.encoder.eval()
+        return self
+
+    def forward(self, canvas: Tensor, affine_theta: Tensor) -> Tensor:
+        if canvas.ndim != 4 or canvas.shape[1] != 3:
+            raise ValueError("canvas must have shape [B, 3, H, W]")
+        if affine_theta.shape != (canvas.shape[0], 2, 3):
+            raise ValueError("affine_theta must have shape [B, 2, 3]")
+        grid = F.affine_grid(
+            affine_theta,
+            (canvas.shape[0], 3, self.input_size, self.input_size),
+            align_corners=False,
+        )
+        aligned = F.grid_sample(
+            canvas,
+            grid,
+            mode="bilinear",
+            padding_mode="reflection",
+            align_corners=False,
+        )
+        standardized = aligned * (255.0 / 128.0) - (127.5 / 128.0)
+        return l2_normalize(self.encoder(standardized))
+
+
+def parameters_in_millions(modules: Sequence[nn.Module]) -> float:
+    return sum(parameter.numel() for module in modules for parameter in module.parameters()) / 1e6

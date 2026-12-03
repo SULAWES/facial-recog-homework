@@ -22,10 +22,12 @@ dependencies = [
 data = ["pandas>=2.1", "scikit-learn>=1.4"]
 geometry = ["mediapipe>=0.10.21"]
 eval = ["clean-fid>=0.1.35", "matplotlib>=3.8", "seaborn>=0.13"]
+generative = ["facenet-pytorch==2.5.3", "scikit-learn>=1.4"]
 demo = ["gradio>=5"]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.8"]
 all = [
   "clean-fid>=0.1.35",
+  "facenet-pytorch==2.5.3",
   "gradio>=5",
   "matplotlib>=3.8",
   "pandas>=2.1",
@@ -39,11 +41,13 @@ all = [
 fr-build-splits = "facial_recog.cli.build_splits:main"
 fr-cache-face-geometry = "facial_recog.cli.cache_face_geometry:main"
 fr-generate-baseline = "facial_recog.cli.generate_baseline:main"
+fr-generate-cgan = "facial_recog.cli.generate_cgan:main"
 fr-eval-face-id = "facial_recog.cli.eval_face_id:main"
 fr-eval-fer = "facial_recog.cli.eval_fer:main"
 fr-eval-joint = "facial_recog.cli.eval_joint:main"
 fr-train-face-id = "facial_recog.cli.train_face_id:main"
 fr-train-fer = "facial_recog.cli.train_fer:main"
+fr-train-cgan = "facial_recog.cli.train_cgan:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

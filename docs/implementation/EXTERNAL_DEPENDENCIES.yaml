@@ -18,11 +18,17 @@ models:
     model_sha256: 11ad3fa62ca79e40addfd354a8ec4b7c75143b3038b8d2a807fbc68deab379ca
     status: cached_remote
   module2_aux_identity:
-    name: mobilefacenet_casia_cosface
+    name: inception_resnet_v1_casia_webface
     role: training_only_identity_supervision
     pretrained: true
-    isolation: Must not share architecture, training data and loss with the module-1 evaluator.
-    status: not_downloaded
+    architecture: Inception-ResNet-v1
+    training_data: CASIA-WebFace
+    training_objective: softmax_face_classification
+    isolation: Uses a different architecture, training dataset and objective from the module-1 Pins ArcFace evaluator.
+    source: https://github.com/timesler/facenet-pytorch/releases/download/v2.2.9/20180408-102900-casia-webface.pt
+    model_sha256: 7a67afdbbc995fce5e10128675e318799a70698c2f433ba75dd7eb9a2f096e7d
+    remote_path: /root/.cache/torch/checkpoints/20180408-102900-casia-webface.pt
+    status: cached_remote
   module2_diffusion:
     name: stable-diffusion-v1-5
     role: optional_pretrained_generation_prior

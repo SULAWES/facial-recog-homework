@@ -1,0 +1,69 @@
+import numpy as np
+import torch
+
+from facial_recog.datasets.anonymizer import affine_theta_from_five_points
+from facial_recog.datasets.transforms import CANONICAL_FIVE_POINTS_112
+from facial_recog.models.anonymizer.cgan import (
+    ConditionalUNetGenerator,
+    compose_inner_face,
+    select_proxy_embeddings,
+    spherical_interpolate,
+)
+
+
+def test_slerp_preserves_unit_endpoints() -> None:
+    start = torch.nn.functional.normalize(torch.randn(4, 16), dim=1)
+    end = torch.nn.functional.normalize(torch.randn(4, 16), dim=1)
+    torch.testing.assert_close(
+        spherical_interpolate(start, end, torch.zeros(4)),
+        start,
+    )
+    torch.testing.assert_close(
+        spherical_interpolate(start, end, torch.ones(4)),
+        end,
+    )
+    midpoint = spherical_interpolate(start, end, torch.full((4,), 0.5))
+    torch.testing.assert_close(midpoint.norm(dim=1), torch.ones(4))
+
+
+def test_proxy_selection_obeys_empirical_similarity_threshold() -> None:
+    original = torch.tensor([[1.0, 0.0]])
+    prototypes = torch.tensor([[0.9, 0.1], [0.0, 1.0], [-1.0, 0.0]])
+    selected = select_proxy_embeddings(
+        original,
+        prototypes,
+        maximum_similarity=0.1,
+        random=False,
+    )
+    assert float((original * selected).sum()) <= 0.1
+
+
+def test_generator_and_composite_keep_background_exact() -> None:
+    generator = ConditionalUNetGenerator(
+        embedding_dim=16,
+        condition_dim=8,
+        base_channels=4,
+    )
+    original = torch.rand(2, 3, 64, 64)
+    mask = torch.zeros(2, 1, 64, 64)
+    mask[:, :, 16:48, 16:48] = 1
+    contour = torch.zeros_like(mask)
+    contour[:, :, 24:40, 24:40] = 1
+    condition = torch.nn.functional.normalize(torch.randn(2, 16), dim=1)
+    prediction = generator(original * (1 - mask), mask, contour, condition)
+    assert prediction.shape == original.shape
+    final = compose_inner_face(prediction, original, mask, align_color=True)
+    torch.testing.assert_close(final * (1 - mask), original * (1 - mask))
+    final.mean().backward()
+    assert any(parameter.grad is not None for parameter in generator.parameters())
+
+
+def test_auxiliary_affine_is_identity_for_equally_scaled_canonical_points() -> None:
+    points = CANONICAL_FIVE_POINTS_112 * (256.0 / 112.0)
+    theta = affine_theta_from_five_points(points, (256, 256), 160)
+    half_pixel_offset = -(256.0 / 160.0 - 1.0) / 256.0
+    expected = np.asarray(
+        [[1.0, 0.0, half_pixel_offset], [0.0, 1.0, half_pixel_offset]],
+        dtype=np.float32,
+    )
+    np.testing.assert_allclose(theta, expected, atol=1e-5)

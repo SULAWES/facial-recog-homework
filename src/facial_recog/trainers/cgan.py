@@ -1,0 +1,471 @@
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+import torch
+import torch.nn.functional as F
+from torch import Tensor, nn
+from torch.utils.data import DataLoader
+from torchvision.utils import save_image
+
+from facial_recog.core.utils import write_json
+from facial_recog.models.anonymizer.cgan import (
+    AuxiliaryFaceEncoder,
+    ConditionalUNetGenerator,
+    PatchDiscriminator,
+    apply_adaptive_augmentation,
+    compose_inner_face,
+    expression_gradient_loss,
+    sample_alpha,
+    select_proxy_embeddings,
+    spherical_interpolate,
+)
+
+
+class ConditionalGANTrainer:
+    """Hinge-GAN loop whose identity and utility losses see the final composite image."""
+
+    def __init__(
+        self,
+        generator: ConditionalUNetGenerator,
+        discriminator: PatchDiscriminator,
+        auxiliary_encoder: AuxiliaryFaceEncoder,
+        prototypes: Tensor,
+        *,
+        proxy_maximum_similarity: float,
+        push_margin: float,
+        generator_optimizer: torch.optim.Optimizer,
+        discriminator_optimizer: torch.optim.Optimizer,
+        generator_scheduler: Any,
+        discriminator_scheduler: Any,
+        device: torch.device,
+        checkpoint_dir: str | Path,
+        amp_dtype: torch.dtype,
+        alpha_zero_probability: float,
+        alpha_one_probability: float,
+        adversarial_weight: float,
+        identity_weight: float,
+        expression_weight: float,
+        reconstruction_weight: float,
+        push_weight: float,
+        align_color: bool,
+        gradient_clip_norm: float,
+        ada_initial_probability: float,
+        ada_target: float,
+        ada_interval: int,
+        ada_speed_kimg: float,
+        ada_brightness: float,
+        ada_contrast: float,
+    ) -> None:
+        self.generator = generator.to(device)
+        self.discriminator = discriminator.to(device)
+        self.auxiliary_encoder = auxiliary_encoder.to(device).eval()
+        self.prototypes = prototypes.to(device)
+        self.proxy_maximum_similarity = proxy_maximum_similarity
+        self.push_margin = push_margin
+        self.generator_optimizer = generator_optimizer
+        self.discriminator_optimizer = discriminator_optimizer
+        self.generator_scheduler = generator_scheduler
+        self.discriminator_scheduler = discriminator_scheduler
+        self.device = device
+        self.checkpoint_dir = Path(checkpoint_dir)
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        self.use_amp = device.type == "cuda"
+        self.amp_dtype = amp_dtype
+        self.alpha_zero_probability = alpha_zero_probability
+        self.alpha_one_probability = alpha_one_probability
+        self.loss_weights = {
+            "adversarial": adversarial_weight,
+            "identity": identity_weight,
+            "expression": expression_weight,
+            "reconstruction": reconstruction_weight,
+            "push": push_weight,
+        }
+        self.align_color = align_color
+        self.gradient_clip_norm = gradient_clip_norm
+        self.ada_probability = ada_initial_probability
+        self.ada_target = ada_target
+        self.ada_interval = ada_interval
+        self.ada_speed_kimg = ada_speed_kimg
+        self.ada_brightness = ada_brightness
+        self.ada_contrast = ada_contrast
+        self.global_step = 0
+        self.start_epoch = 1
+        self.best_validation_loss = float("inf")
+        self.history: list[dict[str, object]] = []
+
+    @staticmethod
+    def _set_requires_grad(module: nn.Module, enabled: bool) -> None:
+        for parameter in module.parameters():
+            parameter.requires_grad_(enabled)
+
+    def _move_batch(self, batch: dict[str, Tensor | list[str]]) -> dict[str, Tensor]:
+        return {
+            key: value.to(self.device, non_blocking=True)
+            for key, value in batch.items()
+            if isinstance(value, Tensor)
+        }
+
+    def _augment(self, images: Tensor) -> Tensor:
+        return apply_adaptive_augmentation(
+            images,
+            self.ada_probability,
+            brightness=self.ada_brightness,
+            contrast=self.ada_contrast,
+        )
+
+    def _generator_losses(
+        self,
+        final: Tensor,
+        original: Tensor,
+        contour: Tensor,
+        theta: Tensor,
+        original_embedding: Tensor,
+        condition: Tensor,
+        alpha: Tensor,
+        *,
+        augment_adversarial: bool,
+    ) -> dict[str, Tensor]:
+        discriminator_input = self._augment(final) if augment_adversarial else final
+        adversarial = -self.discriminator(discriminator_input).mean()
+        generated_embedding = self.auxiliary_encoder(final, theta)
+        identity = (1.0 - F.cosine_similarity(generated_embedding, condition)).mean()
+        source_similarity = F.cosine_similarity(generated_embedding, original_embedding)
+        full_anonymous = alpha >= 1.0 - 1e-6
+        if bool(full_anonymous.any()):
+            push = F.relu(source_similarity[full_anonymous] - self.push_margin).mean()
+        else:
+            push = final.new_zeros(())
+        expression = expression_gradient_loss(final, original, contour)
+        reconstruction_per_sample = (final - original).abs().mean(dim=(1, 2, 3))
+        self_reconstruction = alpha <= 1e-6
+        if bool(self_reconstruction.any()):
+            reconstruction = reconstruction_per_sample[self_reconstruction].mean()
+        else:
+            reconstruction = final.new_zeros(())
+        total = (
+            self.loss_weights["adversarial"] * adversarial
+            + self.loss_weights["identity"] * identity
+            + self.loss_weights["expression"] * expression
+            + self.loss_weights["reconstruction"] * reconstruction
+            + self.loss_weights["push"] * push
+        )
+        return {
+            "total": total,
+            "adversarial": adversarial,
+            "identity": identity,
+            "expression": expression,
+            "reconstruction": reconstruction,
+            "push": push,
+            "target_cosine": 1.0 - identity,
+            "source_cosine": source_similarity.mean(),
+        }
+
+    def _update_ada(self, real_logits: Tensor, batch_size: int) -> None:
+        if self.ada_interval <= 0 or self.global_step % self.ada_interval != 0:
+            return
+        real_sign = float((real_logits.detach() > 0).float().mean())
+        direction = 1.0 if real_sign > self.ada_target else -1.0
+        adjustment = direction * (
+            batch_size * self.ada_interval / (self.ada_speed_kimg * 1000.0)
+        )
+        self.ada_probability = min(1.0, max(0.0, self.ada_probability + adjustment))
+
+    def run_train_epoch(self, loader: DataLoader) -> dict[str, float]:
+        self.generator.train()
+        self.discriminator.train()
+        self.auxiliary_encoder.eval()
+        sums: dict[str, float] = {}
+        samples = 0
+        started = time.perf_counter()
+        for raw_batch in loader:
+            batch = self._move_batch(raw_batch)
+            original = batch["image"]
+            mask = batch["mask"]
+            soft_mask = batch["soft_mask"]
+            contour = batch["contour"]
+            theta = batch["aux_theta"]
+            batch_size = original.shape[0]
+            with torch.no_grad(), torch.amp.autocast(
+                device_type=self.device.type,
+                dtype=self.amp_dtype,
+                enabled=self.use_amp,
+            ):
+                original_embedding = self.auxiliary_encoder(original, theta)
+                proxy = select_proxy_embeddings(
+                    original_embedding,
+                    self.prototypes,
+                    self.proxy_maximum_similarity,
+                    random=True,
+                )
+                alpha = sample_alpha(
+                    batch_size,
+                    zero_probability=self.alpha_zero_probability,
+                    one_probability=self.alpha_one_probability,
+                    device=self.device,
+                )
+                condition = spherical_interpolate(original_embedding, proxy, alpha)
+            with torch.amp.autocast(
+                device_type=self.device.type,
+                dtype=self.amp_dtype,
+                enabled=self.use_amp,
+            ):
+                prediction = self.generator(
+                    original * (1.0 - mask),
+                    mask,
+                    contour,
+                    condition,
+                )
+                final = compose_inner_face(
+                    prediction,
+                    original,
+                    soft_mask,
+                    align_color=self.align_color,
+                )
+
+            self._set_requires_grad(self.discriminator, True)
+            self.discriminator_optimizer.zero_grad(set_to_none=True)
+            with torch.amp.autocast(
+                device_type=self.device.type,
+                dtype=self.amp_dtype,
+                enabled=self.use_amp,
+            ):
+                real_logits = self.discriminator(self._augment(original))
+                fake_logits = self.discriminator(self._augment(final.detach()))
+                discriminator_loss = (
+                    F.relu(1.0 - real_logits).mean() + F.relu(1.0 + fake_logits).mean()
+                )
+            if not torch.isfinite(discriminator_loss):
+                raise FloatingPointError("Non-finite discriminator loss")
+            discriminator_loss.backward()
+            nn.utils.clip_grad_norm_(self.discriminator.parameters(), self.gradient_clip_norm)
+            self.discriminator_optimizer.step()
+
+            self._set_requires_grad(self.discriminator, False)
+            self.generator_optimizer.zero_grad(set_to_none=True)
+            with torch.amp.autocast(
+                device_type=self.device.type,
+                dtype=self.amp_dtype,
+                enabled=self.use_amp,
+            ):
+                losses = self._generator_losses(
+                    final,
+                    original,
+                    contour,
+                    theta,
+                    original_embedding,
+                    condition,
+                    alpha,
+                    augment_adversarial=True,
+                )
+            if not torch.isfinite(losses["total"]):
+                raise FloatingPointError("Non-finite generator loss")
+            losses["total"].backward()
+            nn.utils.clip_grad_norm_(self.generator.parameters(), self.gradient_clip_norm)
+            self.generator_optimizer.step()
+            self._set_requires_grad(self.discriminator, True)
+
+            self.global_step += 1
+            self._update_ada(real_logits, batch_size)
+            metrics = {
+                "discriminator": discriminator_loss,
+                **losses,
+                "alpha_mean": alpha.mean(),
+            }
+            for name, value in metrics.items():
+                sums[name] = sums.get(name, 0.0) + float(value.detach()) * batch_size
+            samples += batch_size
+        return {
+            **{name: value / samples for name, value in sums.items()},
+            "samples": float(samples),
+            "seconds": time.perf_counter() - started,
+            "ada_probability": self.ada_probability,
+        }
+
+    @torch.inference_mode()
+    def run_validation(self, loader: DataLoader) -> dict[str, float]:
+        self.generator.eval()
+        self.discriminator.eval()
+        self.auxiliary_encoder.eval()
+        sums: dict[str, float] = {}
+        samples = 0
+        started = time.perf_counter()
+        alpha_values = (0.0, 0.5, 1.0)
+        for raw_batch in loader:
+            batch = self._move_batch(raw_batch)
+            original = batch["image"]
+            mask = batch["mask"]
+            soft_mask = batch["soft_mask"]
+            contour = batch["contour"]
+            theta = batch["aux_theta"]
+            batch_size = original.shape[0]
+            alpha = original.new_tensor(
+                [alpha_values[(samples + index) % len(alpha_values)] for index in range(batch_size)]
+            )
+            with torch.amp.autocast(
+                device_type=self.device.type,
+                dtype=self.amp_dtype,
+                enabled=self.use_amp,
+            ):
+                original_embedding = self.auxiliary_encoder(original, theta)
+                proxy = select_proxy_embeddings(
+                    original_embedding,
+                    self.prototypes,
+                    self.proxy_maximum_similarity,
+                    random=False,
+                )
+                condition = spherical_interpolate(original_embedding, proxy, alpha)
+                prediction = self.generator(
+                    original * (1.0 - mask),
+                    mask,
+                    contour,
+                    condition,
+                )
+                final = compose_inner_face(
+                    prediction,
+                    original,
+                    soft_mask,
+                    align_color=self.align_color,
+                )
+                losses = self._generator_losses(
+                    final,
+                    original,
+                    contour,
+                    theta,
+                    original_embedding,
+                    condition,
+                    alpha,
+                    augment_adversarial=False,
+                )
+            for name, value in losses.items():
+                sums[name] = sums.get(name, 0.0) + float(value) * batch_size
+            samples += batch_size
+        return {
+            **{name: value / samples for name, value in sums.items()},
+            "samples": float(samples),
+            "seconds": time.perf_counter() - started,
+        }
+
+    def _checkpoint_state(self, epoch: int, metadata: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "epoch": epoch,
+            "generator": self.generator.state_dict(),
+            "discriminator": self.discriminator.state_dict(),
+            "generator_optimizer": self.generator_optimizer.state_dict(),
+            "discriminator_optimizer": self.discriminator_optimizer.state_dict(),
+            "generator_scheduler": self.generator_scheduler.state_dict(),
+            "discriminator_scheduler": self.discriminator_scheduler.state_dict(),
+            "best_validation_loss": self.best_validation_loss,
+            "ada_probability": self.ada_probability,
+            "global_step": self.global_step,
+            "metadata": metadata,
+        }
+
+    @torch.inference_mode()
+    def save_preview(self, loader: DataLoader, epoch: int, count: int = 6) -> None:
+        self.generator.eval()
+        batch = self._move_batch(next(iter(loader)))
+        original = batch["image"][:count]
+        mask = batch["mask"][:count]
+        soft_mask = batch["soft_mask"][:count]
+        contour = batch["contour"][:count]
+        theta = batch["aux_theta"][:count]
+        alpha = torch.linspace(0.0, 1.0, len(original), device=self.device)
+        with torch.amp.autocast(
+            device_type=self.device.type,
+            dtype=self.amp_dtype,
+            enabled=self.use_amp,
+        ):
+            original_embedding = self.auxiliary_encoder(original, theta)
+            proxy = select_proxy_embeddings(
+                original_embedding,
+                self.prototypes,
+                self.proxy_maximum_similarity,
+                random=False,
+            )
+            condition = spherical_interpolate(original_embedding, proxy, alpha)
+            prediction = self.generator(
+                original * (1.0 - mask),
+                mask,
+                contour,
+                condition,
+            )
+            final = compose_inner_face(
+                prediction,
+                original,
+                soft_mask,
+                align_color=self.align_color,
+            )
+        preview_dir = self.checkpoint_dir / "previews"
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        save_image(
+            torch.cat((original, final), dim=0).float(),
+            preview_dir / f"epoch_{epoch:03d}.png",
+            nrow=len(original),
+        )
+
+    def resume(self, path: str | Path) -> None:
+        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        self.generator.load_state_dict(checkpoint["generator"])
+        self.discriminator.load_state_dict(checkpoint["discriminator"])
+        self.generator_optimizer.load_state_dict(checkpoint["generator_optimizer"])
+        self.discriminator_optimizer.load_state_dict(checkpoint["discriminator_optimizer"])
+        self.generator_scheduler.load_state_dict(checkpoint["generator_scheduler"])
+        self.discriminator_scheduler.load_state_dict(checkpoint["discriminator_scheduler"])
+        self.start_epoch = int(checkpoint["epoch"]) + 1
+        self.best_validation_loss = float(checkpoint["best_validation_loss"])
+        self.ada_probability = float(checkpoint["ada_probability"])
+        self.global_step = int(checkpoint["global_step"])
+        history_path = Path(path).with_name("history.json")
+        if history_path.is_file():
+            self.history = json.loads(history_path.read_text(encoding="utf-8"))
+        print(
+            f"resumed={path} next_epoch={self.start_epoch} "
+            f"best_validation_loss={self.best_validation_loss:.5f}"
+        )
+
+    def fit(
+        self,
+        train_loader: DataLoader,
+        validation_loader: DataLoader,
+        epochs: int,
+        *,
+        metadata: dict[str, Any],
+    ) -> list[dict[str, object]]:
+        if self.start_epoch > epochs:
+            raise ValueError("Checkpoint epoch is already beyond the requested target")
+        for epoch in range(self.start_epoch, epochs + 1):
+            train_metrics = self.run_train_epoch(train_loader)
+            validation_metrics = self.run_validation(validation_loader)
+            self.save_preview(validation_loader, epoch)
+            self.generator_scheduler.step()
+            self.discriminator_scheduler.step()
+            validation_loss = validation_metrics["total"]
+            is_best = validation_loss < self.best_validation_loss
+            if is_best:
+                self.best_validation_loss = validation_loss
+            record: dict[str, object] = {
+                "epoch": epoch,
+                "train": train_metrics,
+                "validation": validation_metrics,
+                "best_validation_loss": self.best_validation_loss,
+            }
+            self.history.append(record)
+            state = self._checkpoint_state(epoch, metadata)
+            if is_best:
+                torch.save(state, self.checkpoint_dir / "best.pt")
+            torch.save(state, self.checkpoint_dir / "last.pt")
+            write_json(self.checkpoint_dir / "history.json", self.history)
+            print(
+                f"epoch={epoch}/{epochs} "
+                f"g={train_metrics['total']:.4f} d={train_metrics['discriminator']:.4f} "
+                f"id={train_metrics['identity']:.4f} expr={train_metrics['expression']:.4f} "
+                f"rec={train_metrics['reconstruction']:.4f} "
+                f"val={validation_metrics['total']:.4f} "
+                f"target_cos={validation_metrics['target_cosine']:.4f} "
+                f"ada={self.ada_probability:.4f}"
+            )
+        return self.history
