@@ -3,6 +3,7 @@
 - [`PROCESS_LOG.md`](PROCESS_LOG.md)：按阶段记录做了什么、遇到的问题和处理结论。
 - [`REMOTE_RUNBOOK.md`](REMOTE_RUNBOOK.md)：远端环境、常用命令和运行产物位置。
 - [`STATUS_2026-12-03.md`](STATUS_2026-12-03.md)：当前实现范围、已验证结果和后续工作顺序。
+- [`M2_CORE1_ANALYSIS_2026-12-03.md`](M2_CORE1_ANALYSIS_2026-12-03.md)：条件 GAN 的收敛、全局 Pareto、端点偏差、表情类别偏差与验收结论。
 - [`STATUS_2026-12-02.md`](STATUS_2026-12-02.md)：上一版状态快照，保留用于追溯。
 
 日常接续工作先看最新状态和远端备忘；需要了解决策背景时看过程简记，需要核对精确指标时以远端 `outputs/reports/` 中的 JSON 报告为准。

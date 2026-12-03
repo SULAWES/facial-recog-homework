@@ -4,6 +4,8 @@
 
 实施记录见 [`docs/implementation/`](docs/implementation/README.md)，当前进度以
 [`STATUS_2026-12-03.md`](docs/implementation/STATUS_2026-12-03.md) 为准。
+M2-Core-1 的详细验收分析见
+[`M2_CORE1_ANALYSIS_2026-12-03.md`](docs/implementation/M2_CORE1_ANALYSIS_2026-12-03.md)。
 
 ## 当前里程碑
 
@@ -27,6 +29,8 @@
 | M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
 传统匿名化基线已在 2,585 张共同 Test 子集上按 256×256 几何画布重新生成全部 8 档，共 20,680 张 PNG；连续 alpha 条件 GAN 也已完成 30 轮训练，并以第 26 轮 best checkpoint 生成 5 档共 12,925 张 PNG。联合评测中，alpha 从 0 增至 1 时身份 Top-1 从 31.80% 单调降至 4.41%，ECR 从 49.75% 降至 39.30%。旧的 Pins 原始变尺寸报告仅作为历史消融；Clean-FID、匿名图再检测和最终报告材料仍待完成。
+
+合并传统与生成式结果后，五个 cGAN 点形成新的全局 Pareto 前沿；但 alpha=0 尚未达到原身份自重建，alpha=1 的配对 TAR@Val FAR=1% 仍为 17.56%。因此当前结论限定为“显著降低身份可识别性且优于传统基线”，生成质量和端点语义仍需继续验收。
 
 ## 环境
 
