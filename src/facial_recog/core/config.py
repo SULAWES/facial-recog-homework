@@ -12,6 +12,8 @@ RuntimeConfigKind = Literal[
     "baseline",
     "face_geometry",
     "joint_eval",
+    "quality_eval",
+    "latency_benchmark",
     "cgan",
 ]
 
@@ -448,6 +450,144 @@ def _validate_joint_eval(config: dict[str, Any]) -> None:
     _exact_keys(config["output"], {"report", "table", "plot"}, "joint_eval.output")
 
 
+def _validate_quality_eval(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {"experiment", "data", "detection", "fid", "runs", "output"},
+        "quality_eval config",
+    )
+    data = _exact_keys(
+        config["data"],
+        {
+            "original_root",
+            "manifest",
+            "geometry_root",
+            "split",
+            "missing_geometry",
+            "coordinate_space",
+            "canvas_size",
+            "reference_cache",
+        },
+        "quality_eval.data",
+    )
+    _choice(data["missing_geometry"], {"error", "skip"}, "quality_eval.data.missing_geometry")
+    _choice(
+        data["coordinate_space"], {"geometry_canvas"}, "quality_eval.data.coordinate_space"
+    )
+    _size_pair(data["canvas_size"], "quality_eval.data.canvas_size")
+    detection = _exact_keys(
+        config["detection"],
+        {
+            "model_asset",
+            "min_face_detection_confidence",
+            "min_face_presence_confidence",
+            "face_box_expand",
+            "workers",
+            "cache_root",
+            "failure_examples",
+        },
+        "quality_eval.detection",
+    )
+    for key in ("min_face_detection_confidence", "min_face_presence_confidence"):
+        _probability(detection[key], f"quality_eval.detection.{key}")
+    _positive(
+        detection["face_box_expand"],
+        "quality_eval.detection.face_box_expand",
+        allow_zero=True,
+    )
+    _positive_integer(detection["workers"], "quality_eval.detection.workers")
+    _positive_integer(
+        detection["failure_examples"],
+        "quality_eval.detection.failure_examples",
+        allow_zero=True,
+    )
+    fid = _exact_keys(
+        config["fid"], {"device", "batch_size", "workers", "mode"}, "quality_eval.fid"
+    )
+    _positive_integer(fid["batch_size"], "quality_eval.fid.batch_size")
+    _positive_integer(fid["workers"], "quality_eval.fid.workers", allow_zero=True)
+    _choice(fid["mode"], {"clean"}, "quality_eval.fid.mode")
+    runs = config["runs"]
+    if not isinstance(runs, list) or not runs:
+        raise ValueError("quality_eval.runs must be a non-empty list")
+    names: list[str] = []
+    for index, value in enumerate(runs):
+        run = _exact_keys(
+            value,
+            {"name", "method", "strength", "root"},
+            f"quality_eval.runs[{index}]",
+        )
+        if not isinstance(run["name"], str) or not run["name"]:
+            raise ValueError(f"quality_eval.runs[{index}].name must be a non-empty string")
+        names.append(run["name"])
+        _choice(
+            run["method"], {"gaussian", "mosaic", "cgan"},
+            f"quality_eval.runs[{index}].method",
+        )
+        _positive(
+            run["strength"], f"quality_eval.runs[{index}].strength", allow_zero=True
+        )
+    if len(set(names)) != len(names):
+        raise ValueError("quality_eval.runs names must not contain duplicates")
+    _exact_keys(config["output"], {"report", "table"}, "quality_eval.output")
+
+
+def _validate_latency_benchmark(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {"experiment", "data", "baselines", "cgan", "benchmark", "output"},
+        "latency_benchmark config",
+    )
+    data = _exact_keys(
+        config["data"],
+        {"original_root", "manifest", "geometry_root", "split", "missing_geometry"},
+        "latency_benchmark.data",
+    )
+    _choice(
+        data["missing_geometry"], {"error", "skip"},
+        "latency_benchmark.data.missing_geometry",
+    )
+    _exact_keys(config["baselines"], {"config"}, "latency_benchmark.baselines")
+    cgan = _exact_keys(
+        config["cgan"],
+        {"config", "checkpoint", "calibration_path", "alpha", "device"},
+        "latency_benchmark.cgan",
+    )
+    _probability(cgan["alpha"], "latency_benchmark.cgan.alpha")
+    benchmark = _exact_keys(
+        config["benchmark"],
+        {
+            "samples",
+            "warmup_batches",
+            "measured_batches",
+            "pipeline_batches",
+            "batch_sizes",
+            "png_compress_level",
+        },
+        "latency_benchmark.benchmark",
+    )
+    for key in ("samples", "measured_batches", "pipeline_batches"):
+        _positive_integer(benchmark[key], f"latency_benchmark.benchmark.{key}")
+    _positive_integer(
+        benchmark["warmup_batches"],
+        "latency_benchmark.benchmark.warmup_batches",
+        allow_zero=True,
+    )
+    batch_sizes = benchmark["batch_sizes"]
+    if not isinstance(batch_sizes, list) or not batch_sizes:
+        raise ValueError("latency_benchmark.benchmark.batch_sizes must be a non-empty list")
+    for value in batch_sizes:
+        _positive_integer(value, "latency_benchmark.benchmark.batch_sizes")
+    compression = _positive(
+        benchmark["png_compress_level"],
+        "latency_benchmark.benchmark.png_compress_level",
+        allow_zero=True,
+    )
+    if compression > 9:
+        raise ValueError("latency_benchmark PNG compression must be within [0, 9]")
+    _exact_keys(config["output"], {"report", "table"}, "latency_benchmark.output")
+
+
 def _probability(value: object, context: str) -> float:
     number = _positive(value, context, allow_zero=True)
     if number > 1:
@@ -664,6 +804,8 @@ _VALIDATORS = {
     "baseline": _validate_baseline,
     "face_geometry": _validate_face_geometry,
     "joint_eval": _validate_joint_eval,
+    "quality_eval": _validate_quality_eval,
+    "latency_benchmark": _validate_latency_benchmark,
     "cgan": _validate_cgan,
 }
 

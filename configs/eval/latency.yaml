@@ -1,0 +1,25 @@
+experiment: M2-latency-canvas256-v1
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: test
+  missing_geometry: skip
+baselines:
+  config: configs/anonymizer/baselines.yaml
+cgan:
+  config: configs/anonymizer/cgan_alpha.yaml
+  checkpoint: checkpoints/anonymizer/cgan_alpha_v1/best.pt
+  calibration_path: checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt
+  alpha: 0.5
+  device: cuda
+benchmark:
+  samples: 384
+  warmup_batches: 5
+  measured_batches: 20
+  pipeline_batches: 5
+  batch_sizes: [1, 96]
+  png_compress_level: 3
+output:
+  report: outputs/reports/quality/m2_latency_canvas256_v1.json
+  table: outputs/reports/quality/m2_latency_canvas256_v1.csv
