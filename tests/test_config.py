@@ -21,6 +21,7 @@ RUNTIME_CONFIGS = {
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2.yaml": "joint_eval",
+    "configs/eval/joint_cgan_alpha_v2_ada_base.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_cap05.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_slow.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_off.yaml": "joint_eval",
