@@ -18,6 +18,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v2_ada_cap05.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v2_ada_slow.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v2_ada_off.yaml": "cgan",
+    "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2.yaml": "joint_eval",
@@ -26,9 +27,11 @@ RUNTIME_CONFIGS = {
     "configs/eval/joint_cgan_alpha_v2_ada_slow.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_off.yaml": "joint_eval",
     "configs/eval/joint_pareto.yaml": "joint_eval",
+    "configs/eval/joint_controlnet_v1.yaml": "joint_eval",
     "configs/eval/quality.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v2.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v2_ada.yaml": "quality_eval",
+    "configs/eval/quality_controlnet_v1.yaml": "quality_eval",
     "configs/eval/latency.yaml": "latency_benchmark",
 }
 

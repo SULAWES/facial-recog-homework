@@ -413,8 +413,8 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     )
     details = [original_details]
     rows = [original_row]
-    cgan_strengths: list[float] = []
-    cgan_cosines: list[np.ndarray] = []
+    generated_strengths: dict[str, list[float]] = {"cgan": [], "controlnet": []}
+    generated_cosines: dict[str, list[np.ndarray]] = {"cgan": [], "controlnet": []}
     anonymized_root = project_path(config["anonymized"]["root"], root)
     for run_name in config["anonymized"]["runs"]:
         run_root = anonymized_root / run_name
@@ -459,20 +459,24 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         )
         details.append(run_details)
         rows.append(run_row)
-        if str(manifest["method"]) == "cgan":
-            cgan_strengths.append(float(manifest["strength"]))
-            cgan_cosines.append(run_cosines)
+        method = str(manifest["method"])
+        if method in generated_strengths:
+            generated_strengths[method].append(float(manifest["strength"]))
+            generated_cosines[method].append(run_cosines)
     anonymized_rows = rows[1:]
     for row, flag in zip(anonymized_rows, pareto_frontier_flags(anonymized_rows), strict=True):
         row["pareto"] = flag
     for detail, row in zip(details[1:], anonymized_rows, strict=True):
         detail["pareto"] = row["pareto"]
-    alpha_monotonicity = None
-    if len(cgan_strengths) >= 3:
-        alpha_monotonicity = monotonic_decrease_summary(
-            np.asarray(cgan_strengths),
-            np.stack(cgan_cosines),
+    strength_monotonicity = {
+        method: monotonic_decrease_summary(
+            np.asarray(generated_strengths[method]),
+            np.stack(generated_cosines[method]),
         )
+        for method in generated_strengths
+        if len(generated_strengths[method]) >= 3
+    }
+    alpha_monotonicity = strength_monotonicity.get("cgan")
     output = config["output"]
     write_joint_table(project_path(output["table"], root), rows)
     plot_privacy_utility(project_path(output["plot"], root), rows)
@@ -497,6 +501,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "runs": details,
         "pareto_runs": [row["run"] for row in anonymized_rows if row["pareto"]],
         "alpha_monotonicity": alpha_monotonicity,
+        "strength_monotonicity": strength_monotonicity,
         "table": str(project_path(output["table"], root)),
         "plot": str(project_path(output["plot"], root)),
     }

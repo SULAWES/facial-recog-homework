@@ -1,0 +1,32 @@
+experiment: M2-Core-2-ControlNet-v1-quality
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: test
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size: [256, 256]
+  reference_cache: outputs/cache/pins_test_canvas256
+detection:
+  model_asset: checkpoints/external/mediapipe/face_landmarker.task
+  min_face_detection_confidence: 0.5
+  min_face_presence_confidence: 0.5
+  face_box_expand: 0.08
+  workers: 16
+  cache_root: outputs/reports/quality/detection_geometry_controlnet_v1
+  failure_examples: 20
+fid:
+  device: cuda
+  batch_size: 64
+  workers: 16
+  mode: clean
+runs:
+  - {name: controlnet_strength0, method: controlnet, strength: 0.0, root: outputs/anonymized_controlnet_v1/controlnet_strength0}
+  - {name: controlnet_strength0p25, method: controlnet, strength: 0.25, root: outputs/anonymized_controlnet_v1/controlnet_strength0p25}
+  - {name: controlnet_strength0p5, method: controlnet, strength: 0.5, root: outputs/anonymized_controlnet_v1/controlnet_strength0p5}
+  - {name: controlnet_strength0p75, method: controlnet, strength: 0.75, root: outputs/anonymized_controlnet_v1/controlnet_strength0p75}
+  - {name: controlnet_strength1, method: controlnet, strength: 1.0, root: outputs/anonymized_controlnet_v1/controlnet_strength1}
+output:
+  report: outputs/reports/quality/m2_core2_controlnet_v1.json
+  table: outputs/reports/quality/m2_core2_controlnet_v1.csv

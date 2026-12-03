@@ -15,6 +15,7 @@ RuntimeConfigKind = Literal[
     "quality_eval",
     "latency_benchmark",
     "cgan",
+    "controlnet",
 ]
 
 
@@ -521,7 +522,7 @@ def _validate_quality_eval(config: dict[str, Any]) -> None:
             raise ValueError(f"quality_eval.runs[{index}].name must be a non-empty string")
         names.append(run["name"])
         _choice(
-            run["method"], {"gaussian", "mosaic", "cgan"},
+            run["method"], {"gaussian", "mosaic", "cgan", "controlnet"},
             f"quality_eval.runs[{index}].method",
         )
         _positive(
@@ -808,6 +809,178 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         raise ValueError("cgan.output.png_compress_level must be within [0, 9]")
 
 
+def _validate_controlnet(config: dict[str, Any]) -> None:
+    _exact_keys(
+        config,
+        {
+            "experiment",
+            "seed",
+            "precision",
+            "data",
+            "model",
+            "training",
+            "optimizer",
+            "sampling",
+            "composition",
+            "output",
+        },
+        "controlnet config",
+    )
+    _choice(config["precision"], {"fp16", "bf16"}, "controlnet.precision")
+    data = _exact_keys(
+        config["data"],
+        {
+            "input_root",
+            "manifest",
+            "geometry_root",
+            "train_split",
+            "validation_size",
+            "missing_geometry",
+            "coordinate_space",
+            "canvas_size",
+            "diffusion_size",
+        },
+        "controlnet.data",
+    )
+    _positive_integer(data["validation_size"], "controlnet.data.validation_size")
+    _choice(data["missing_geometry"], {"skip", "error"}, "controlnet.data.missing_geometry")
+    _choice(
+        data["coordinate_space"], {"geometry_canvas"}, "controlnet.data.coordinate_space"
+    )
+    canvas_width, canvas_height = _size_pair(
+        data["canvas_size"], "controlnet.data.canvas_size"
+    )
+    diffusion_width, diffusion_height = _size_pair(
+        data["diffusion_size"], "controlnet.data.diffusion_size"
+    )
+    if canvas_width != canvas_height or diffusion_width != diffusion_height:
+        raise ValueError("controlnet image sizes must be square")
+    if diffusion_width % 8:
+        raise ValueError("controlnet.data.diffusion_size must be divisible by 8")
+    model = _exact_keys(
+        config["model"],
+        {
+            "pretrained_model_path",
+            "prompt",
+            "negative_prompt",
+            "conditioning_channels",
+        },
+        "controlnet.model",
+    )
+    for key in ("pretrained_model_path", "prompt", "negative_prompt"):
+        if not isinstance(model[key], str) or (key != "negative_prompt" and not model[key]):
+            raise ValueError(f"controlnet.model.{key} must be a valid string")
+    _positive_integer(model["conditioning_channels"], "controlnet.model.conditioning_channels")
+    training = _exact_keys(
+        config["training"],
+        {
+            "epochs",
+            "batch_size",
+            "validation_batch_size",
+            "workers",
+            "gradient_accumulation_steps",
+            "gradient_clip_norm",
+            "gradient_checkpointing",
+            "caption_dropout_probability",
+            "inner_face_loss_weight",
+            "validation_batches",
+        },
+        "controlnet.training",
+    )
+    for key in ("epochs", "batch_size", "validation_batch_size", "gradient_accumulation_steps"):
+        _positive_integer(training[key], f"controlnet.training.{key}")
+    for key in ("workers", "validation_batches"):
+        _positive_integer(training[key], f"controlnet.training.{key}", allow_zero=True)
+    _positive(training["gradient_clip_norm"], "controlnet.training.gradient_clip_norm")
+    _positive(
+        training["inner_face_loss_weight"],
+        "controlnet.training.inner_face_loss_weight",
+        allow_zero=True,
+    )
+    _probability(
+        training["caption_dropout_probability"],
+        "controlnet.training.caption_dropout_probability",
+    )
+    if not isinstance(training["gradient_checkpointing"], bool):
+        raise ValueError("controlnet.training.gradient_checkpointing must be boolean")
+    optimizer = _exact_keys(
+        config["optimizer"],
+        {"name", "lr", "betas", "weight_decay", "warmup_steps"},
+        "controlnet.optimizer",
+    )
+    _choice(optimizer["name"], {"adamw"}, "controlnet.optimizer.name")
+    _positive(optimizer["lr"], "controlnet.optimizer.lr")
+    _positive(optimizer["weight_decay"], "controlnet.optimizer.weight_decay", allow_zero=True)
+    _positive_integer(
+        optimizer["warmup_steps"], "controlnet.optimizer.warmup_steps", allow_zero=True
+    )
+    betas = optimizer["betas"]
+    if not isinstance(betas, list) or len(betas) != 2:
+        raise ValueError("controlnet.optimizer.betas must contain two values")
+    for beta in betas:
+        if _probability(beta, "controlnet.optimizer.betas") >= 1:
+            raise ValueError("controlnet.optimizer.betas values must be below one")
+    sampling = _exact_keys(
+        config["sampling"],
+        {
+            "scheduler",
+            "num_inference_steps",
+            "guidance_scale",
+            "controlnet_conditioning_scale",
+            "eta",
+            "strengths",
+        },
+        "controlnet.sampling",
+    )
+    _choice(sampling["scheduler"], {"ddim"}, "controlnet.sampling.scheduler")
+    _positive_integer(
+        sampling["num_inference_steps"], "controlnet.sampling.num_inference_steps"
+    )
+    _positive(sampling["guidance_scale"], "controlnet.sampling.guidance_scale")
+    _positive(
+        sampling["controlnet_conditioning_scale"],
+        "controlnet.sampling.controlnet_conditioning_scale",
+        allow_zero=True,
+    )
+    _positive(sampling["eta"], "controlnet.sampling.eta", allow_zero=True)
+    strengths = sampling["strengths"]
+    if not isinstance(strengths, list) or not strengths:
+        raise ValueError("controlnet.sampling.strengths must be a non-empty list")
+    for value in strengths:
+        _probability(value, "controlnet.sampling.strengths")
+    if len(set(float(value) for value in strengths)) != len(strengths):
+        raise ValueError("controlnet.sampling.strengths must not contain duplicates")
+    composition = _exact_keys(
+        config["composition"],
+        {"align_color", "mask_feather_radius", "contour_dilation"},
+        "controlnet.composition",
+    )
+    if not isinstance(composition["align_color"], bool):
+        raise ValueError("controlnet.composition.align_color must be boolean")
+    _positive(
+        composition["mask_feather_radius"],
+        "controlnet.composition.mask_feather_radius",
+        allow_zero=True,
+    )
+    _positive_integer(
+        composition["contour_dilation"],
+        "controlnet.composition.contour_dilation",
+        allow_zero=True,
+    )
+    output = _exact_keys(
+        config["output"],
+        {"checkpoint_dir", "inference_root", "png_compress_level"},
+        "controlnet.output",
+    )
+    compression = _positive(
+        output["png_compress_level"],
+        "controlnet.output.png_compress_level",
+        allow_zero=True,
+    )
+    if compression > 9:
+        raise ValueError("controlnet.output.png_compress_level must be within [0, 9]")
+
+
 _VALIDATORS = {
     "data": _validate_data,
     "face_id": _validate_face_id,
@@ -818,6 +991,7 @@ _VALIDATORS = {
     "quality_eval": _validate_quality_eval,
     "latency_benchmark": _validate_latency_benchmark,
     "cgan": _validate_cgan,
+    "controlnet": _validate_controlnet,
 }
 
 
