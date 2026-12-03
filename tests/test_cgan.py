@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 
 from facial_recog.datasets.anonymizer import affine_theta_from_five_points
@@ -9,6 +10,7 @@ from facial_recog.models.anonymizer.cgan import (
     select_proxy_embeddings,
     spherical_interpolate,
 )
+from facial_recog.trainers.cgan import masked_reconstruction_per_sample
 
 
 def test_slerp_preserves_unit_endpoints() -> None:
@@ -67,3 +69,21 @@ def test_auxiliary_affine_is_identity_for_equally_scaled_canonical_points() -> N
         dtype=np.float32,
     )
     np.testing.assert_allclose(theta, expected, atol=1e-5)
+
+
+def test_masked_reconstruction_is_invariant_to_unmasked_canvas_area() -> None:
+    target = torch.zeros(2, 3, 8, 8)
+    prediction = target.clone()
+    mask = torch.zeros(2, 1, 8, 8)
+    mask[0, :, 2:6, 2:6] = 1.0
+    mask[1, :, 3:5, 3:5] = 1.0
+    prediction[0, :, 2:6, 2:6] = 0.25
+    prediction[1, :, 3:5, 3:5] = 0.25
+    loss = masked_reconstruction_per_sample(prediction, target, mask)
+    torch.testing.assert_close(loss, torch.full((2,), 0.25))
+
+
+def test_masked_reconstruction_rejects_invalid_mask_shape() -> None:
+    image = torch.zeros(1, 3, 8, 8)
+    with pytest.raises(ValueError, match="Nx1xHxW"):
+        masked_reconstruction_per_sample(image, image, torch.zeros(1, 3, 8, 8))

@@ -25,6 +25,25 @@ from facial_recog.models.anonymizer.cgan import (
 )
 
 
+def masked_reconstruction_per_sample(
+    prediction: Tensor,
+    target: Tensor,
+    mask: Tensor,
+    *,
+    epsilon: float = 1e-6,
+) -> Tensor:
+    """Return per-image L1 normalized by valid soft-mask pixels and RGB channels."""
+    if prediction.shape != target.shape:
+        raise ValueError("Prediction and target must have identical shapes")
+    if mask.ndim != 4 or mask.shape[0] != prediction.shape[0] or mask.shape[1] != 1:
+        raise ValueError("Reconstruction mask must have shape Nx1xHxW")
+    if mask.shape[2:] != prediction.shape[2:]:
+        raise ValueError("Reconstruction mask spatial size must match the images")
+    weighted_error = (prediction - target).abs() * mask
+    denominator = mask.sum(dim=(1, 2, 3)) * prediction.shape[1]
+    return weighted_error.sum(dim=(1, 2, 3)) / denominator.clamp_min(epsilon)
+
+
 class ConditionalGANTrainer:
     """Hinge-GAN loop whose identity and utility losses see the final composite image."""
 
@@ -121,6 +140,7 @@ class ConditionalGANTrainer:
         self,
         final: Tensor,
         original: Tensor,
+        reconstruction_mask: Tensor,
         contour: Tensor,
         theta: Tensor,
         original_embedding: Tensor,
@@ -140,7 +160,11 @@ class ConditionalGANTrainer:
         else:
             push = final.new_zeros(())
         expression = expression_gradient_loss(final, original, contour)
-        reconstruction_per_sample = (final - original).abs().mean(dim=(1, 2, 3))
+        reconstruction_per_sample = masked_reconstruction_per_sample(
+            final,
+            original,
+            reconstruction_mask,
+        )
         self_reconstruction = alpha <= 1e-6
         if bool(self_reconstruction.any()):
             reconstruction = reconstruction_per_sample[self_reconstruction].mean()
@@ -255,6 +279,7 @@ class ConditionalGANTrainer:
                 losses = self._generator_losses(
                     final,
                     original,
+                    soft_mask,
                     contour,
                     theta,
                     original_embedding,
@@ -342,6 +367,7 @@ class ConditionalGANTrainer:
                 losses = self._generator_losses(
                     final,
                     original,
+                    soft_mask,
                     contour,
                     theta,
                     original_embedding,
