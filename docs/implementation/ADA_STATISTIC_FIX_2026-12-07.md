@@ -28,7 +28,11 @@ r_t = E[sign(D_train)]
 
 - 旧 checkpoint 可以继续只读生成，但不能续训；
 - “cap05 最均衡”等 ADA 结论降级为 legacy 观察，不再作为当前推荐；
-- 正式报告前需要从随机初始化重新训练 v3，至少重跑 corrected base；若要比较上限和速度，还需按相同统计定义重跑 cap/slow/off。
+- corrected base 已从随机初始化完成 v3 重训和三点评测；若要重新比较上限和速度，仍需按相同统计定义重跑 cap/slow/off。
+
+## 修复后验证
+
+2026-12-09 在 RTX 4080 SUPER 32G 上完成 30 轮 v3 训练。best epoch 26 的 Val total 为 `6.8521`，最终 ADA 概率为 `0.5737`；旧 v2 分别为 `6.8442` 和 `0.9984`。Pins Test 三点评测显示隐私与效用仅小幅波动，主要变化是 ADA 轨迹恢复到合理范围，而非性能显著提升。完整数字见 [`M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md`](M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md)。
 
 ## 新产物边界
 

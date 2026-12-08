@@ -141,5 +141,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - PatchGAN 修复口径为：先把每张图的空间 logits 求均值，再取 sign；在 `ada_interval` 内累计全部真实图像后与目标比较。
 - 调节步长改用窗口实际样本数，目标相等时不调整；checkpoint 新增统计版本和累计状态，旧 checkpoint 明确禁止续训。
 - 新增 `cgan_alpha_v3_ada_statfix.yaml` 和独立输出目录，避免覆盖 v1/v2 历史产物。旧 ADA 消融排序降级为 legacy 观察，正式报告前需从随机初始化重训。
+- 2026-12-09 在 RTX 4080 SUPER 32G 上完成 v3 30 轮重训；best epoch 26，Val total 6.8521，最终 ADA 0.5737。batch 96 无 OOM，Ruff 通过，全量测试 83 passed。
+- Pins Test 生成 alpha=0/0.5/1 三档共 7,755 张并完成冻结 M1/M3 联合评测。相对旧 v2，alpha=1 Top-1 仅降低 0.27 pp、ECR 降低 0.39 pp；三点逐样本单调率提高 1.20 pp，确认没有显著性能跃升。
 
-完整影响说明见 `ADA_STATISTIC_FIX_2026-12-07.md`。
+完整影响说明见 `ADA_STATISTIC_FIX_2026-12-07.md`，修复后结果见 `M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md`。
