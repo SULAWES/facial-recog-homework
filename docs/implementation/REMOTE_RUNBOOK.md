@@ -105,13 +105,15 @@ fr-generate-baseline
 # 冻结 scratch 评测器，汇总 8 档结果并生成 JSON/CSV/Pareto PNG
 fr-eval-joint --config configs/eval/joint_pareto.yaml
 
-# M2-Core-1：校准、训练并用 best checkpoint 生成五档连续强度结果
-fr-train-cgan --config configs/anonymizer/cgan_alpha.yaml
+# M2-Core-1：按修复后的 ADA 符号统计从头训练，并生成、评测 11 档结果
+fr-train-cgan --config configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml
 fr-generate-cgan \
-  --checkpoint checkpoints/anonymizer/cgan_alpha_v1/best.pt \
+  --config configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml \
+  --checkpoint checkpoints/anonymizer/cgan_alpha_v3_ada_statfix/best.pt \
   --calibration-path checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt \
   --batch-size 96 --workers 16
-fr-eval-joint --config configs/eval/joint_cgan_alpha.yaml
+fr-eval-joint --config configs/eval/joint_cgan_alpha_v3_ada_statfix.yaml
+fr-eval-quality --config configs/eval/quality_cgan_alpha_v3_ada_statfix.yaml
 
 # M2-Core-2：冻结 SD v1.5 主干训练 ControlNet，生成五档掩码重绘结果
 /root/miniconda3/bin/python -m pip install -e '.[diffusion]'
