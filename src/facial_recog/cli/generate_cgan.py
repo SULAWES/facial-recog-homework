@@ -192,7 +192,9 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate final PNGs with M2-Core-1")
-    parser.add_argument("--config", default="configs/anonymizer/cgan_alpha.yaml")
+    parser.add_argument(
+        "--config", default="configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml"
+    )
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--calibration-path", default=None)

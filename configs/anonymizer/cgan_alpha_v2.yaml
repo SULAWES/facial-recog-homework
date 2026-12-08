@@ -59,6 +59,7 @@ composition:
 augmentation:
   horizontal_flip_probability: 0.5
 ada:
+  statistic: image_mean_real_logit_sign
   initial_probability: 0.0
   maximum_probability: 1.0
   target: 0.6

@@ -310,6 +310,8 @@ def train(args: argparse.Namespace) -> None:
         metadata={
             "experiment": config["experiment"],
             "config": str(args.config),
+            "ada_statistic": str(ada["statistic"]),
+            "ada_target": float(ada["target"]),
             "calibration_path": str(calibration_path),
             "train_samples": len(train_data),
             "validation_samples": len(validation_data),
@@ -319,7 +321,9 @@ def train(args: argparse.Namespace) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train the M2-Core-1 continuous-alpha cGAN")
-    parser.add_argument("--config", default="configs/anonymizer/cgan_alpha.yaml")
+    parser.add_argument(
+        "--config", default="configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml"
+    )
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--checkpoint-dir", default=None)
     parser.add_argument("--calibration-path", default=None)

@@ -766,6 +766,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
     ada = _exact_keys(
         config["ada"],
         {
+            "statistic",
             "initial_probability",
             "maximum_probability",
             "target",
@@ -776,14 +777,23 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         },
         "cgan.ada",
     )
+    _choice(
+        ada["statistic"],
+        {"image_mean_real_logit_sign"},
+        "cgan.ada.statistic",
+    )
     for key in (
         "initial_probability",
         "maximum_probability",
-        "target",
         "brightness",
         "contrast",
     ):
         _probability(ada[key], f"cgan.ada.{key}")
+    target = ada["target"]
+    if isinstance(target, bool) or not isinstance(target, (int, float)):
+        raise ValueError("cgan.ada.target must be numeric")
+    if not -1.0 <= float(target) <= 1.0:
+        raise ValueError("cgan.ada.target must be within [-1, 1]")
     if float(ada["initial_probability"]) > float(ada["maximum_probability"]):
         raise ValueError(
             "cgan.ada.initial_probability must not exceed maximum_probability"

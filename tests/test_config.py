@@ -18,6 +18,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v2_ada_cap05.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v2_ada_slow.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v2_ada_off.yaml": "cgan",
+    "configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml": "cgan",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
@@ -26,11 +27,13 @@ RUNTIME_CONFIGS = {
     "configs/eval/joint_cgan_alpha_v2_ada_cap05.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_slow.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_off.yaml": "joint_eval",
+    "configs/eval/joint_cgan_alpha_v3_ada_statfix.yaml": "joint_eval",
     "configs/eval/joint_pareto.yaml": "joint_eval",
     "configs/eval/joint_controlnet_v1.yaml": "joint_eval",
     "configs/eval/quality.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v2.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v2_ada.yaml": "quality_eval",
+    "configs/eval/quality_cgan_alpha_v3_ada_statfix.yaml": "quality_eval",
     "configs/eval/quality_controlnet_v1.yaml": "quality_eval",
     "configs/eval/latency.yaml": "latency_benchmark",
 }
@@ -71,3 +74,28 @@ def test_runtime_config_rejects_unsupported_declared_component(tmp_path: Path) -
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
     with pytest.raises(ValueError, match="face_id.optimizer.name"):
         load_runtime_config(path, "face_id")
+
+
+def test_cgan_ada_target_uses_signed_statistic_range(tmp_path: Path) -> None:
+    config = deepcopy(load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml"))
+    config["ada"]["target"] = -0.5
+    path = tmp_path / "signed_target.yaml"
+    import yaml
+
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert load_runtime_config(path, "cgan")["ada"]["target"] == -0.5
+    config["ada"]["target"] = -1.1
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"\[-1, 1\]"):
+        load_runtime_config(path, "cgan")
+
+
+def test_cgan_rejects_unknown_ada_statistic(tmp_path: Path) -> None:
+    config = deepcopy(load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml"))
+    config["ada"]["statistic"] = "positive_fraction"
+    path = tmp_path / "wrong_statistic.yaml"
+    import yaml
+
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="cgan.ada.statistic"):
+        load_runtime_config(path, "cgan")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,22 @@ from facial_recog.models.anonymizer.cgan import (
     select_proxy_embeddings,
     spherical_interpolate,
 )
+
+ADA_STATISTIC_DEFINITION = "image_mean_real_logit_sign"
+ADA_STATE_VERSION = 2
+
+
+def ada_real_signs(real_logits: Tensor) -> Tensor:
+    """Return one StyleGAN2-ADA real-logit sign per image.
+
+    PatchGAN emits a spatial logit map, whereas the original ADA discriminator emits
+    one scalar per image. Reduce each map to an image-level score before taking its
+    sign so the configured target remains on the documented [-1, 1] scale.
+    """
+    if real_logits.ndim == 0 or real_logits.shape[0] == 0:
+        raise ValueError("real_logits must contain a non-empty batch")
+    image_logits = real_logits.detach().float().reshape(real_logits.shape[0], -1).mean(dim=1)
+    return image_logits.sign()
 
 
 def masked_reconstruction_per_sample(
@@ -113,6 +130,9 @@ class ConditionalGANTrainer:
         self.ada_speed_kimg = ada_speed_kimg
         self.ada_brightness = ada_brightness
         self.ada_contrast = ada_contrast
+        self.ada_sign_sum = torch.zeros((), device=device, dtype=torch.float32)
+        self.ada_sign_count = 0
+        self.ada_last_statistic: float | None = None
         self.global_step = 0
         self.start_epoch = 1
         self.best_validation_loss = float("inf")
@@ -190,18 +210,27 @@ class ConditionalGANTrainer:
             "source_cosine": source_similarity.mean(),
         }
 
-    def _update_ada(self, real_logits: Tensor, batch_size: int) -> None:
-        if self.ada_interval <= 0 or self.global_step % self.ada_interval != 0:
+    def _update_ada(self, real_logits: Tensor) -> None:
+        if self.ada_interval <= 0:
             return
-        real_sign = float((real_logits.detach() > 0).float().mean())
-        direction = 1.0 if real_sign > self.ada_target else -1.0
-        adjustment = direction * (
-            batch_size * self.ada_interval / (self.ada_speed_kimg * 1000.0)
-        )
+        signs = ada_real_signs(real_logits)
+        self.ada_sign_sum.add_(signs.sum())
+        self.ada_sign_count += signs.numel()
+        if self.global_step % self.ada_interval != 0:
+            return
+        real_sign = float((self.ada_sign_sum / self.ada_sign_count).item())
+        if math.isclose(real_sign, self.ada_target, rel_tol=0.0, abs_tol=1e-6):
+            direction = 0.0
+        else:
+            direction = 1.0 if real_sign > self.ada_target else -1.0
+        adjustment = direction * (self.ada_sign_count / (self.ada_speed_kimg * 1000.0))
         self.ada_probability = min(
             self.ada_maximum_probability,
             max(0.0, self.ada_probability + adjustment),
         )
+        self.ada_last_statistic = real_sign
+        self.ada_sign_sum.zero_()
+        self.ada_sign_count = 0
 
     def run_train_epoch(self, loader: DataLoader) -> dict[str, float]:
         self.generator.train()
@@ -300,7 +329,7 @@ class ConditionalGANTrainer:
             self._set_requires_grad(self.discriminator, True)
 
             self.global_step += 1
-            self._update_ada(real_logits, batch_size)
+            self._update_ada(real_logits)
             metrics = {
                 "discriminator": discriminator_loss,
                 **losses,
@@ -317,12 +346,15 @@ class ConditionalGANTrainer:
                     f"d={sums['discriminator'] / samples:.4f} "
                     f"samples_per_second={samples / elapsed:.1f}"
                 )
-        return {
+        result = {
             **{name: value / samples for name, value in sums.items()},
             "samples": float(samples),
             "seconds": time.perf_counter() - started,
             "ada_probability": self.ada_probability,
         }
+        if self.ada_last_statistic is not None:
+            result["ada_real_sign"] = self.ada_last_statistic
+        return result
 
     @torch.inference_mode()
     def run_validation(self, loader: DataLoader) -> dict[str, float]:
@@ -400,6 +432,11 @@ class ConditionalGANTrainer:
             "discriminator_scheduler": self.discriminator_scheduler.state_dict(),
             "best_validation_loss": self.best_validation_loss,
             "ada_probability": self.ada_probability,
+            "ada_statistic_definition": ADA_STATISTIC_DEFINITION,
+            "ada_state_version": ADA_STATE_VERSION,
+            "ada_sign_sum": float(self.ada_sign_sum.item()),
+            "ada_sign_count": self.ada_sign_count,
+            "ada_last_statistic": self.ada_last_statistic,
             "global_step": self.global_step,
             "metadata": metadata,
         }
@@ -449,6 +486,16 @@ class ConditionalGANTrainer:
 
     def resume(self, path: str | Path) -> None:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+        statistic_definition = checkpoint.get("ada_statistic_definition")
+        state_version = checkpoint.get("ada_state_version")
+        if (
+            statistic_definition != ADA_STATISTIC_DEFINITION
+            or state_version != ADA_STATE_VERSION
+        ):
+            raise ValueError(
+                "Checkpoint uses the legacy ADA positive-rate statistic; restart training "
+                "with the corrected signed statistic instead of resuming it"
+            )
         self.generator.load_state_dict(checkpoint["generator"])
         self.discriminator.load_state_dict(checkpoint["discriminator"])
         self.generator_optimizer.load_state_dict(checkpoint["generator_optimizer"])
@@ -458,6 +505,10 @@ class ConditionalGANTrainer:
         self.start_epoch = int(checkpoint["epoch"]) + 1
         self.best_validation_loss = float(checkpoint["best_validation_loss"])
         self.ada_probability = float(checkpoint["ada_probability"])
+        self.ada_sign_sum.fill_(float(checkpoint["ada_sign_sum"]))
+        self.ada_sign_count = int(checkpoint["ada_sign_count"])
+        value = checkpoint["ada_last_statistic"]
+        self.ada_last_statistic = None if value is None else float(value)
         self.global_step = int(checkpoint["global_step"])
         history_path = Path(path).with_name("history.json")
         if history_path.is_file():
@@ -499,6 +550,11 @@ class ConditionalGANTrainer:
                 torch.save(state, self.checkpoint_dir / "best.pt")
             torch.save(state, self.checkpoint_dir / "last.pt")
             write_json(self.checkpoint_dir / "history.json", self.history)
+            ada_statistic = (
+                f" ada_stat={train_metrics['ada_real_sign']:.4f}"
+                if "ada_real_sign" in train_metrics
+                else ""
+            )
             print(
                 f"epoch={epoch}/{epochs} "
                 f"g={train_metrics['total']:.4f} d={train_metrics['discriminator']:.4f} "
@@ -506,6 +562,6 @@ class ConditionalGANTrainer:
                 f"rec={train_metrics['reconstruction']:.4f} "
                 f"val={validation_metrics['total']:.4f} "
                 f"target_cos={validation_metrics['target_cosine']:.4f} "
-                f"ada={self.ada_probability:.4f}"
+                f"ada={self.ada_probability:.4f}{ada_statistic}"
             )
         return self.history
