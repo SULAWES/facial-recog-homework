@@ -3,7 +3,7 @@
 Both models consume the exact same identity condition tensor. v4's historical
 random proxy policy is explicitly overridden only for this controlled evaluation.
 Also supports v5 best/last with identical inputs and separate checkpoint hashes.
-The v5-v6 comparison includes both best and last from each training run.
+The v5-v6 and v6-v7 comparisons include both best and last from each training run.
 AU is measured on PNG pixels with the training teacher, not independent labels.
 """
 
@@ -40,6 +40,8 @@ from facial_recog.models.anonymizer.protocol import (
     conditioning_contract,
     evaluation_contract,
     render_cgan,
+    uses_au_condition,
+    uses_spatial_au,
 )
 from facial_recog.trainers.cgan import ADA_STATE_VERSION, ADA_STATISTIC_DEFINITION
 
@@ -47,6 +49,7 @@ CONFIGS = {
     "v4": "configs/anonymizer/cgan_alpha_v4_au.yaml",
     "v5": "configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml",
     "v6": "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml",
+    "v7": "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml",
 }
 
 
@@ -78,17 +81,17 @@ def finite_tree(value, location="root") -> None:
 
 def model_contract(config):
     return conditioning_contract(
-        12 if config["model"]["generator"] == "conditional_unet_adain_au" else 0,
+        12 if uses_au_condition(config) else 0,
         config["losses"].get("expression_scope", "all"),
         evaluation_contract(config),
         expression_weight=float(config["losses"]["expression_weight"]),
         expression_decay=config["losses"].get("expression_decay"),
+        spatial_au=uses_spatial_au(config),
     )
 
 
-def audit(root, configs, teacher, report_root):
-    report = {"verification_commit": git_commit(root), "versions": {}}
-    if "v6" in configs:
+def verify_training_setup(configs):
+    if "v5" in configs and "v6" in configs:
         base, candidate = configs["v5"], configs["v6"]
         for key in base:
             if key not in {"experiment", "losses", "output"}:
@@ -96,6 +99,21 @@ def audit(root, configs, teacher, report_root):
         for key, value in base["losses"].items():
             if key != "expression_scope":
                 require(value == candidate["losses"][key], f"Uncontrolled loss change: {key}")
+    if "v6" in configs and "v7" in configs:
+        base, candidate = configs["v6"], configs["v7"]
+        require(base.keys() == candidate.keys(), "v6/v7 configuration fields differ")
+        for key in base:
+            if key not in {"experiment", "model", "output"}:
+                require(base[key] == candidate[key], f"v6/v7 training setup differs: {key}")
+        require(base["model"].keys() == candidate["model"].keys(), "Model fields differ")
+        for key, value in base["model"].items():
+            if key != "generator":
+                require(value == candidate["model"][key], f"Uncontrolled model change: {key}")
+
+
+def audit(root, configs, teacher, report_root):
+    report = {"verification_commit": git_commit(root), "versions": {}}
+    verify_training_setup(configs)
     for version, config in configs.items():
         directory = root / config["output"]["checkpoint_dir"]
         history = json.loads((directory / "history.json").read_text())
@@ -208,8 +226,8 @@ def audit(root, configs, teacher, report_root):
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
-        if version == "v6":
-            run_root = root / "outputs/reports/validation/cgan_v6_training"
+        if version in {"v6", "v7"}:
+            run_root = root / f"outputs/reports/validation/cgan_{version}_training"
             start = json.loads((run_root / "training_start.json").read_text())
             ended = json.loads((run_root / "process_exit.json").read_text())
             require(ended["exit_code"] == 0 and ended["status"] == "completed", "Training failed")
@@ -250,7 +268,7 @@ def au_comparisons(arrays, runs, alphas):
 
 @torch.inference_mode()
 def generate(args, root, configs, teacher, audit_report, runs):
-    config = configs["v5"]
+    config = next(iter(configs.values()))
     for settings in configs.values():
         for key in ("aux_identity", "aux_au", "composition", "precision"):
             require(settings[key] == config[key], f"Unpaired setting: {key}")
@@ -277,6 +295,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
         mask_feather_radius=composition["mask_feather_radius"],
         contour_dilation=composition["contour_dilation"],
         include_au_geometry=True,
+        include_au_regions=any(uses_spatial_au(settings) for settings in configs.values()),
         missing_geometry="skip",
         limit=args.limit,
     )
@@ -487,7 +506,9 @@ def generate(args, root, configs, teacher, audit_report, runs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", default=".")
-    parser.add_argument("--comparison", choices=("v4-v5", "v5-best-last", "v5-v6"), default="v4-v5")
+    parser.add_argument(
+        "--comparison", choices=("v4-v5", "v5-best-last", "v5-v6", "v6-v7"), default="v4-v5"
+    )
     parser.add_argument("--output-root")
     parser.add_argument("--report-root")
     parser.add_argument("--batch-size", type=int, default=96)
@@ -505,10 +526,10 @@ def main():
     else:
         runs = {
             f"{version}_{name}": (version, name)
-            for version in ("v5", "v6")
+            for version in args.comparison.split("-")
             for name in ("best", "last")
         }
-        directory = "cgan_v5_v6_paired"
+        directory = "cgan_" + args.comparison.replace("-", "_") + "_paired"
     args.output_root = args.output_root or f"outputs/anonymized_{directory}"
     args.report_root = args.report_root or f"outputs/reports/validation/{directory}"
     root = Path(args.project_root).resolve()
@@ -519,7 +540,7 @@ def main():
         for key, value in CONFIGS.items()
         if key in versions
     }
-    au = configs["v5"]["aux_au"]
+    au = next(iter(configs.values()))["aux_au"]
     teacher = LibreFaceAUTeacher(root / au["checkpoint"], au["checkpoint_sha256"])
     result = audit(root, configs, teacher, root / args.report_root)
     if not args.audit_only:

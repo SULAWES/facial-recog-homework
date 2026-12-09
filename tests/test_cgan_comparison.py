@@ -57,3 +57,29 @@ def test_paired_evaluation_uses_v6_decay_contract_and_preserves_v5():
         "power": 2.0,
         "reduction": "per_image_contour_pixels_then_batch_mean",
     }
+
+
+def test_spatial_comparison_preserves_raw_au_and_contour_contract():
+    configs = {v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "v7")}
+    PAIRED.verify_training_setup(configs)
+    previous = PAIRED.model_contract(configs["v6"])
+    spatial = PAIRED.model_contract(configs["v7"])
+    assert spatial["version"] == 3
+    assert spatial["au_input_dim"] == 12
+    assert spatial["au_input"] == "detached_original_raw"
+    assert spatial["modulation"] == "identity_global_adain_au_regional"
+    assert spatial["spatial_au"]["injection"] == "five_decoder_layers_only"
+    assert spatial["expression_loss"] == previous["expression_loss"]
+    assert spatial["evaluation"] == previous["evaluation"]
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("model", "generator_base_channels", 64),
+    ("losses", "au_weight", 9.0),
+    ("evaluation", "proxy_seed", 999),
+])
+def test_spatial_comparison_rejects_uncontrolled_changes(section, key, value):
+    configs = {v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "v7")}
+    configs["v7"][section][key] = value
+    with pytest.raises(ValueError, match="change|differs"):
+        PAIRED.verify_training_setup(configs)
