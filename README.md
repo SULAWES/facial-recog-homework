@@ -3,9 +3,8 @@
 本仓库按照 [`docs/proposals/技术方案_v2.md`](docs/proposals/技术方案_v2.md) 实现课程大作业。工程严格拆分训练、离线生成与只读评测；数据、检查点和输出不纳入 Git。
 
 实施记录见 [`docs/implementation/`](docs/implementation/README.md)，当前进度以
-[`STATUS_2026-12-03.md`](docs/implementation/STATUS_2026-12-03.md) 为准。
-M2-Core-1 的详细验收分析见
-[`M2_CORE1_ANALYSIS_2026-12-03.md`](docs/implementation/M2_CORE1_ANALYSIS_2026-12-03.md)。
+[`STATUS.md`](docs/implementation/STATUS.md) 为准。M2-Core-1 的修复后结果见
+[`M2_CORE1_V3_ADA_RESULTS.md`](docs/implementation/results/M2_CORE1_V3_ADA_RESULTS.md)。
 
 ## 当前里程碑
 

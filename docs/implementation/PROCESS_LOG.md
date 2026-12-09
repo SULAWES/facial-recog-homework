@@ -108,7 +108,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 确认 alpha=1 的配对 TAR@Val FAR=1% 仍为 17.56%，因此报告措辞固定为“显著降低身份可识别性”，不使用“完全匿名”。
 - 识别到现有 cGAN GPU 批量耗时与传统基线 CPU 单图耗时口径不同，后续需统一预热、batch 和端到端边界后再比较。
 
-完整分析与下一步优先级记录在 `M2_CORE1_ANALYSIS_2026-12-03.md`。本阶段仅复核报告和代码，没有修改模型或覆盖远端产物。
+完整分析与下一步优先级记录在 `results/M2_CORE1_V1_ANALYSIS.md`。本阶段仅复核报告和代码，没有修改模型或覆盖远端产物。
 
 ## 第八阶段：P0–P3 质量验收与消融
 
@@ -118,12 +118,12 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 为 ADA 增加严格生效的最大概率字段，并完成 base、cap=0.5、slow、off 四组 30 轮公平训练；三组消融另生成 23,265 张 PNG。
 - P0–P3 所有正式评测固定使用 2,585 张 Pins 共同子集、256×256 geometry canvas、缓存内脸掩码和冻结 M1/M3。
 
-结果表明，掩码重建改善 α=0 FID 但未修复身份端点；11 点聚合隐私严格单调，逐样本仍有大量违例。当时曾据此把 ADA cap=0.5 视为较均衡的默认值；该判断后来因 ADA 目标统计定义错误而降级为历史观察，详见第十一阶段。原始数字见 `M2_P0_P3_RESULTS_2026-12-03.md`。
+结果表明，掩码重建改善 α=0 FID 但未修复身份端点；11 点聚合隐私严格单调，逐样本仍有大量违例。当时曾据此把 ADA cap=0.5 视为较均衡的默认值；该判断后来因 ADA 目标统计定义错误而降级为历史观察，详见第十一阶段。原始数字见 `results/M2_CORE1_P0_P3_RESULTS.md`。
 
 ## 第九阶段：M2-Core-2 路线确定
 
 - 在技术方案 v2 的两条候选路线中选择路线 B：基于冻结的预训练 `Stable Diffusion v1.5`，在 `CelebA-HQ` Train 上微调 `ControlNet` 适配去外脸型表情轮廓条件，推理时结合内脸掩码按重绘强度采样。
-- 该方向与 `M1/M3` 的“从零训练 vs. 预训练微调”对照结构一致，并与 `M2-Core-1` 共用同一数据边界和评测口径；具体实现细节与最终权衡表现留待训练和统一评测后确认，简要说明见 `M2_CORE2_ROUTE_SPEC_2026-12-03.md`。
+- 该方向与 `M1/M3` 的“从零训练 vs. 预训练微调”对照结构一致，并与 `M2-Core-1` 共用同一数据边界和评测口径；具体实现细节与最终权衡表现留待训练和统一评测后确认，简要说明见 `decisions/M2_CORE2_ROUTE.md`。
 
 ## 第十阶段：M2-Core-2 实现、训练与评测
 
@@ -133,7 +133,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 完成冻结 M1/M3 联合评测、Clean-FID、人脸再检测和 batch 1/8 延迟基准。Top-1 随 strength 从 85.73% 降至 9.13%，ECR 从 100% 降至 39.34%，聚合强度严格单调。
 - 小样 A/B 表明将 conditioning scale 从 1.0 降到 0.5 会增加彩色纹理伪影，因此正式结果保留 1.0。高强度仍可出现墨镜、遮挡和拼接感，并表现为 `strength=1` 的 FID 36.46、再检测率 92.30%。
 
-完整结果与限制见 `M2_CORE2_RESULTS_2026-12-03.md`。实现结束时远端 Ruff 全仓通过，`74 passed`；checkpoint、匿名图和原始报告继续只保存在远端。
+完整结果与限制见 `results/M2_CORE2_RESULTS.md`。实现结束时远端 Ruff 全仓通过，`74 passed`；checkpoint、匿名图和原始报告继续只保存在远端。
 
 ## 第十一阶段：ADA 目标统计定义修复
 
@@ -144,4 +144,4 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 2026-12-09 在 RTX 4080 SUPER 32G 上完成 v3 30 轮重训；best epoch 26，Val total 6.8521，最终 ADA 0.5737。batch 96 无 OOM，Ruff 通过，全量测试 83 passed。
 - Pins Test 生成 alpha=0/0.5/1 三档共 7,755 张并完成冻结 M1/M3 联合评测。相对旧 v2，alpha=1 Top-1 仅降低 0.27 pp、ECR 降低 0.39 pp；三点逐样本单调率提高 1.20 pp，确认没有显著性能跃升。
 
-完整影响说明见 `ADA_STATISTIC_FIX_2026-12-07.md`，修复后结果见 `M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md`。
+完整影响说明见 `decisions/ADA_STATISTIC_FIX.md`，修复后结果见 `results/M2_CORE1_V3_ADA_RESULTS.md`。

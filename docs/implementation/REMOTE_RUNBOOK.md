@@ -185,4 +185,4 @@ outputs/reports/quality/m2_core2_controlnet_v1.{json,csv}
 - SSH 默认配置出现权限报错：显式使用 `ssh -F ~/.ssh/config autodl-face-homework`。
 - 同步源码时不要使用会删除远端文件的 `--delete`，并继续排除 `data/`、`checkpoints/`、`outputs/`。
 - 正式 M2 比较必须使用共同样本集。当前 Pins Test 有 2,585 张具备几何缓存、6 张缺失；不得让不同方法各自形成不同的跳过集合。
-- 预训练权重缓存在 `/root/.cache/torch/hub/checkpoints/`；精确名称、来源和 SHA-256 见 `docs/implementation/EXTERNAL_DEPENDENCIES.yaml`。
+- 预训练权重缓存在 `/root/.cache/torch/hub/checkpoints/`；精确名称、来源和 SHA-256 见 `docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml`。

@@ -32,7 +32,7 @@ r_t = E[sign(D_train)]
 
 ## 修复后验证
 
-2026-12-09 在 RTX 4080 SUPER 32G 上完成 30 轮 v3 训练。best epoch 26 的 Val total 为 `6.8521`，最终 ADA 概率为 `0.5737`；旧 v2 分别为 `6.8442` 和 `0.9984`。Pins Test 三点评测显示隐私与效用仅小幅波动，主要变化是 ADA 轨迹恢复到合理范围，而非性能显著提升。完整数字见 [`M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md`](M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md)。
+2026-12-09 在 RTX 4080 SUPER 32G 上完成 30 轮 v3 训练。best epoch 26 的 Val total 为 `6.8521`，最终 ADA 概率为 `0.5737`；旧 v2 分别为 `6.8442` 和 `0.9984`。Pins Test 三点评测显示隐私与效用仅小幅波动，主要变化是 ADA 轨迹恢复到合理范围，而非性能显著提升。完整数字见 [`M2_CORE1_V3_ADA_RESULTS.md`](../results/M2_CORE1_V3_ADA_RESULTS.md)。
 
 ## 新产物边界
 

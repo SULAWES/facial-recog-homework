@@ -30,3 +30,6 @@ runs/
 .idea/
 .vscode/
 .DS_Store
+
+# Local agent working conventions
+/AGENTS.md

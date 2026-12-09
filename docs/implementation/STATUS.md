@@ -109,7 +109,7 @@ CelebA-HQ Train 中共有 26,941 张几何有效图片，固定留出 1,500 张�
 
 五个采样点的身份 Top-1 和 ECR 均随 alpha 单调下降，因此都位于当前离散采样的 Pareto 前沿。需要明确的是，alpha=0 仍是生成器从擦除后的内脸重建，而不是直接返回原图；其身份 Top-1 仅 31.80%，说明当前模型尚未实现高保真的原身份自重建。该点可以作为最弱匿名化端点，但不能表述为“无匿名化原图”。
 
-将 cGAN 与 M2-Core-0 合并计算后，传统 8 档均被至少一个 cGAN 点同时在身份 Top-1 和 ECR 上支配。alpha=1 的身份 Top-1 虽已降至 4.41%，但配对 TAR@Val FAR=1% 仍为 17.56%，因此只能结论为显著降低身份可识别性，不能声称完全匿名。详细的收敛、逐类表情偏差、计时口径和验收判断见 [`M2_CORE1_ANALYSIS_2026-12-03.md`](M2_CORE1_ANALYSIS_2026-12-03.md)。
+将 cGAN 与 M2-Core-0 合并计算后，传统 8 档均被至少一个 cGAN 点同时在身份 Top-1 和 ECR 上支配。alpha=1 的身份 Top-1 虽已降至 4.41%，但配对 TAR@Val FAR=1% 仍为 17.56%，因此只能结论为显著降低身份可识别性，不能声称完全匿名。详细的收敛、逐类表情偏差、计时口径和验收判断见 [`M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)。
 
 正式产物仅保存在远端：
 
@@ -121,7 +121,7 @@ outputs/reports/joint/m2_core1_cgan_alpha_canvas256_v1.{json,csv,png}
 
 ### ADA 统计修复后 v3
 
-v3 使用正确的逐图真实 logit 符号均值重训 30 epochs，best epoch 26 的 Val total 为 6.8521，最终 ADA 概率为 0.5737；旧 v2 的对应值为 6.8442 和 0.9984。Pins Test 三点结果与旧 v2 基本持平：alpha=0/0.5/1 的身份 Top-1 为 32.88%/16.71%/4.10%，ECR 为 47.93%/42.51%/41.04%。主要收益是修复实验语义和 ADA 轨迹，而不是显著性能提升。详见 [`M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md`](M2_CORE1_V3_ADA_STATFIX_RESULTS_2026-12-09.md)。
+v3 使用正确的逐图真实 logit 符号均值重训 30 epochs，best epoch 26 的 Val total 为 6.8521，最终 ADA 概率为 0.5737；旧 v2 的对应值为 6.8442 和 0.9984。Pins Test 三点结果与旧 v2 基本持平：alpha=0/0.5/1 的身份 Top-1 为 32.88%/16.71%/4.10%，ECR 为 47.93%/42.51%/41.04%。主要收益是修复实验语义和 ADA 轨迹，而不是显著性能提升。详见 [`M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)。
 
 ## M2-Core-2 ControlNet
 
@@ -135,7 +135,7 @@ v3 使用正确的逐图真实 logit 符号均值重训 30 epochs，best epoch 2
 | 0.75 | 23.71% | 54.24% | 14.79 | 98.03% |
 | 1.00 | 9.13% | 39.34% | 36.46 | 92.30% |
 
-`strength=0` 为显式原图旁路，解决了 cGAN α=0 的端点语义问题。五点聚合 Spearman 为 -1.0，逐样本完全单调率 76.09%。暂以 0.75 作为均衡展示点；1.0 虽进一步降低身份识别率，但配对 TAR 仍为 26.77%，且目视存在墨镜、遮挡和纹理伪影，不能称为完全匿名或无损生成。详细分析见 [`M2_CORE2_RESULTS_2026-12-03.md`](M2_CORE2_RESULTS_2026-12-03.md)。
+`strength=0` 为显式原图旁路，解决了 cGAN α=0 的端点语义问题。五点聚合 Spearman 为 -1.0，逐样本完全单调率 76.09%。暂以 0.75 作为均衡展示点；1.0 虽进一步降低身份识别率，但配对 TAR 仍为 26.77%，且目视存在墨镜、遮挡和纹理伪影，不能称为完全匿名或无损生成。详细分析见 [`M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)。
 
 ## M2-Core-0 旧变尺寸结果（仅历史）
 
