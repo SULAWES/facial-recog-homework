@@ -237,3 +237,19 @@ outputs/reports/quality/m2_core2_controlnet_v1.{json,csv}
 - 同步源码时不要使用会删除远端文件的 `--delete`，并继续排除 `data/`、`checkpoints/`、`outputs/`。
 - 正式 M2 比较必须使用共同样本集。当前 Pins Test 有 2,585 张具备几何缓存、6 张缺失；不得让不同方法各自形成不同的跳过集合。
 - 新模型缓存统一放到数据盘的 `TORCH_HOME`/`HF_HOME`，部分历史缓存仍在 `/root/.cache/`，不要直接删除或迁移运行中的依赖；精确名称、来源和 SHA-256 见 `docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml`。
+
+## v6 轮廓平滑衰减训练
+
+配置 `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml`，训练提交 `5676f48`，独立 screen `m2_cgan_v6_contour_decay`。2026-12-09 已启动，仍需完成后审计；当前状态见 [v6 记录](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。
+
+```bash
+# 本机连接监控；Ctrl+A，然后 D 可脱离 screen，训练继续。
+ssh -F ~/.ssh/config -t autodl-face-homework-4080s 'screen -r m2_cgan_v6_contour_decay'
+
+# 或在远端只读日志。
+tail -f /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v6_contour_decay.log
+```
+
+本机系统 SSH 配置出现 owner/permissions 错误时，`-F ~/.ssh/config` 可直接使用用户配置，不修改系统配置或 SSH 别名。v6 启动脚本在远端 `/root/autodl-tmp/tmp/run_cgan_v6.sh`，已运行时不要重复执行。训练输出在 `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/`，启动/退出记录在 `outputs/reports/validation/cgan_v6_training/`。
+
+v6 history 的 `expression` 是逐图归一化的未加权均值，实际加入总损失的是 `expression_weighted`。`expression_weight_mean` 三档为 12/5.25/3，混合 alpha 训练下理论均值约 6.3，不能把两个均值的乘积当作加权损失。

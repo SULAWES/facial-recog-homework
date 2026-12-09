@@ -13,6 +13,7 @@
 | M2-Core-1 条件 GAN | ADA 修复后已重训 | v3 30 轮完成；正确统计下 ADA 最终 0.5737，三点指标与旧 v2 基本持平 |
 | M2-Core-1 AU 保持 | v4 训练与三点评测完成 | best epoch 26；alpha=1 同教师 AU 误差下降 27.96%、ECR +1.70 pp，但 Top-1 +1.24 pp、配对 TAR +5.69 pp，存在隐私代价 |
 | M2-Core-1 独立 AU 条件 | v5 训练与同代理三点评测完成 | best epoch 21；三档 AU 误差下降 18.18%/27.67%/28.31%，但 alpha=0.5 隐私变差，alpha=1 ECR 略降、逐样本单调性退步 |
+| M2-Core-1 轮廓平滑衰减 | v6 正在训练 | 维持 v5 容量/AdaIN，轮廓系数 12→3、逐图归一化后 batch 平均；远端 140 项测试及 batch 96 冒烟通过，尚无性能结论 |
 | M2-Core-2 | 已完成 | SD v1.5 + ControlNet 已训练并完成五档联合、质量和延迟评测；0.75 暂为均衡工作点 |
 | M3-Core-1 scratch | 已完成 | 正则化与早停版重训并完成官方 Test 评测 |
 | M3 预训练微调对照 | 已完成 | ImageNet ResNet-34，112×112 单通道适配并全量微调 |
@@ -60,7 +61,7 @@ outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 6. M3 增加 Dropout、随机平移、随机擦除和可恢复早停，修复原模型明显过拟合后已完成重训。
 7. 运行时 YAML 使用严格 schema；未知字段、无效值和未支持组件会立即失败。规划参数与外部依赖登记已移到 `docs/`，不再伪装成生效配置。
 
-修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。v5 best/last 配对配置接入后远端自动测试为 `127 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。
+修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。v6 轮廓衰减接入后远端完整测试为 `140 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。v6 正式训练提交 `5676f48`，运行与归一化边界见 [v6 记录](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。GitHub 推送待用户授权，本地与 4080s 源码已同步。
 
 ## 已修复的新增实现偏差
 

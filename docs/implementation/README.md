@@ -14,6 +14,7 @@
 - [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的训练、三档联合评测及 AU 改善与隐私代价。
 - [`results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md`](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)：v5 训练验收，以及同代理配对的 v4/v5 三点 AU 保持、隐私与表情评测。
 - [`results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md`](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)：v5 best/last 的选模分解、同代理三点比较与 best 重放核验。
+- [`results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md`](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)：v6 平滑轮廓权重的实际归一化、验证和训练状态。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
@@ -21,6 +22,7 @@
 - [`decisions/ADA_STATISTIC_FIX.md`](decisions/ADA_STATISTIC_FIX.md)：ADA `0.6` 统计定义错误、修复边界与重训要求。
 - [`decisions/M2_CORE1_AU_PRESERVATION.md`](decisions/M2_CORE1_AU_PRESERVATION.md)：冻结 RepVGG 教师、原始 AU 尺度、可微裁剪与首轮权重。
 - [`decisions/M2_CORE1_AU_CONDITIONING.md`](decisions/M2_CORE1_AU_CONDITIONING.md)：v5 条件分支、轮廓监督范围、路径代理与全 alpha 验证协议。
+- [`decisions/M2_CORE1_CONTOUR_DECAY.md`](decisions/M2_CORE1_CONTOUR_DECAY.md)：v6 12→3 平滑权重、逐图归一化与 v5 比较边界。
 - [`decisions/M2_CORE2_ROUTE.md`](decisions/M2_CORE2_ROUTE.md)：M2-Core-2 路线选择与对比边界。
 
 ## 参考与历史
