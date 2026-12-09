@@ -623,7 +623,9 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "augmentation",
             "ada",
             "output",
-        } | ({"aux_au"} if "aux_au" in config else set()),
+        }
+        | ({"aux_au"} if "aux_au" in config else set())
+        | ({"evaluation"} if "evaluation" in config else set()),
         "cgan config",
     )
     _choice(config["precision"], {"fp16", "bf16"}, "cgan.precision")
@@ -697,7 +699,22 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         },
         "cgan.model",
     )
-    _choice(model["generator"], {"conditional_unet_adain"}, "cgan.model.generator")
+    _choice(
+        model["generator"],
+        {"conditional_unet_adain", "conditional_unet_adain_au"},
+        "cgan.model.generator",
+    )
+    if model["generator"] == "conditional_unet_adain_au":
+        if "aux_au" not in config or "evaluation" not in config:
+            raise ValueError("AU-conditioned cGAN requires aux_au and evaluation")
+        if "expression_scope" not in config["losses"]:
+            raise ValueError("AU-conditioned cGAN requires explicit losses.expression_scope")
+    if "evaluation" in config:
+        evaluation = _exact_keys(
+            config["evaluation"], {"protocol", "proxy_seed"}, "cgan.evaluation"
+        )
+        _choice(evaluation["protocol"], {"all_alphas_path_proxy_v1"}, "cgan.evaluation.protocol")
+        _positive_integer(evaluation["proxy_seed"], "cgan.evaluation.proxy_seed", allow_zero=True)
     _choice(model["discriminator"], {"spectral_patchgan"}, "cgan.model.discriminator")
     for key in (
         "generator_base_channels",
@@ -735,9 +752,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         for beta in betas:
             if _probability(beta, f"cgan.optimizers.{name}.betas") >= 1:
                 raise ValueError(f"cgan.optimizers.{name}.betas must be below one")
-    alpha = _exact_keys(
-        config["alpha"], {"zero_probability", "one_probability"}, "cgan.alpha"
-    )
+    alpha = _exact_keys(config["alpha"], {"zero_probability", "one_probability"}, "cgan.alpha")
     endpoint_probability = _probability(
         alpha["zero_probability"], "cgan.alpha.zero_probability"
     ) + _probability(alpha["one_probability"], "cgan.alpha.one_probability")
@@ -751,11 +766,18 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "expression_weight",
             "reconstruction_weight",
             "push_weight",
-        } | ({"au_weight"} if "aux_au" in config else set()),
+        }
+        | ({"au_weight"} if "aux_au" in config else set())
+        | ({"expression_scope"} if "expression_scope" in config["losses"] else set()),
         "cgan.losses",
     )
     for key, value in losses.items():
-        _positive(value, f"cgan.losses.{key}", allow_zero=True)
+        if key == "expression_scope":
+            _choice(value, {"all", "alpha_zero"}, "cgan.losses.expression_scope")
+        else:
+            number = _positive(value, f"cgan.losses.{key}", allow_zero=True)
+            if not math.isfinite(number):
+                raise ValueError(f"cgan.losses.{key} must be finite")
     if "aux_au" in config:
         au_weight = _positive(losses["au_weight"], "cgan.losses.au_weight")
         if not math.isfinite(au_weight):
@@ -814,9 +836,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
     if not -1.0 <= float(target) <= 1.0:
         raise ValueError("cgan.ada.target must be within [-1, 1]")
     if float(ada["initial_probability"]) > float(ada["maximum_probability"]):
-        raise ValueError(
-            "cgan.ada.initial_probability must not exceed maximum_probability"
-        )
+        raise ValueError("cgan.ada.initial_probability must not exceed maximum_probability")
     _positive_integer(ada["interval"], "cgan.ada.interval", allow_zero=True)
     _positive(ada["speed_kimg"], "cgan.ada.speed_kimg")
     output = _exact_keys(

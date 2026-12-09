@@ -12,12 +12,18 @@ from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything, write_json
 from facial_recog.datasets.anonymizer import AnonymizationDataset
 from facial_recog.datasets.transforms import save_png
+from facial_recog.models.anonymizer.au import LibreFaceAUTeacher
 from facial_recog.models.anonymizer.cgan import (
     AuxiliaryFaceEncoder,
-    ConditionalUNetGenerator,
-    compose_inner_face,
+    select_path_proxy_embeddings,
     select_proxy_embeddings,
     spherical_interpolate,
+)
+from facial_recog.models.anonymizer.protocol import (
+    build_cgan_generator,
+    conditioning_contract,
+    evaluation_contract,
+    render_cgan,
 )
 
 
@@ -45,6 +51,8 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
     output_config = config["output"]
     device = torch.device(args.device)
     amp_dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}[str(config["precision"])]
+    evaluation = evaluation_contract(config)
+    au_conditioned = config["model"]["generator"] == "conditional_unet_adain_au"
     dataset = AnonymizationDataset(
         project_path(args.input or data_config["root"], root),
         project_path(args.manifest or data_config["manifest"], root),
@@ -58,6 +66,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         mask_feather_radius=float(composition["mask_feather_radius"]),
         contour_dilation=int(composition["contour_dilation"]),
         limit=args.limit,
+        include_au_geometry=au_conditioned,
     )
     loader = DataLoader(
         dataset,
@@ -67,23 +76,42 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         pin_memory=device.type == "cuda",
         persistent_workers=args.workers > 0,
     )
-    model_config = config["model"]
-    generator = ConditionalUNetGenerator(
-        embedding_dim=int(auxiliary_config["embedding_dim"]),
-        condition_dim=int(model_config["condition_dim"]),
-        base_channels=int(model_config["generator_base_channels"]),
-    ).to(device)
+    generator = build_cgan_generator(config).to(device)
     checkpoint_path = project_path(
         args.checkpoint or Path(output_config["checkpoint_dir"]) / "best.pt",
         root,
     )
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    contract = conditioning_contract(
+        generator.au_dim, str(config["losses"].get("expression_scope", "all")), evaluation
+    )
+    if checkpoint.get("conditioning_contract") != contract:
+        raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")
+    au_teacher = None
+    if au_conditioned:
+        au_config = config["aux_au"]
+        au_teacher = (
+            LibreFaceAUTeacher(
+                project_path(au_config["checkpoint"], root), au_config["checkpoint_sha256"]
+            )
+            .to(device)
+            .eval()
+        )
+        if checkpoint.get("au_supervision") != {
+            **au_teacher.metadata,
+            "weight": float(config["losses"]["au_weight"]),
+        }:
+            raise ValueError("Inference AU teacher differs from the training teacher")
     generator.load_state_dict(checkpoint["generator"])
     generator.eval()
-    auxiliary_encoder = AuxiliaryFaceEncoder(
-        pretrained=str(auxiliary_config["weights"]),
-        input_size=int(auxiliary_config["input_size"][0]),
-    ).to(device).eval()
+    auxiliary_encoder = (
+        AuxiliaryFaceEncoder(
+            pretrained=str(auxiliary_config["weights"]),
+            input_size=int(auxiliary_config["input_size"][0]),
+        )
+        .to(device)
+        .eval()
+    )
     calibration_path = project_path(
         args.calibration_path or auxiliary_config["calibration_path"], root
     )
@@ -117,26 +145,35 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
                 enabled=device.type == "cuda",
             ):
                 original_embedding = auxiliary_encoder(original, theta)
-                proxy = select_proxy_embeddings(
-                    original_embedding,
-                    prototypes,
-                    maximum_similarity,
-                    random=True,
-                    generator=proxy_generator,
+                if evaluation is None:
+                    proxy = select_proxy_embeddings(
+                        original_embedding,
+                        prototypes,
+                        maximum_similarity,
+                        random=True,
+                        generator=proxy_generator,
+                    )
+                else:
+                    proxy = select_path_proxy_embeddings(
+                        original_embedding,
+                        prototypes,
+                        maximum_similarity,
+                        paths,
+                        evaluation["proxy_seed"],
+                    )
+                au_target = (
+                    au_teacher(original, batch["au_quad"].to(device))
+                    if au_teacher is not None
+                    else None
                 )
                 alpha = original.new_full((len(original),), alpha_value)
                 condition = spherical_interpolate(original_embedding, proxy, alpha)
-                prediction = generator(
-                    original * (1.0 - mask),
-                    mask,
-                    contour,
+                final = render_cgan(
+                    generator,
+                    {"image": original, "mask": mask, "soft_mask": soft_mask, "contour": contour},
                     condition,
-                )
-                final = compose_inner_face(
-                    prediction,
-                    original,
-                    soft_mask,
                     align_color=bool(composition["align_color"]),
+                    au_condition=au_target,
                 )
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
@@ -168,6 +205,8 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             "alpha": alpha_value,
             "checkpoint": str(checkpoint_path),
             "checkpoint_epoch": int(checkpoint["epoch"]),
+            "conditioning_contract": contract,
+            "au_condition_teacher": None if au_teacher is None else au_teacher.metadata,
             "auxiliary_calibration": str(calibration_path),
             "input_manifest": str(project_path(args.manifest or data_config["manifest"], root)),
             "split": args.split,
@@ -192,9 +231,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate final PNGs with M2-Core-1")
-    parser.add_argument(
-        "--config", default="configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml"
-    )
+    parser.add_argument("--config", default="configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml")
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--calibration-path", default=None)

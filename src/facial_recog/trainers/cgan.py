@@ -22,8 +22,14 @@ from facial_recog.models.anonymizer.cgan import (
     compose_inner_face,
     expression_gradient_loss,
     sample_alpha,
+    select_path_proxy_embeddings,
     select_proxy_embeddings,
     spherical_interpolate,
+)
+from facial_recog.models.anonymizer.protocol import (
+    EVALUATION_PROTOCOL,
+    conditioning_contract,
+    render_cgan,
 )
 
 ADA_STATISTIC_DEFINITION = "image_mean_real_logit_sign"
@@ -99,11 +105,26 @@ class ConditionalGANTrainer:
         ada_contrast: float,
         au_teacher: LibreFaceAUTeacher | None = None,
         au_weight: float = 0.0,
+        expression_scope: str = "all",
+        evaluation: dict[str, Any] | None = None,
     ) -> None:
         if not math.isfinite(au_weight) or au_weight < 0:
             raise ValueError("AU weight must be finite and non-negative")
         if (au_teacher is None) != (au_weight == 0):
             raise ValueError("A positive AU weight and an AU teacher must be supplied together")
+        if expression_scope not in {"all", "alpha_zero"}:
+            raise ValueError("Unsupported expression_scope")
+        if getattr(generator, "au_dim", 0) and au_teacher is None:
+            raise ValueError("AU-conditioned generator requires an AU teacher")
+        if getattr(generator, "au_dim", 0) and evaluation is None:
+            raise ValueError("AU-conditioned generator requires the shared evaluation protocol")
+        if evaluation is not None and evaluation.get("protocol") != EVALUATION_PROTOCOL:
+            raise ValueError("Unsupported cGAN evaluation protocol")
+        self.expression_scope = expression_scope
+        self.evaluation = evaluation
+        self.conditioning = conditioning_contract(
+            getattr(generator, "au_dim", 0), expression_scope, evaluation
+        )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)
         self.auxiliary_encoder = auxiliary_encoder.to(device).eval()
@@ -185,6 +206,7 @@ class ConditionalGANTrainer:
         *,
         augment_adversarial: bool,
         au_quad: Tensor | None = None,
+        au_target: Tensor | None = None,
     ) -> dict[str, Tensor]:
         discriminator_input = self._augment(final) if augment_adversarial else final
         adversarial = -self.discriminator(discriminator_input).mean()
@@ -196,18 +218,27 @@ class ConditionalGANTrainer:
             push = F.relu(source_similarity[full_anonymous] - self.push_margin).mean()
         else:
             push = final.new_zeros(())
-        expression = expression_gradient_loss(final, original, contour)
+        self_reconstruction = alpha <= 1e-6
+        if self.expression_scope == "all":
+            expression = expression_gradient_loss(final, original, contour)
+        elif bool(self_reconstruction.any()):
+            expression = expression_gradient_loss(
+                final[self_reconstruction],
+                original[self_reconstruction],
+                contour[self_reconstruction],
+            )
+        else:
+            expression = final.new_zeros(())
         reconstruction_per_sample = masked_reconstruction_per_sample(
             final,
             original,
             reconstruction_mask,
         )
-        self_reconstruction = alpha <= 1e-6
         if bool(self_reconstruction.any()):
             reconstruction = reconstruction_per_sample[self_reconstruction].mean()
         else:
             reconstruction = final.new_zeros(())
-        au = self._au_loss(final, original, au_quad)
+        au = self._au_loss(final, original, au_quad, au_target)
         au_weighted = self.loss_weights["au"] * au
         total = (
             self.loss_weights["adversarial"] * adversarial
@@ -230,14 +261,29 @@ class ConditionalGANTrainer:
             "source_cosine": source_similarity.mean(),
         }
 
-    def _au_loss(self, final: Tensor, original: Tensor, quad: Tensor | None) -> Tensor:
+    @torch.no_grad()
+    def _au_target(self, batch: dict[str, Tensor]) -> Tensor | None:
+        if self.au_teacher is None:
+            return None
+        return self.au_teacher(batch["image"], batch["au_quad"])
+
+    def _au_loss(
+        self,
+        final: Tensor,
+        original: Tensor,
+        quad: Tensor | None,
+        target: Tensor | None = None,
+    ) -> Tensor:
         if self.au_teacher is None:
             return final.new_zeros((), dtype=torch.float32)
         if quad is None:
             raise ValueError("AU supervision requires original-image au_quad geometry")
         # Freeze only target computation. The generated branch needs input gradients.
-        with torch.no_grad():
-            target = self.au_teacher(original, quad)
+        if target is None:
+            with torch.no_grad():
+                target = self.au_teacher(original, quad)
+        if target.requires_grad:
+            raise ValueError("AU target/condition must be detached")
         prediction = self.au_teacher(final, quad)
         return F.l1_loss(prediction, target)
 
@@ -276,15 +322,17 @@ class ConditionalGANTrainer:
         for step, raw_batch in enumerate(loader, start=1):
             batch = self._move_batch(raw_batch)
             original = batch["image"]
-            mask = batch["mask"]
             soft_mask = batch["soft_mask"]
             contour = batch["contour"]
             theta = batch["aux_theta"]
             batch_size = original.shape[0]
-            with torch.no_grad(), torch.amp.autocast(
-                device_type=self.device.type,
-                dtype=self.amp_dtype,
-                enabled=self.use_amp,
+            with (
+                torch.no_grad(),
+                torch.amp.autocast(
+                    device_type=self.device.type,
+                    dtype=self.amp_dtype,
+                    enabled=self.use_amp,
+                ),
             ):
                 original_embedding = self.auxiliary_encoder(original, theta)
                 proxy = select_proxy_embeddings(
@@ -300,22 +348,18 @@ class ConditionalGANTrainer:
                     device=self.device,
                 )
                 condition = spherical_interpolate(original_embedding, proxy, alpha)
+                au_target = self._au_target(batch)
             with torch.amp.autocast(
                 device_type=self.device.type,
                 dtype=self.amp_dtype,
                 enabled=self.use_amp,
             ):
-                prediction = self.generator(
-                    original * (1.0 - mask),
-                    mask,
-                    contour,
+                final = render_cgan(
+                    self.generator,
+                    batch,
                     condition,
-                )
-                final = compose_inner_face(
-                    prediction,
-                    original,
-                    soft_mask,
                     align_color=self.align_color,
+                    au_condition=au_target,
                 )
 
             self._set_requires_grad(self.discriminator, True)
@@ -354,6 +398,7 @@ class ConditionalGANTrainer:
                     alpha,
                     augment_adversarial=True,
                     au_quad=batch.get("au_quad"),
+                    au_target=au_target,
                 )
             if not torch.isfinite(losses["total"]):
                 raise FloatingPointError("Non-finite generator loss")
@@ -391,12 +436,14 @@ class ConditionalGANTrainer:
         return result
 
     @torch.inference_mode()
-    def run_validation(self, loader: DataLoader) -> dict[str, float]:
+    def run_validation(self, loader: DataLoader) -> dict[str, Any]:
         self.generator.eval()
         self.discriminator.eval()
         self.auxiliary_encoder.eval()
         if self.au_teacher is not None:
             self.au_teacher.eval()
+        if self.evaluation is not None:
+            return self._run_paired_validation(loader)
         sums: dict[str, float] = {}
         samples = 0
         started = time.perf_counter()
@@ -458,6 +505,75 @@ class ConditionalGANTrainer:
             "seconds": time.perf_counter() - started,
         }
 
+    @torch.inference_mode()
+    def _run_paired_validation(self, loader: DataLoader) -> dict[str, Any]:
+        started = time.perf_counter()
+        levels = self.evaluation["alphas"]
+        sums: dict[str, dict[str, float]] = {str(a): {} for a in levels}
+        source_samples = 0
+        for raw_batch in loader:
+            batch = self._move_batch(raw_batch)
+            original = batch["image"]
+            count = len(original)
+            with torch.amp.autocast(
+                device_type=self.device.type, dtype=self.amp_dtype, enabled=self.use_amp
+            ):
+                source = self.auxiliary_encoder(original, batch["aux_theta"])
+                proxy = select_path_proxy_embeddings(
+                    source,
+                    self.prototypes,
+                    self.proxy_maximum_similarity,
+                    raw_batch["path"],
+                    self.evaluation["proxy_seed"],
+                )
+                au_target = self._au_target(batch)
+                for level in levels:
+                    alpha = original.new_full((count,), level)
+                    condition = spherical_interpolate(source, proxy, alpha)
+                    final = render_cgan(
+                        self.generator,
+                        batch,
+                        condition,
+                        align_color=self.align_color,
+                        au_condition=au_target,
+                    )
+                    losses = self._generator_losses(
+                        final,
+                        original,
+                        batch["soft_mask"],
+                        batch["contour"],
+                        batch["aux_theta"],
+                        source,
+                        condition,
+                        alpha,
+                        augment_adversarial=False,
+                        au_quad=batch.get("au_quad"),
+                        au_target=au_target,
+                    )
+                    for name, value in losses.items():
+                        sums[str(level)][name] = (
+                            sums[str(level)].get(name, 0.0) + float(value) * count
+                        )
+            source_samples += count
+        by_alpha = {
+            key: {
+                **{name: value / source_samples for name, value in values.items()},
+                "samples": source_samples,
+            }
+            for key, values in sums.items()
+        }
+        mean = {
+            name: sum(values[name] for values in by_alpha.values()) / len(levels)
+            for name in next(iter(sums.values()))
+        }
+        return {
+            **mean,
+            "source_samples": source_samples,
+            "samples": source_samples * len(levels),
+            "by_alpha": by_alpha,
+            "seconds": time.perf_counter() - started,
+        }
+
     def _checkpoint_state(self, epoch: int, metadata: dict[str, Any]) -> dict[str, Any]:
         return {
             "epoch": epoch,
@@ -476,13 +592,18 @@ class ConditionalGANTrainer:
             "ada_last_statistic": self.ada_last_statistic,
             "global_step": self.global_step,
             "au_supervision": self.au_supervision,
+            "conditioning_contract": self.conditioning,
             "metadata": metadata,
         }
 
     @torch.inference_mode()
     def save_preview(self, loader: DataLoader, epoch: int, count: int = 6) -> None:
         self.generator.eval()
-        batch = self._move_batch(next(iter(loader)))
+        raw_batch = next(iter(loader))
+        if self.evaluation is not None:
+            self._save_paired_preview(raw_batch, epoch, count)
+            return
+        batch = self._move_batch(raw_batch)
         original = batch["image"][:count]
         mask = batch["mask"][:count]
         soft_mask = batch["soft_mask"][:count]
@@ -522,20 +643,57 @@ class ConditionalGANTrainer:
             nrow=len(original),
         )
 
+    @torch.inference_mode()
+    def _save_paired_preview(self, raw_batch: dict, epoch: int, count: int) -> None:
+        batch = {k: v[:count] for k, v in self._move_batch(raw_batch).items()}
+        original = batch["image"]
+        rows = [original]
+        with torch.amp.autocast(
+            device_type=self.device.type, dtype=self.amp_dtype, enabled=self.use_amp
+        ):
+            source = self.auxiliary_encoder(original, batch["aux_theta"])
+            proxy = select_path_proxy_embeddings(
+                source,
+                self.prototypes,
+                self.proxy_maximum_similarity,
+                raw_batch["path"][:count],
+                self.evaluation["proxy_seed"],
+            )
+            au_target = self._au_target(batch)
+            for level in self.evaluation["alphas"]:
+                condition = spherical_interpolate(
+                    source, proxy, original.new_full((len(original),), level)
+                )
+                rows.append(
+                    render_cgan(
+                        self.generator,
+                        batch,
+                        condition,
+                        align_color=self.align_color,
+                        au_condition=au_target,
+                    )
+                )
+        directory = self.checkpoint_dir / "previews"
+        directory.mkdir(parents=True, exist_ok=True)
+        save_image(
+            torch.cat(rows).float(), directory / f"epoch_{epoch:03d}.png", nrow=len(original)
+        )
+
     def resume(self, path: str | Path) -> None:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
         statistic_definition = checkpoint.get("ada_statistic_definition")
         state_version = checkpoint.get("ada_state_version")
-        if (
-            statistic_definition != ADA_STATISTIC_DEFINITION
-            or state_version != ADA_STATE_VERSION
-        ):
+        if statistic_definition != ADA_STATISTIC_DEFINITION or state_version != ADA_STATE_VERSION:
             raise ValueError(
                 "Checkpoint uses the legacy ADA positive-rate statistic; restart training "
                 "with the corrected signed statistic instead of resuming it"
             )
         if checkpoint.get("au_supervision") != self.au_supervision:
             raise ValueError("Checkpoint AU supervision differs; start a separate experiment")
+        if checkpoint.get("conditioning_contract") != self.conditioning:
+            raise ValueError(
+                "Checkpoint conditioning/evaluation differs; start a separate experiment"
+            )
         self.generator.load_state_dict(checkpoint["generator"])
         self.discriminator.load_state_dict(checkpoint["discriminator"])
         self.generator_optimizer.load_state_dict(checkpoint["generator_optimizer"])
@@ -605,4 +763,14 @@ class ConditionalGANTrainer:
                 f"target_cos={validation_metrics['target_cosine']:.4f} "
                 f"ada={self.ada_probability:.4f}{ada_statistic}"
             )
+            if "by_alpha" in validation_metrics:
+                print(
+                    "val_by_alpha="
+                    + json.dumps(
+                        {
+                            alpha: {name: values[name] for name in ("total", "au", "source_cosine")}
+                            for alpha, values in validation_metrics["by_alpha"].items()
+                        }
+                    )
+                )
         return self.history
