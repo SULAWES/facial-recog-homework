@@ -1,0 +1,429 @@
+"""Remote audit and paired generation; never changes training/checkpoint contracts.
+
+Both models consume the exact same identity condition tensor. v4's historical
+random proxy policy is explicitly overridden only for this controlled evaluation.
+AU is measured on PNG pixels with the training teacher, not independent labels.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+from PIL import Image
+from torch.utils.data import DataLoader
+
+from facial_recog.cli.generate_cgan import _alpha_name, _load_calibration
+from facial_recog.core.config import load_runtime_config
+from facial_recog.core.utils import seed_everything, write_json
+from facial_recog.datasets.anonymizer import AnonymizationDataset
+from facial_recog.datasets.transforms import save_png
+from facial_recog.models.anonymizer.au import AU_ORDER, LibreFaceAUTeacher
+from facial_recog.models.anonymizer.cgan import (
+    AuxiliaryFaceEncoder,
+    select_path_proxy_embeddings,
+    spherical_interpolate,
+)
+from facial_recog.models.anonymizer.protocol import (
+    build_cgan_generator,
+    conditioning_contract,
+    evaluation_contract,
+    render_cgan,
+)
+from facial_recog.trainers.cgan import ADA_STATE_VERSION, ADA_STATISTIC_DEFINITION
+
+CONFIGS = {
+    "v4": "configs/anonymizer/cgan_alpha_v4_au.yaml",
+    "v5": "configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml",
+}
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def finite_tree(value, location="root") -> None:
+    if isinstance(value, torch.Tensor):
+        require(bool(torch.isfinite(value).all()), f"Nonfinite tensor: {location}")
+    elif isinstance(value, float):
+        require(math.isfinite(value), f"Nonfinite metric: {location}")
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            finite_tree(child, f"{location}/{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            finite_tree(child, f"{location}/{index}")
+
+
+def model_contract(config):
+    return conditioning_contract(
+        12 if config["model"]["generator"] == "conditional_unet_adain_au" else 0,
+        config["losses"].get("expression_scope", "all"),
+        evaluation_contract(config),
+    )
+
+
+def audit(root, configs, teacher, report_root):
+    report = {"verification_commit": git_commit(root), "versions": {}}
+    for version, config in configs.items():
+        directory = root / config["output"]["checkpoint_dir"]
+        history = json.loads((directory / "history.json").read_text())
+        require([h["epoch"] for h in history] == list(range(1, 31)), "Incomplete history")
+        finite_tree(history)
+        best = min(history, key=lambda h: h["validation"]["total"])
+        running_best = float("inf")
+        for row in history:
+            running_best = min(running_best, row["validation"]["total"])
+            require(row["best_validation_loss"] == running_best, "History best mismatch")
+            require(row["train"]["samples"] == 25440, "Train sample mismatch")
+            val = row["validation"]
+            if version == "v5":
+                require(
+                    val["source_samples"] == 1500 and val["samples"] == 4500,
+                    "Paired Val count mismatch",
+                )
+                require(set(val["by_alpha"]) == {"0.0", "0.5", "1.0"}, "Missing Val alpha")
+                require(
+                    all(v["samples"] == 1500 for v in val["by_alpha"].values()),
+                    "Per-alpha count mismatch",
+                )
+                for alpha in ("0.5", "1.0"):
+                    require(val["by_alpha"][alpha]["expression"] == 0, "Contour gate failed")
+                    require(val["by_alpha"][alpha]["reconstruction"] == 0, "Rec gate failed")
+                for key in ("total", "au", "au_weighted", "target_cosine"):
+                    expected = sum(v[key] for v in val["by_alpha"].values()) / 3
+                    require(math.isclose(val[key], expected, abs_tol=1e-9), "Val mean mismatch")
+            else:
+                require(val["samples"] == 1500, "Legacy Val count mismatch")
+        checkpoints = {}
+        for name, epoch in (("best", best["epoch"]), ("last", 30)):
+            path = directory / f"{name}.pt"
+            state = torch.load(path, map_location="cpu", weights_only=False)
+            finite_tree(state)
+            require(
+                state["epoch"] == epoch and state["global_step"] == epoch * 265,
+                "Checkpoint epoch/step mismatch",
+            )
+            require(
+                state["best_validation_loss"] == best["validation"]["total"],
+                "Checkpoint best mismatch",
+            )
+            require(
+                state.get("conditioning_contract") == model_contract(config),
+                "Condition contract mismatch",
+            )
+            expected_au = {**teacher.metadata, "weight": float(config["losses"]["au_weight"])}
+            require(state["au_supervision"] == expected_au, "AU contract mismatch")
+            require(state["ada_state_version"] == ADA_STATE_VERSION, "ADA version mismatch")
+            require(
+                state["ada_statistic_definition"] == ADA_STATISTIC_DEFINITION,
+                "ADA statistic mismatch",
+            )
+            require(
+                state["metadata"]["train_samples"] == 25441
+                and state["metadata"]["validation_samples"] == 1500,
+                "Metadata count mismatch",
+            )
+            require(0 <= state["ada_probability"] <= 1, "Invalid ADA probability")
+            checkpoints[name] = {
+                "epoch": epoch,
+                "global_step": state["global_step"],
+                "sha256": sha256(path),
+                "ada_probability": state["ada_probability"],
+                "conditioning_contract": state.get("conditioning_contract"),
+                "au_supervision": state["au_supervision"],
+            }
+            del state
+        report["versions"][version] = {
+            "config_sha256": sha256(root / CONFIGS[version]),
+            "history_sha256": sha256(directory / "history.json"),
+            "epochs": len(history),
+            "best": best,
+            "last": history[-1],
+            "train_seconds": sum(h["train"]["seconds"] for h in history),
+            "validation_seconds": sum(h["validation"]["seconds"] for h in history),
+            "checkpoints": checkpoints,
+        }
+        print(f"AUDIT_OK {version} best={best['epoch']} last=30 steps=7950", flush=True)
+    write_json(report_root / "training_completion.json", report)
+    return report
+
+
+def git_commit(root):
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+
+@torch.inference_mode()
+def generate(args, root, configs, teacher, audit_report):
+    config = configs["v5"]
+    for key in ("aux_identity", "aux_au", "composition", "precision"):
+        require(configs["v4"][key] == config[key], f"Unpaired setting: {key}")
+    require(
+        configs["v4"]["data"]["canvas_size"] == config["data"]["canvas_size"], "Canvas mismatch"
+    )
+    require(configs["v4"]["output"]["alphas"] == config["output"]["alphas"], "Alpha mismatch")
+    output = root / args.output_root
+    report_root = root / args.report_root
+    require(not output.exists(), f"Refusing to overwrite paired output: {output}")
+    seed_everything(config["seed"])
+    device = torch.device(args.device)
+    teacher = teacher.to(device).eval()
+    pins = load_runtime_config(root / "configs/data.yaml", "data")["pins"]
+    composition = config["composition"]
+    aux = config["aux_identity"]
+    dataset = AnonymizationDataset(
+        root / pins["root"],
+        root / pins["manifest"],
+        "test",
+        geometry_root=root / "data/processed/pins/geometry",
+        canvas_size=tuple(config["data"]["canvas_size"]),
+        auxiliary_input_size=aux["input_size"][0],
+        augment=False,
+        horizontal_flip_probability=0,
+        mask_feather_radius=composition["mask_feather_radius"],
+        contour_dilation=composition["contour_dilation"],
+        include_au_geometry=True,
+        missing_geometry="skip",
+        limit=args.limit,
+    )
+    if args.limit is None:
+        require(
+            len(dataset) == 2585 and dataset.missing_geometry_count == 6,
+            "Pins common Test subset changed",
+        )
+    loader = DataLoader(
+        dataset,
+        batch_size=args.batch_size,
+        shuffle=False,
+        num_workers=args.workers,
+        pin_memory=True,
+    )
+    encoder = AuxiliaryFaceEncoder(pretrained=aux["weights"], input_size=aux["input_size"][0])
+    encoder = encoder.to(device).eval()
+    calibration_path = root / aux["calibration_path"]
+    calibration = _load_calibration(calibration_path)
+    prototypes = calibration["prototypes"].to(device)
+    centers = F.normalize(prototypes.float(), dim=1)
+    models = {}
+    for version, settings in configs.items():
+        model = build_cgan_generator(settings).to(device)
+        state = torch.load(
+            root / settings["output"]["checkpoint_dir"] / "best.pt",
+            map_location="cpu",
+            weights_only=False,
+        )
+        model.load_state_dict(state["generator"], strict=True)
+        models[version] = model.eval()
+        del state
+    alphas = [float(a) for a in config["output"]["alphas"]]
+    items = {(v, a): [] for v in configs for a in alphas}
+    predictions = {key: [] for key in items}
+    paths, assignments, source_parts, proxy_parts, target_parts = [], [], [], [], []
+    dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}[config["precision"]]
+    for raw in loader:
+        batch_paths = list(raw["path"])
+        batch = {
+            key: value.to(device) for key, value in raw.items() if isinstance(value, torch.Tensor)
+        }
+        with torch.amp.autocast(
+            device_type=device.type, dtype=dtype, enabled=device.type == "cuda"
+        ):
+            source = encoder(batch["image"], batch["aux_theta"])
+            proxy = select_path_proxy_embeddings(
+                source,
+                prototypes,
+                calibration["proxy_maximum_similarity"],
+                batch_paths,
+                config["evaluation"]["proxy_seed"],
+            )
+            target = teacher(batch["image"], batch["au_quad"])
+        with torch.amp.autocast(device_type=device.type, enabled=False):
+            indices = (proxy.float() @ centers.T).argmax(dim=1)
+        require(torch.equal(proxy, centers[indices]), "Proxy index reconstruction mismatch")
+        ids = indices.cpu().tolist()
+        paths.extend(batch_paths)
+        assignments.extend(ids)
+        source_parts.append(source.float().cpu().numpy())
+        proxy_parts.append(proxy.cpu().numpy())
+        target_parts.append(target.cpu().numpy())
+        for alpha in alphas:
+            with torch.amp.autocast(
+                device_type=device.type, dtype=dtype, enabled=device.type == "cuda"
+            ):
+                condition = spherical_interpolate(
+                    source, proxy, batch["image"].new_full((len(source),), alpha)
+                )
+            # One condition tensor, reused unmodified by both Gs at this alpha.
+            for version, model in models.items():
+                if device.type == "cuda":
+                    torch.cuda.synchronize()
+                start = time.perf_counter()
+                with torch.amp.autocast(
+                    device_type=device.type, dtype=dtype, enabled=device.type == "cuda"
+                ):
+                    final = render_cgan(
+                        model,
+                        batch,
+                        condition,
+                        align_color=composition["align_color"],
+                        au_condition=target if model.au_dim else None,
+                    )
+                finite_tree(final, "generated_pixels")
+                if device.type == "cuda":
+                    torch.cuda.synchronize()
+                latency = (time.perf_counter() - start) * 1000 / len(source)
+                pixels = final.clamp(0, 1).mul(255).round().byte().cpu().permute(0, 2, 3, 1)
+                restored = []
+                for path, index, image in zip(batch_paths, ids, pixels.numpy(), strict=True):
+                    relative = Path(path).with_suffix(".png")
+                    destination = output / version / _alpha_name(alpha) / relative
+                    save_png(image, destination, compress_level=3)
+                    with Image.open(destination) as saved:
+                        require(
+                            saved.format == "PNG" and saved.size == (256, 256),
+                            "Invalid output image",
+                        )
+                        reloaded = np.asarray(saved.convert("RGB")).copy()
+                    require(np.array_equal(image, reloaded), "PNG pixel mismatch")
+                    restored.append(torch.from_numpy(reloaded).permute(2, 0, 1))
+                    items[version, alpha].append(
+                        {
+                            "input": path,
+                            "output": relative.as_posix(),
+                            "status": "ok",
+                            "mask_source": "cached_inner_face_mask",
+                            "proxy_index": index,
+                            "latency_ms": latency,
+                        }
+                    )
+                saved_tensor = torch.stack(restored).to(device).float().div_(255)
+                prediction = teacher(saved_tensor, batch["au_quad"])
+                finite_tree(prediction, "generated_AU")
+                predictions[version, alpha].append(prediction.cpu().numpy())
+        print(f"PAIRED_GENERATION {len(paths)}/{len(dataset)}", flush=True)
+    require(len(paths) == len(set(paths)) == len(dataset), "Duplicated/missing samples")
+    target = np.concatenate(target_parts)
+    report_root.mkdir(parents=True, exist_ok=True)
+    pairing = {
+        "protocol": "shared_tensor_path_proxy_v1",
+        "proxy_seed": config["evaluation"]["proxy_seed"],
+        "samples": len(paths),
+        "calibration_sha256": sha256(calibration_path),
+        "source_manifest_sha256": sha256(root / pins["manifest"]),
+        "sample_order_sha256": hashlib.sha256("\n".join(paths).encode()).hexdigest(),
+        "maximum_similarity": calibration["proxy_maximum_similarity"],
+        "items": [{"input": p, "proxy_index": i} for p, i in zip(paths, assignments, strict=True)],
+    }
+    pairing_path = report_root / "proxy_pairing.json"
+    write_json(pairing_path, pairing)
+    arrays = {
+        "paths": np.asarray(paths),
+        "proxy_indices": np.asarray(assignments),
+        "source_embeddings": np.concatenate(source_parts),
+        "proxy_embeddings": np.concatenate(proxy_parts),
+        "target_au": target,
+    }
+    summary = {
+        "scope": "same-teacher raw AU consistency on reloaded PNGs; not AU ground truth",
+        "verification_commit": git_commit(root),
+        "samples": len(paths),
+        "teacher": teacher.metadata,
+        "au_order": list(AU_ORDER),
+        "target_range": [float(target.min()), float(target.max())],
+        "proxy_pairing_sha256": sha256(pairing_path),
+        "runs": {},
+        "comparisons": {},
+    }
+    for (version, alpha), run_items in items.items():
+        key = version + "_" + _alpha_name(alpha)
+        prediction = np.concatenate(predictions[version, alpha])
+        errors = np.abs(prediction - target)
+        arrays[key + "_prediction"] = prediction
+        arrays[key + "_error"] = errors
+        checkpoint = audit_report["versions"][version]["checkpoints"]["best"]
+        manifest = {
+            "schema_version": 2,
+            "method": "cgan",
+            "strength": alpha,
+            "alpha": alpha,
+            "checkpoint_epoch": checkpoint["epoch"],
+            "checkpoint_sha256": checkpoint["sha256"],
+            "checkpoint": str(root / configs[version]["output"]["checkpoint_dir"] / "best.pt"),
+            "conditioning_contract": model_contract(configs[version]),
+            "evaluation_override": pairing["protocol"],
+            "proxy_pairing": str(pairing_path),
+            "proxy_pairing_sha256": sha256(pairing_path),
+            "au_condition_teacher": teacher.metadata if version == "v5" else None,
+            "coordinate_space": "geometry_canvas",
+            "canvas_size": [256, 256],
+            "split": "test",
+            "selected_count": len(dataset),
+            "count": len(run_items),
+            "skipped_missing_geometry": dataset.missing_geometry_count,
+            "image_format": "png",
+            "lossless": True,
+            "mean_latency_ms": sum(i["latency_ms"] for i in run_items) / len(run_items),
+            "latency_scope": "generator and composition only; diagnostic, not full inference",
+            "items": run_items,
+        }
+        write_json(output / version / _alpha_name(alpha) / "manifest.json", manifest)
+        summary["runs"][key] = {
+            "raw_au_mae": float(errors.mean()),
+            "per_au_mae": errors.mean(axis=0).tolist(),
+        }
+    for alpha in alphas:
+        name = _alpha_name(alpha)
+        base = arrays[f"v4_{name}_error"]
+        new = arrays[f"v5_{name}_error"]
+        delta = new.mean(axis=1) - base.mean(axis=1)
+        summary["comparisons"][name] = {
+            "relative_mae_reduction": float(1 - new.mean() / base.mean()),
+            "mean_paired_mae_delta": float(delta.mean()),
+            "samples_with_lower_mae_rate": float((delta < 0).mean()),
+        }
+    np.savez_compressed(report_root / "paired_predictions.npz", **arrays)
+    summary["arrays_sha256"] = sha256(report_root / "paired_predictions.npz")
+    write_json(report_root / "pins_au_comparison.json", summary)
+    print("PAIRED_COMPLETE", json.dumps(summary["comparisons"]), flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-root", default=".")
+    parser.add_argument("--output-root", default="outputs/anonymized_cgan_v4_v5_paired")
+    parser.add_argument("--report-root", default="outputs/reports/validation/cgan_v4_v5_paired")
+    parser.add_argument("--batch-size", type=int, default=96)
+    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--audit-only", action="store_true")
+    args = parser.parse_args()
+    root = Path(args.project_root).resolve()
+    torch.set_num_threads(8)
+    configs = {key: load_runtime_config(root / value, "cgan") for key, value in CONFIGS.items()}
+    au = configs["v5"]["aux_au"]
+    teacher = LibreFaceAUTeacher(root / au["checkpoint"], au["checkpoint_sha256"])
+    result = audit(root, configs, teacher, root / args.report_root)
+    if not args.audit_only:
+        generate(args, root, configs, teacher, result)
+
+
+if __name__ == "__main__":
+    main()
