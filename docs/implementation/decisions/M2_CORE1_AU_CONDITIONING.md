@@ -40,3 +40,9 @@ v5 的代理规则改变了 v4 旧推理中的随机身份配对。后续归因�
 本次 v4/v5 验收新增 [独立配对脚本](../../../scripts/eval/compare_cgan_v4_v5.py)：每张原图只计算一次身份特征和路径代理，同一 alpha 的两版模型直接复用同一个条件张量。v4 的随机代理策略仅在此受控评测中被显式覆盖，不篡改 checkpoint 的训练合同。逐图代理编号和源特征保存在远端，六组 manifest 记录相同的配对文件 hash；batch 96 的 288 张 v5 配对图片已与正式推理入口逐像素核对。选模保持各自原先的 Val 标准，v4 epoch 26、v5 epoch 21，不根据 Test 更换 checkpoint。
 
 正式配置和当前状态见 [v5 实验记录](../results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)。
+
+## best/last 选模复核
+
+2026-12-09 对 30 轮 history 重建总分，确认 epoch 21 符合当前最低 Val total 规则。epoch 30 的全部非对抗加权项更低，合计下降 0.112341，但对抗项上升 0.293291，导致 total 反而上升 0.180950。该对抗项由每轮变化的判别器给出，不是固定外部质量刻度；“正确保存 best”不保证下游隐私—效用最优。
+
+本次仅增加两份检查点的同条件评测，保留原文件与训练规则。未来若修改选模，应在内部 Val 上预先规定固定评测指标及隐私约束，并把对抗项单独记录；不能依据当前 Test 结果反复挑 checkpoint。完整比较见 [best/last 复核](../results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)。

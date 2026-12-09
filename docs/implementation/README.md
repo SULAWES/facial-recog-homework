@@ -13,6 +13,7 @@
 - [`results/M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)：修复 ADA 后的 v3 重训、三档评测及 v2 对比。
 - [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的训练、三档联合评测及 AU 改善与隐私代价。
 - [`results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md`](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)：v5 训练验收，以及同代理配对的 v4/v5 三点 AU 保持、隐私与表情评测。
+- [`results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md`](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)：v5 best/last 的选模分解、同代理三点比较与 best 重放核验。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策

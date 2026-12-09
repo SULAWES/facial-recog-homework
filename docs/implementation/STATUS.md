@@ -60,7 +60,7 @@ outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 6. M3 增加 Dropout、随机平移、随机擦除和可恢复早停，修复原模型明显过拟合后已完成重训。
 7. 运行时 YAML 使用严格 schema；未知字段、无效值和未支持组件会立即失败。规划参数与外部依赖登记已移到 `docs/`，不再伪装成生效配置。
 
-修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。v4/v5 配对评测配置接入后远端自动测试为 `125 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。
+修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。v5 best/last 配对配置接入后远端自动测试为 `127 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。
 
 ## 已修复的新增实现偏差
 
@@ -140,6 +140,8 @@ Pins 共同 Test 的 alpha=0/0.5/1 三档共 7,755 张已完成联合评测。To
 远端 batch 96 两步冒烟通过，AU 编码器已更新且教师状态不变，峰值 allocated/reserved 为 7.577/9.500 GiB。同一批 48 张内部 Val 的 144 张验证/生成 PNG 逐像素一致。2026-12-09 以提交 `c846a60` 完成 30 轮训练与 7,950 updates；best epoch 21，均衡 Val total 3.11827，raw AU 0.023240。
 
 使用相同原图身份特征、代理向量和三档条件重生成 v4/v5 共 15,510 张 PNG，并固定 M1/M3 和 FAR 标定。AU MAE 分别下降 18.18%/27.67%/28.31%。alpha=0.5 的 ECR 增加 3.64 pp，但 Top-1/TAR 增加 2.90/4.91 pp；alpha=1 Top-1/TAR 仅下降 0.35/0.54 pp，ECR/Macro-ECR 下降 0.54/1.82 pp。逐样本三点单调率从 65.34% 降至 61.16%。配对脚本的 288 张 v5 图片与正式推理入口逐像素一致；最终验收确认六组代理编号、原图基准和阈值一致。详见 [v5 实验记录](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)。
+
+随后完整重测 v5 best（epoch 21）与 last（epoch 30），best 的 7,755 张图片及所有指标精确复现。last 在 alpha=0.5/1 的 TAR 降低 1.01/1.43 pp，但 AU 误差增加 1.58%/1.77%、ECR 降低 0.15/0.39 pp，单调率降至 60.12%。没有保存/加载错误，也没有 last 全面优于 best 的证据。选模 total 受每轮变化的判别器影响：last 非对抗项合计更低 0.11234，却被高 0.29329 的对抗项反转排序。两份 checkpoint 保留，后续固定指标选模应先在 Val 定义；见 [best/last 复核](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)。
 
 ## M2-Core-2 ControlNet
 

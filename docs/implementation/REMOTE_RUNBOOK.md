@@ -147,6 +147,11 @@ fr-eval-joint --config configs/eval/joint_cgan_alpha_v5_au_conditioned.yaml
 fr-eval-joint --config configs/eval/joint_cgan_v4_paired_v4_v5.yaml
 fr-eval-joint --config configs/eval/joint_cgan_v5_paired_v4_v5.yaml
 
+# v5 best/last：两份检查点使用同一代理条件；新目录，不改写 best.pt
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v5-best-last
+fr-eval-joint --config configs/eval/joint_cgan_v5_best_paired.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v5_last_paired.yaml
+
 # M2-Core-2：冻结 SD v1.5 主干训练 ControlNet，生成五档掩码重绘结果
 /root/miniconda3/bin/python -m pip install -e '.[diffusion]'
 fr-train-controlnet --config configs/anonymizer/controlnet_v1.yaml
@@ -176,9 +181,12 @@ v5 在生成和延迟测量时也会加载 AU 教师。其 `conditioning_contrac
 ```bash
 tail -n 20 outputs/logs/m2_cgan_v5_au_conditioned_20261209.log
 tail -n 20 outputs/logs/m2_cgan_v4_v5_paired_eval.log
+tail -n 20 outputs/logs/m2_cgan_v5_best_last_eval.log
 ```
 
 配对产物在 `outputs/anonymized_cgan_v4_v5_paired/{v4,v5}/`，逐图代理映射、原始预测数组和验收报告在 `outputs/reports/validation/cgan_v4_v5_paired/`。两个联合评测配置仅改变实验名和产物路径，数据、M1/M3、阈值、预处理均一致。配对脚本的生成耗时只含 G 和合成，不能当作完整推理延迟。
+
+v5 检查点比较独立保存到 `outputs/anonymized_cgan_v5_best_last/{best,last}/` 与 `outputs/reports/validation/cgan_v5_best_last/`；选模分解和复核记录见 [best/last 比较](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)。`best.pt` 仍表示原配置下最低验证 total，而非事后 Test 最优。
 
 ## 运行产物
 
