@@ -389,6 +389,26 @@ def expression_gradient_loss(generated: Tensor, original: Tensor, contour: Tenso
     ).sum() / denominator
 
 
+def expression_gradient_per_sample(generated: Tensor, original: Tensor, contour: Tensor) -> Tensor:
+    """RGB Sobel error per image, normalized before applying any alpha weight.
+
+    Keep the legacy pooled reduction above unchanged. FP32 prevents the contour
+    pixel count and Sobel reductions from losing precision under BF16 training.
+    Empty contours contribute zero; alpha weights never enter the denominator.
+    """
+    if generated.ndim != 4 or generated.shape != original.shape:
+        raise ValueError("Expression images must have identical NxCxHxW shapes")
+    if contour.shape != generated[:, :1].shape:
+        raise ValueError("Expression contour must have shape Nx1xHxW")
+    with torch.amp.autocast(device_type=generated.device.type, enabled=False):
+        generated_x, generated_y = image_gradients(generated.float())
+        original_x, original_y = image_gradients(original.float())
+        weight = contour.float()
+        error = (generated_x - original_x).abs() + (generated_y - original_y).abs()
+        denominator = weight.sum((1, 2, 3)) * generated.shape[1]
+        return (error * weight).sum((1, 2, 3)) / denominator.clamp_min(1.0)
+
+
 def apply_adaptive_augmentation(
     images: Tensor,
     probability: float,

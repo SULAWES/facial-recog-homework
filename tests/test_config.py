@@ -22,6 +22,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v4_au.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml": "cgan",
+    "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml": "cgan",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
@@ -186,3 +187,45 @@ def test_v5_requires_teacher_and_shared_evaluation(tmp_path, section):
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match="requires aux_au and evaluation"):
         load_runtime_config(path, "cgan")
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("minimum_weight", -1),
+        ("minimum_weight", 13),
+        ("minimum_weight", float("nan")),
+        ("minimum_weight", True),
+        ("power", 0.5),
+        ("power", float("inf")),
+        ("power", True),
+        ("unused", 1),
+    ],
+)
+def test_v6_rejects_invalid_expression_decay(tmp_path, key, value):
+    config = load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml")
+    config["losses"]["expression_decay"][key] = value
+    path = tmp_path / "invalid.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="expression_decay"):
+        load_runtime_config(path, "cgan")
+
+
+def test_expression_decay_requires_matching_scope_and_complete_settings(tmp_path):
+    base = load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml")
+    path = tmp_path / "invalid.yaml"
+    variants = []
+    for key in ("minimum_weight", "power"):
+        config = deepcopy(base)
+        del config["losses"]["expression_decay"][key]
+        variants.append(config)
+    config = deepcopy(base)
+    del config["losses"]["expression_decay"]
+    variants.append(config)
+    config = deepcopy(base)
+    config["losses"]["expression_scope"] = "alpha_zero"
+    variants.append(config)
+    for config in variants:
+        path.write_text(yaml.safe_dump(config))
+        with pytest.raises(ValueError, match="expression_decay"):
+            load_runtime_config(path, "cgan")

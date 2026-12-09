@@ -83,7 +83,11 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
     )
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     contract = conditioning_contract(
-        generator.au_dim, str(config["losses"].get("expression_scope", "all")), evaluation
+        generator.au_dim,
+        str(config["losses"].get("expression_scope", "all")),
+        evaluation,
+        expression_weight=float(config["losses"]["expression_weight"]),
+        expression_decay=config["losses"].get("expression_decay"),
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")

@@ -21,6 +21,7 @@ from facial_recog.models.anonymizer.cgan import (
     apply_adaptive_augmentation,
     compose_inner_face,
     expression_gradient_loss,
+    expression_gradient_per_sample,
     sample_alpha,
     select_path_proxy_embeddings,
     select_proxy_embeddings,
@@ -106,14 +107,28 @@ class ConditionalGANTrainer:
         au_teacher: LibreFaceAUTeacher | None = None,
         au_weight: float = 0.0,
         expression_scope: str = "all",
+        expression_decay: dict[str, float] | None = None,
         evaluation: dict[str, Any] | None = None,
     ) -> None:
         if not math.isfinite(au_weight) or au_weight < 0:
             raise ValueError("AU weight must be finite and non-negative")
         if (au_teacher is None) != (au_weight == 0):
             raise ValueError("A positive AU weight and an AU teacher must be supplied together")
-        if expression_scope not in {"all", "alpha_zero"}:
+        if expression_scope not in {"all", "alpha_zero", "alpha_decay"}:
             raise ValueError("Unsupported expression_scope")
+        if expression_scope == "alpha_decay":
+            if expression_decay is None or set(expression_decay) != {"minimum_weight", "power"}:
+                raise ValueError("alpha_decay requires minimum_weight and power")
+            minimum, power = expression_decay["minimum_weight"], expression_decay["power"]
+            if any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                for v in (expression_weight, minimum, power)
+            ):
+                raise ValueError("Expression decay settings must be finite numbers")
+            if not 0 <= minimum <= expression_weight or expression_weight <= 0 or power < 1:
+                raise ValueError("Expression decay requires 0 <= minimum <= weight and power >= 1")
+        elif expression_decay is not None:
+            raise ValueError("expression_decay requires alpha_decay scope")
         if getattr(generator, "au_dim", 0) and au_teacher is None:
             raise ValueError("AU-conditioned generator requires an AU teacher")
         if getattr(generator, "au_dim", 0) and evaluation is None:
@@ -121,9 +136,14 @@ class ConditionalGANTrainer:
         if evaluation is not None and evaluation.get("protocol") != EVALUATION_PROTOCOL:
             raise ValueError("Unsupported cGAN evaluation protocol")
         self.expression_scope = expression_scope
+        self.expression_decay = None if expression_decay is None else dict(expression_decay)
         self.evaluation = evaluation
         self.conditioning = conditioning_contract(
-            getattr(generator, "au_dim", 0), expression_scope, evaluation
+            getattr(generator, "au_dim", 0),
+            expression_scope,
+            evaluation,
+            expression_weight=expression_weight,
+            expression_decay=self.expression_decay,
         )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)
@@ -219,7 +239,24 @@ class ConditionalGANTrainer:
         else:
             push = final.new_zeros(())
         self_reconstruction = alpha <= 1e-6
-        if self.expression_scope == "all":
+        expression_metrics = {}
+        if self.expression_scope == "alpha_decay":
+            per_sample = expression_gradient_per_sample(final, original, contour)
+            if alpha.shape != per_sample.shape:
+                raise ValueError("Expression decay requires one alpha per image")
+            minimum = self.expression_decay["minimum_weight"]
+            weights = minimum + (self.loss_weights["expression"] - minimum) * (
+                1.0 - alpha.float()
+            ).pow(self.expression_decay["power"])
+            expression = per_sample.mean()
+            weighted_per_sample = weights * per_sample
+            expression_weighted = weighted_per_sample.mean()
+            expression_metrics = {
+                "expression_weight_mean": weights.mean(),
+                "expression_zero_fraction": self_reconstruction.float().mean(),
+                "expression_zero_weighted": (weighted_per_sample * self_reconstruction).mean(),
+            }
+        elif self.expression_scope == "all":
             expression = expression_gradient_loss(final, original, contour)
         elif bool(self_reconstruction.any()):
             expression = expression_gradient_loss(
@@ -229,6 +266,8 @@ class ConditionalGANTrainer:
             )
         else:
             expression = final.new_zeros(())
+        if self.expression_scope != "alpha_decay":
+            expression_weighted = self.loss_weights["expression"] * expression
         reconstruction_per_sample = masked_reconstruction_per_sample(
             final,
             original,
@@ -243,7 +282,7 @@ class ConditionalGANTrainer:
         total = (
             self.loss_weights["adversarial"] * adversarial
             + self.loss_weights["identity"] * identity
-            + self.loss_weights["expression"] * expression
+            + expression_weighted
             + self.loss_weights["reconstruction"] * reconstruction
             + self.loss_weights["push"] * push
             + au_weighted
@@ -253,6 +292,8 @@ class ConditionalGANTrainer:
             "adversarial": adversarial,
             "identity": identity,
             "expression": expression,
+            "expression_weighted": expression_weighted,
+            **expression_metrics,
             "reconstruction": reconstruction,
             "push": push,
             "au": au,

@@ -30,11 +30,21 @@ def evaluation_contract(config: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def conditioning_contract(
-    au_dim: int, expression_scope: str, evaluation: dict[str, Any] | None
+    au_dim: int,
+    expression_scope: str,
+    evaluation: dict[str, Any] | None,
+    *,
+    expression_weight: float | None = None,
+    expression_decay: dict[str, float] | None = None,
 ) -> dict[str, Any] | None:
+    if expression_scope == "alpha_decay":
+        if expression_weight is None or expression_decay is None:
+            raise ValueError("alpha_decay requires its weight and decay settings")
+    elif expression_decay is not None:
+        raise ValueError("expression_decay requires alpha_decay scope")
     if au_dim == 0 and expression_scope == "all" and evaluation is None:
         return None  # Existing v1-v4 checkpoints retain their original behavior.
-    return {
+    contract = {
         "version": 1,
         "au_input_dim": au_dim,
         "au_input": "detached_original_raw" if au_dim else "none",
@@ -42,6 +52,16 @@ def conditioning_contract(
         "expression_scope": expression_scope,
         "evaluation": evaluation,
     }
+    if expression_scope == "alpha_decay":
+        contract["version"] = 2
+        contract["expression_loss"] = {
+            "schedule": "floor_plus_power_decay",
+            "weight_at_zero": float(expression_weight),
+            "weight_at_one": float(expression_decay["minimum_weight"]),
+            "power": float(expression_decay["power"]),
+            "reduction": "per_image_contour_pixels_then_batch_mean",
+        }
+    return contract
 
 
 def render_cgan(

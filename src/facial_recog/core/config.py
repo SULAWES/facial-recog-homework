@@ -768,16 +768,38 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "push_weight",
         }
         | ({"au_weight"} if "aux_au" in config else set())
-        | ({"expression_scope"} if "expression_scope" in config["losses"] else set()),
+        | ({"expression_scope"} if "expression_scope" in config["losses"] else set())
+        | (
+            {"expression_decay"}
+            if config["losses"].get("expression_scope") == "alpha_decay"
+            else set()
+        ),
         "cgan.losses",
     )
     for key, value in losses.items():
         if key == "expression_scope":
-            _choice(value, {"all", "alpha_zero"}, "cgan.losses.expression_scope")
+            _choice(value, {"all", "alpha_zero", "alpha_decay"}, "cgan.losses.expression_scope")
+        elif key == "expression_decay":
+            decay = _exact_keys(value, {"minimum_weight", "power"}, "cgan.losses.expression_decay")
+            for field, setting in decay.items():
+                number = _positive(
+                    setting, f"cgan.losses.expression_decay.{field}", allow_zero=True
+                )
+                if not math.isfinite(number):
+                    raise ValueError(f"cgan.losses.expression_decay.{field} must be finite")
         else:
             number = _positive(value, f"cgan.losses.{key}", allow_zero=True)
             if not math.isfinite(number):
                 raise ValueError(f"cgan.losses.{key} must be finite")
+    if losses.get("expression_scope") == "alpha_decay":
+        decay = losses["expression_decay"]
+        if (
+            losses["expression_weight"] <= 0
+            or decay["minimum_weight"] > losses["expression_weight"]
+        ):
+            raise ValueError("cgan.losses.expression_decay minimum must not exceed positive weight")
+        if decay["power"] < 1:
+            raise ValueError("cgan.losses.expression_decay.power must be at least one")
     if "aux_au" in config:
         au_weight = _positive(losses["au_weight"], "cgan.losses.au_weight")
         if not math.isfinite(au_weight):

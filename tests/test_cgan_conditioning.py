@@ -10,6 +10,7 @@ from facial_recog.models.anonymizer.cgan import (
     AdaptiveInstanceNorm,
     ConditionalUNetGenerator,
     expression_gradient_loss,
+    expression_gradient_per_sample,
     select_path_proxy_embeddings,
     spherical_interpolate,
 )
@@ -32,7 +33,7 @@ class AU(nn.Module):
         return image.mean((2, 3)).repeat(1, 4) - 0.1
 
 
-def trainer_for_test(tmp_path):
+def trainer_for_test(tmp_path, **overrides):
     g = ConditionalUNetGenerator(embedding_dim=3, condition_dim=8, base_channels=4, au_dim=12)
     d = nn.Conv2d(3, 1, 1)
     go, do = torch.optim.Adam(g.parameters()), torch.optim.Adam(d.parameters())
@@ -68,8 +69,9 @@ def trainer_for_test(tmp_path):
         ada_contrast=0.2,
         au_teacher=AU(),
         au_weight=8.0,
-        expression_scope="alpha_zero",
+        expression_scope=overrides.pop("expression_scope", "alpha_zero"),
         evaluation={"protocol": EVALUATION_PROTOCOL, "proxy_seed": 42, "alphas": [0.0, 0.5, 1.0]},
+        **overrides,
     )
 
 
@@ -225,3 +227,126 @@ def test_resume_rejects_changed_conditioning_contract(tmp_path, change):
     with pytest.raises(ValueError, match="conditioning/evaluation"):
         trainer.resume(path)
     assert trainer.conditioning == conditioning_contract(12, "alpha_zero", trainer.evaluation)
+
+
+def test_expression_per_image_normalization_matches_analytic_sobel():
+    # Interior horizontal ramps have dx=8*slope, dy=0. Mask areas differ by 100x.
+    ramp = torch.arange(32).float().view(1, 1, 1, 32).expand(3, 3, 32, 32)
+    slopes = torch.tensor([0.01, 0.02, 0.03]).view(3, 1, 1, 1)
+    final = (ramp * slopes).requires_grad_()
+    contour = torch.zeros(3, 1, 32, 32)
+    contour[0, :, 10, 10] = 1
+    contour[1, :, 10:20, 10:20] = 1
+    # Third image has no contour: finite zero, no expression gradient.
+    actual = expression_gradient_per_sample(final, torch.zeros_like(final), contour)
+    torch.testing.assert_close(actual, torch.tensor([0.08, 0.16, 0.0]))
+    split = torch.cat(
+        [
+            expression_gradient_per_sample(
+                final[i : i + 1], torch.zeros_like(final[i : i + 1]), contour[i : i + 1]
+            )
+            for i in range(3)
+        ]
+    )
+    torch.testing.assert_close(actual, split)
+    actual.sum().backward()
+    assert torch.isfinite(final.grad).all()
+    assert final.grad[:2].abs().sum() > 0 and final.grad[2].abs().sum() == 0
+
+
+def test_expression_decay_actual_weights_gradients_and_total(tmp_path):
+    trainer = trainer_for_test(
+        tmp_path,
+        expression_scope="alpha_decay",
+        expression_decay={"minimum_weight": 3.0, "power": 2.0},
+    )
+    batch = next(iter(DataLoader(samples(), batch_size=3)))
+    # Equal examples isolate alpha weighting from content and mask-size effects.
+    original = batch["image"][:1].repeat(3, 1, 1, 1)
+    final = torch.rand_like(original[:1]).repeat(3, 1, 1, 1).requires_grad_()
+
+    def losses_for(value, source, contour, alpha):
+        count = len(value)
+        return trainer._generator_losses(
+            value,
+            source,
+            torch.ones_like(contour),
+            contour,
+            batch["aux_theta"][:count],
+            F.normalize(torch.ones(count, 3), dim=1),
+            F.normalize(torch.ones(count, 3), dim=1),
+            alpha,
+            augment_adversarial=False,
+            au_quad=batch["au_quad"][:count],
+            au_target=trainer.au_teacher(source, batch["au_quad"][:count]),
+        )
+
+    alpha = torch.tensor([0.0, 0.5, 1.0])
+    losses = losses_for(final, original, batch["contour"], alpha)
+    raw = expression_gradient_per_sample(final, original, batch["contour"])
+    expected_weights = torch.tensor([12.0, 5.25, 3.0])
+    torch.testing.assert_close(losses["expression_weighted"], (raw * expected_weights).mean())
+    torch.testing.assert_close(losses["expression_weight_mean"], expected_weights.mean())
+    torch.testing.assert_close(losses["expression_zero_weighted"], raw[0] * 12 / 3)
+    weighted_grad = torch.autograd.grad(losses["expression_weighted"], final, retain_graph=True)[0]
+    raw_grad = torch.autograd.grad(raw.mean(), final, retain_graph=True)[0]
+    torch.testing.assert_close(weighted_grad, raw_grad * expected_weights[:, None, None, None])
+    assert all(row.norm() > 0 for row in weighted_grad)
+    expected_total = (
+        sum(
+            trainer.loss_weights[name] * losses[name]
+            for name in ("adversarial", "identity", "reconstruction", "push", "au")
+        )
+        + losses["expression_weighted"]
+    )
+    torch.testing.assert_close(losses["total"], expected_total)
+    # Homogeneous Val batches must keep their weights; no normalization by sum(weights).
+    for i, level in enumerate(alpha):
+        homogeneous = losses_for(final, original, batch["contour"], level.expand(3))
+        torch.testing.assert_close(
+            homogeneous["expression_weighted"], homogeneous["expression"] * expected_weights[i]
+        )
+    parts = [
+        losses_for(
+            final[i : i + 1], original[i : i + 1], batch["contour"][i : i + 1], alpha[i : i + 1]
+        )
+        for i in range(3)
+    ]
+    torch.testing.assert_close(
+        losses["expression_weighted"], torch.stack([p["expression_weighted"] for p in parts]).mean()
+    )
+    nearby = losses_for(final, original, batch["contour"], torch.full((3,), 1e-5))
+    assert nearby["expression_weight_mean"].item() == pytest.approx(12.0, abs=0.001)
+
+
+def test_decay_validation_and_resume_contract(tmp_path):
+    trainer = trainer_for_test(
+        tmp_path,
+        expression_scope="alpha_decay",
+        expression_decay={"minimum_weight": 3.0, "power": 2.0},
+    )
+    report = trainer.run_validation(DataLoader(samples(3), batch_size=2))
+    for level, weight in [("0.0", 12.0), ("0.5", 5.25), ("1.0", 3.0)]:
+        row = report["by_alpha"][level]
+        assert row["expression_weight_mean"] == pytest.approx(weight)
+        assert row["expression_weighted"] == pytest.approx(weight * row["expression"], rel=1e-5)
+        assert row["expression_weighted"] > 0
+    assert report["by_alpha"]["0.5"]["reconstruction"] == 0
+    state = trainer._checkpoint_state(1, {})
+    assert state["conditioning_contract"]["version"] == 2
+    for field, value in [
+        ("weight_at_zero", 13.0),
+        ("weight_at_one", 4.0),
+        ("power", 1.0),
+        ("reduction", "weighted_mask_mean"),
+    ]:
+        changed = copy.deepcopy(state)
+        changed["conditioning_contract"]["expression_loss"][field] = value
+        path = tmp_path / f"changed_{field}.pt"
+        torch.save(changed, path)
+        with pytest.raises(ValueError, match="conditioning/evaluation"):
+            trainer.resume(path)
+    path = tmp_path / "compatible.pt"
+    torch.save(state, path)
+    trainer.resume(path)
+    assert trainer.start_epoch == 2

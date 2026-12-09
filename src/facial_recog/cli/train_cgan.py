@@ -305,6 +305,7 @@ def train(args: argparse.Namespace) -> None:
         au_teacher=au_teacher,
         au_weight=float(losses.get("au_weight", 0.0)),
         expression_scope=str(losses.get("expression_scope", "all")),
+        expression_decay=losses.get("expression_decay"),
         evaluation=evaluation_contract(config),
     )
     if trainer.conditioning is not None:

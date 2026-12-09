@@ -223,7 +223,11 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         project_path(cgan_runtime["checkpoint"], root), map_location=device, weights_only=False
     )
     contract = conditioning_contract(
-        generator.au_dim, str(cgan_config["losses"].get("expression_scope", "all")), evaluation
+        generator.au_dim,
+        str(cgan_config["losses"].get("expression_scope", "all")),
+        evaluation,
+        expression_weight=float(cgan_config["losses"]["expression_weight"]),
+        expression_decay=cgan_config["losses"].get("expression_decay"),
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")
