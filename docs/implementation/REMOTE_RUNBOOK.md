@@ -2,16 +2,22 @@
 
 ## 环境
 
-- SSH：`ssh -F ~/.ssh/config autodl-face-homework`
+- SSH：`ssh -F ~/.ssh/config autodl-face-homework-4080s`；旧 `autodl-face-homework` 别名保留
 - 项目：`/root/autodl-tmp/facial-recog-homework`
 - Python：`/root/miniconda3/bin/python`
-- GPU：RTX 4090 48GB
+- 当前 GPU：RTX 4080 SUPER，驱动报告显存 32 GiB
 - 数据盘：`/root/autodl-tmp`，当前项目运行产物均放在该盘
 
 首次准备：
 
 ```bash
 apt-get install -y libegl1 libgles2
+export HF_HOME=/root/autodl-tmp/.cache/huggingface
+export TORCH_HOME=/root/autodl-tmp/.cache/torch
+export PIP_CACHE_DIR=/root/autodl-tmp/.cache/pip
+export XDG_CACHE_HOME=/root/autodl-tmp/.cache/xdg
+export TMPDIR=/root/autodl-tmp/tmp
+mkdir -p "$HF_HOME" "$TORCH_HOME" "$PIP_CACHE_DIR" "$XDG_CACHE_HOME" "$TMPDIR"
 cd /root/autodl-tmp/facial-recog-homework
 /root/miniconda3/bin/python -m pip install -e '.[data,dev,geometry,eval,generative]'
 ```
@@ -115,6 +121,17 @@ fr-generate-cgan \
 fr-eval-joint --config configs/eval/joint_cgan_alpha_v3_ada_statfix.yaml
 fr-eval-quality --config configs/eval/quality_cgan_alpha_v3_ada_statfix.yaml
 
+# M2-Core-1 v4：冻结 RepVGG 连续 AU 监督，独立目录，先训练后生成三档
+# 正式运行需先完成 Git/数据/目录检查，使用 screen 和 outputs/logs 日志。
+fr-train-cgan --config configs/anonymizer/cgan_alpha_v4_au.yaml
+fr-generate-cgan \
+  --config configs/anonymizer/cgan_alpha_v4_au.yaml \
+  --checkpoint checkpoints/anonymizer/cgan_alpha_v4_au/best.pt \
+  --calibration-path checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt \
+  --batch-size 96 --workers 16
+fr-eval-joint --config configs/eval/joint_cgan_alpha_v4_au.yaml
+fr-eval-quality --config configs/eval/quality_cgan_alpha_v4_au.yaml
+
 # M2-Core-2：冻结 SD v1.5 主干训练 ControlNet，生成五档掩码重绘结果
 /root/miniconda3/bin/python -m pip install -e '.[diffusion]'
 fr-train-controlnet --config configs/anonymizer/controlnet_v1.yaml
@@ -135,7 +152,9 @@ fr-generate-baseline \
 /root/miniconda3/bin/python -m pytest
 ```
 
-冒烟时可附加 `--epochs 1 --limit 70`；`--limit` 会构造尽量类别均衡的小子集，不能把冒烟准确率当作正式结果。
+分类器冒烟可附加 `--epochs 1 --limit 70`，其 limit 子集尽量保持类别均衡。cGAN 的 `--limit` 选择前 N 个几何有效样本再划分内部 Val，不保证类别均衡；batch 96 冒烟使用 `--epochs 1 --limit 120` 和独立 smoke 目录，显式复用既有身份校准。冒烟指标不能当作正式结果。
+
+AU 教师只保存在远端 `checkpoints/external/libreface/repvgg_disfa_all.pt`，SHA-256 为 `6b50fa3421de494fa6c4325477716b652878a27242ab37976d492e4c9fa0d8f5`，要求 `timm==1.0.9`。更改 AU 权重、模型或预处理版本需新建实验，不能直接续训旧 checkpoint。详细启动记录见 [v4 AU 实验](results/M2_CORE1_V4_AU_RESULTS.md)。
 
 ## 运行产物
 
@@ -182,7 +201,7 @@ outputs/reports/quality/m2_core2_controlnet_v1.{json,csv}
 - `libEGL.so.1` 或 `libGLESv2.so.2` 缺失：安装前述两个系统包。
 - `All AMP optimizer steps were skipped`：不要继续训练；检查精度设置和数值稳定性。当前 ArcFace 配置使用 BF16。
 - 几何缓存中断：直接重跑相同命令，已有 NPZ 会自动跳过。
-- SSH 默认配置出现权限报错：显式使用 `ssh -F ~/.ssh/config autodl-face-homework`。
+- SSH 默认配置出现权限报错：显式使用 `ssh -F ~/.ssh/config autodl-face-homework-4080s`。
 - 同步源码时不要使用会删除远端文件的 `--delete`，并继续排除 `data/`、`checkpoints/`、`outputs/`。
 - 正式 M2 比较必须使用共同样本集。当前 Pins Test 有 2,585 张具备几何缓存、6 张缺失；不得让不同方法各自形成不同的跳过集合。
-- 预训练权重缓存在 `/root/.cache/torch/hub/checkpoints/`；精确名称、来源和 SHA-256 见 `docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml`。
+- 新模型缓存统一放到数据盘的 `TORCH_HOME`/`HF_HOME`，部分历史缓存仍在 `/root/.cache/`，不要直接删除或迁移运行中的依赖；精确名称、来源和 SHA-256 见 `docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml`。

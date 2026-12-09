@@ -11,11 +11,13 @@
 - [`results/M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)：M2-Core-1 v1 的收敛、端点偏差、表情类别偏差与初次验收。
 - [`results/M2_CORE1_P0_P3_RESULTS.md`](results/M2_CORE1_P0_P3_RESULTS.md)：质量/延迟、掩码重建、稠密 alpha 扫描和旧 ADA 消融。
 - [`results/M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)：修复 ADA 后的 v3 重训、三档评测及 v2 对比。
+- [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的验证、正式训练状态与待评测项。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
 
 - [`decisions/ADA_STATISTIC_FIX.md`](decisions/ADA_STATISTIC_FIX.md)：ADA `0.6` 统计定义错误、修复边界与重训要求。
+- [`decisions/M2_CORE1_AU_PRESERVATION.md`](decisions/M2_CORE1_AU_PRESERVATION.md)：冻结 RepVGG 教师、原始 AU 尺度、可微裁剪与首轮权重。
 - [`decisions/M2_CORE2_ROUTE.md`](decisions/M2_CORE2_ROUTE.md)：M2-Core-2 路线选择与对比边界。
 
 ## 参考与历史

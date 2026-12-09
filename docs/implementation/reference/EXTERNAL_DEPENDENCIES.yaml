@@ -37,6 +37,27 @@ models:
     model_sha256: 7a67afdbbc995fce5e10128675e318799a70698c2f433ba75dd7eb9a2f096e7d
     remote_path: /root/.cache/torch/checkpoints/20180408-102900-casia-webface.pt
     status: cached_remote
+  module2_aux_au:
+    name: libreface_2_repvgg_a0_disfa_all
+    role: training_only_continuous_au_preservation
+    pretrained: true
+    architecture: RepVGG-A0_with_1000_to_512_projection_and_12_AU_head
+    training_data: DISFA
+    isolation: Frozen AU regressor; separate from the module-3 FER expression evaluator.
+    source: https://github.com/ihp-lab/LibreFace
+    source_revision: b98b2598f2ef14979f17a71b8fd280326d4d9748
+    source_path: AU_Recognition/new_checkpoints_fm_repvgg/DISFA/all/repvgg.pt
+    model_sha256: 6b50fa3421de494fa6c4325477716b652878a27242ab37976d492e4c9fa0d8f5
+    remote_path: checkpoints/external/libreface/repvgg_disfa_all.pt
+    model_bytes: 38983600
+    runtime_versions: {timm: 1.0.9}
+    au_order: [1, 2, 4, 5, 6, 9, 12, 15, 17, 20, 25, 26]
+    output_scale: raw_normalized_no_sigmoid_no_clamp
+    preprocessing: libreface_quad512_bilinear_zero_aa256_crop224_imagenet_v1
+    precision: fp32
+    license: USC educational_research_nonprofit; commercial permission required
+    license_file: third_party/LibreFace_LICENSE.rst
+    status: verified_remote_training_teacher
   module2_diffusion:
     name: stable-diffusion-v1-5
     role: pretrained_generation_prior

@@ -11,6 +11,7 @@
 | M1 预训练微调对照 | 已修复并重训 | 仅冻结预训练 ResNet；随机投影和 ArcFace head 从首轮以 head LR 训练 |
 | M2-Core-0 传统基线 | 已按规范画布重跑 | 8 档共 20,680 张，全部为 256×256 且使用缓存内脸掩码 |
 | M2-Core-1 条件 GAN | ADA 修复后已重训 | v3 30 轮完成；正确统计下 ADA 最终 0.5737，三点指标与旧 v2 基本持平 |
+| M2-Core-1 AU 保持 | v4 正在训练 | 已接入冻结 RepVGG 原始连续输出；lambda=8，batch 96 冒烟通过，30 轮新训练已启动，效果待评测 |
 | M2-Core-2 | 已完成 | SD v1.5 + ControlNet 已训练并完成五档联合、质量和延迟评测；0.75 暂为均衡工作点 |
 | M3-Core-1 scratch | 已完成 | 正则化与早停版重训并完成官方 Test 评测 |
 | M3 预训练微调对照 | 已完成 | ImageNet ResNet-34，112×112 单通道适配并全量微调 |
@@ -58,7 +59,7 @@ outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 6. M3 增加 Dropout、随机平移、随机擦除和可恢复早停，修复原模型明显过拟合后已完成重训。
 7. 运行时 YAML 使用严格 schema；未知字段、无效值和未支持组件会立即失败。规划参数与外部依赖登记已移到 `docs/`，不再伪装成生效配置。
 
-修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。ADA 修复和 v3 重训后当前自动测试为 `83 passed`，Ruff 为 `All checks passed`。
+修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。AU 接入后远端自动测试为 `104 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。
 
 ## 已修复的新增实现偏差
 
@@ -123,6 +124,12 @@ outputs/reports/joint/m2_core1_cgan_alpha_canvas256_v1.{json,csv,png}
 
 v3 使用正确的逐图真实 logit 符号均值重训 30 epochs，best epoch 26 的 Val total 为 6.8521，最终 ADA 概率为 0.5737；旧 v2 的对应值为 6.8442 和 0.9984。Pins Test 三点结果与旧 v2 基本持平：alpha=0/0.5/1 的身份 Top-1 为 32.88%/16.71%/4.10%，ECR 为 47.93%/42.51%/41.04%。主要收益是修复实验语义和 ADA 轨迹，而不是显著性能提升。详见 [`M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)。
 
+### v4 连续 AU 保持
+
+v4 在 v3 上保留所有现有损失，增加冻结 FP32 LibreFace RepVGG 的原始连续 AU mean L1，首轮权重为 8。原图与生成图共用缓存几何的可微裁剪，原图目标不求梯度，生成分支正常回传；教师参数和 BN 状态已验证不变。26,941 张训练来源图片与 AU 几何全部通过预检，batch 96 冒烟峰值已分配显存 7.645 GiB。
+
+2026-12-09 19:10:40 +08:00 已在 4080s 的 `m2_cgan_v4_au` screen 从头启动 30 轮训练，训练提交 `8ab43f4`，独立目录为 `checkpoints/anonymizer/cgan_alpha_v4_au/`。best epoch、正式 AU/隐私/ECR 和质量结果尚未产生；不能将冒烟通过解释为性能提升。详见 [v4 实验记录](results/M2_CORE1_V4_AU_RESULTS.md)。
+
 ## M2-Core-2 ControlNet
 
 冻结 Stable Diffusion v1.5 主干，只训练 ControlNet 分支；CelebA-HQ Train 内部使用 25,441/1,500 张训练/验证划分，batch 32 训练 12 epochs，共 9,540 updates。第 12 轮固定验证 loss 0.143592，为最佳检查点。Pins Test 五档共生成 12,925 张 PNG，样本集合、256×256 画布和内脸掩码口径均与其他方法一致。
@@ -169,6 +176,8 @@ outputs/reports/joint/m2_core0_scratch_v1.png
 - 联合评测继续固定使用 scratch v2 的 M1/M3，不在同一组权衡曲线中途更换评测器。
 
 ## 当前限制与后续顺序
+
+当前优先验收 v4 AU 训练：结束后检查 history/best/last 与 AU 合同，再生成 Pins Test 三档，与 v3 在相同冻结评测器和采样点下比较。可微裁剪采用零填充与双线性近似，并非官方 PIL 预处理的逐像素复现；权重 8 仅为初始化梯度诊断支持的实验起点。
 
 1. **ADA 修复没有带来显著性能提升。** corrected base 已完成重训和三点评测；旧 P3 排序仍然失效，若要重新比较 cap/slow/off，必须按新统计定义分别重训。
 2. **alpha=0 端点仍未解决。** v3 的 Top-1 仍只有 32.88%，远低于原图 85.73%；若接口必须严格无匿名化，下一步应单独实现显式旁路并与生成器重建能力区分。

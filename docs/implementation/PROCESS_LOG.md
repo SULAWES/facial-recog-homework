@@ -145,3 +145,14 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - Pins Test 生成 alpha=0/0.5/1 三档共 7,755 张并完成冻结 M1/M3 联合评测。相对旧 v2，alpha=1 Top-1 仅降低 0.27 pp、ECR 降低 0.39 pp；三点逐样本单调率提高 1.20 pp，确认没有显著性能跃升。
 
 完整影响说明见 `decisions/ADA_STATISTIC_FIX.md`，修复后结果见 `results/M2_CORE1_V3_ADA_RESULTS.md`。
+
+## 第十二阶段：cGAN 连续 AU 保持监督
+
+- 2026-12-09 按新 `AGENTS.md` 接入先前核验的 LibreFace RepVGG 底层模型，固定权重 hash 和 timm 1.0.9；教师 eval、冻结、FP32，使用未经截断的 12 维原始连续输出。
+- 原图与最终合成图共用原图缓存几何的可微裁剪；翻转时同步变换四边形。目标分支 no_grad，生成分支保留梯度，现有五项损失及权重保留。新增严格可选配置、AU 元数据与续训一致性校验，旧实验配置仍可运行。
+- 本机只做静态检查；远端 Ruff、66 项目标测试和 104 项全量测试通过。batch 96 单步训练、验证、预览和 best/last 保存通过，教师参数和 buffers 不变，峰值 allocated/reserved 为 7.645/10.354 GiB。
+- 16 张训练样本的 alpha=0/1 梯度诊断支持以 lambda=8 作为起点：加权 AU 梯度范数约为加权轮廓项的 24%、原总损失的 9%–10%。这不是权重最优性或效果验证。
+- 新建 v4 训练与三点评测配置，全部输出独立；扫描 26,941 张训练来源图片及 AU 几何均有效。代码、配置分别提交为 `9a01e98`、`8ab43f4`，启动前本地、GitHub 分支和远端版本已对齐。
+- 19:10:40 +08:00 在 4080s 的 `m2_cgan_v4_au` screen 启动 30 轮正式训练。尚未完成训练或生成评测，不修改 ControlNet，也不覆盖 v3 产物。
+
+设计与尺度说明见 `decisions/M2_CORE1_AU_PRESERVATION.md`，运行状态、验证摘要与后续验收见 `results/M2_CORE1_V4_AU_RESULTS.md`。原始验证报告、教师权重和训练产物均只保存在远端数据盘。
