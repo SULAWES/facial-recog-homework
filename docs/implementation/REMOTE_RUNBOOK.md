@@ -266,3 +266,18 @@ fr-eval-joint --config configs/eval/joint_cgan_v6_last_paired_v5_v6.yaml
 v6 history 的 `expression` 是逐图归一化的未加权均值，实际加入总损失的是 `expression_weighted`。`expression_weight_mean` 三档为 12/5.25/3，混合 alpha 训练下理论均值约 6.3，不能把两个均值的乘积当作加权损失。
 
 四检查点评测运行提交 `da6a701`。生成图保留于 `outputs/anonymized_cgan_v5_v6_paired/{v5_best,v5_last,v6_best,v6_last}/`；训练审计、配对 hash、AU 数组及汇总在 `outputs/reports/validation/cgan_v5_v6_paired/`，最终验收为 `checkpoint_comparison.json`。联合报告为 `outputs/reports/joint/m2_core1_cgan_{v5_best,v5_last,v6_best,v6_last}_paired_v5_v6.{json,csv,png}`。远端一次性验收脚本 `/root/autodl-tmp/tmp/summarize_cgan_v5_v6.py` 检查全量 v5 重放、共享输入与评测协议，并计算身份分组配对 bootstrap；原始产物不得同步回本地。
+
+## v7 AU 区域空间调制训练
+
+训练配置 `configs/anonymizer/cgan_alpha_v7_spatial_au.yaml`，训练提交 `ad870d9`，2026-12-10 01:48:13 +08:00 启动 30 轮。保留 v6 数据和损失，仅调整 AU 注入；状态见 [v7 记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
+
+```bash
+# 本机连接远端 screen；Ctrl+A，然后 D 可脱离，训练继续。
+ssh -F ~/.ssh/config -t autodl-face-homework-4080s 'screen -r m2_cgan_v7_spatial_au'
+
+# 或只读远端日志。
+ssh -F ~/.ssh/config autodl-face-homework-4080s \
+  'tail -f /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v7_spatial_au.log'
+```
+
+启动脚本在远端 `/root/autodl-tmp/tmp/run_cgan_v7.sh`，已运行时不要重复执行。checkpoint 为 `checkpoints/anonymizer/cgan_alpha_v7_spatial_au/`；启动、首轮验收和退出报告保存在 `outputs/reports/validation/cgan_v7_training/`，退出文件只在进程结束后生成。AU 区域 version 3 合同必须一致，不能把 v6 checkpoint 直接作为 v7 加载。

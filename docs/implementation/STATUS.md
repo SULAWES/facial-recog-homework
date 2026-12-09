@@ -14,6 +14,7 @@
 | M2-Core-1 AU 保持 | v4 训练与三点评测完成 | best epoch 26；alpha=1 同教师 AU 误差下降 27.96%、ECR +1.70 pp，但 Top-1 +1.24 pp、配对 TAR +5.69 pp，存在隐私代价 |
 | M2-Core-1 独立 AU 条件 | v5 训练与同代理三点评测完成 | best epoch 21；三档 AU 误差下降 18.18%/27.67%/28.31%，但 alpha=0.5 隐私变差，alpha=1 ECR 略降、逐样本单调性退步 |
 | M2-Core-1 轮廓平滑衰减 | v6 训练与四检查点同代理三点评测完成 | best epoch 21、last epoch 30；中低档 AU、整体 ECR 与单调性改善，强匿名端 AU 持平，匿名档 TAR 上升；不是全面升级 |
+| M2-Core-1 AU 空间调制 | v7 正在训练 | 身份保留全局 AdaIN，AU 按三区域在解码层注入；G 比 v6 少 2.88%，158 项远端测试和 batch 96 冒烟通过，尚无性能结论 |
 | M2-Core-2 | 已完成 | SD v1.5 + ControlNet 已训练并完成五档联合、质量和延迟评测；0.75 暂为均衡工作点 |
 | M3-Core-1 scratch | 已完成 | 正则化与早停版重训并完成官方 Test 评测 |
 | M3 预训练微调对照 | 已完成 | ImageNet ResNet-34，112×112 单通道适配并全量微调 |
@@ -151,6 +152,12 @@ Pins 共同 Test 的 alpha=0/0.5/1 三档共 7,755 张已完成联合评测。To
 在同一 2,585 张 Pins Test、同一代理及冻结 M1/M3 下，完整评测 v5/v6 的 best/last，合计 31,020 张图；v5 的 15,510 张重放图片与旧结果逐像素一致，所有指标精确复现。best→best 的三档 AU MAE 变化为下降 11.97%/5.33%、上升 0.31%，ECR 提高 5.88/4.18/5.65 pp。匿名两档 TAR 却提高 1.43/1.16 pp，强匿名端 Top-1 降低 0.39 pp 不代表隐私全面改善。last→last 也表现为中低档 AU 改善、三档 ECR 提高、匿名档 TAR 上升；其 0/0.5 档 Macro-ECR 略降，类别收益不均。
 
 best 的三点逐样本身份单调率从 61.16% 提高至 68.16%，last 从 60.12% 提高至 67.20%。alpha=1 的两组 AU 差值 bootstrap 区间均跨零，判断基本持平；v6 last 的三档 AU 反而均略逊于 best，没有全面优于 best 的证据。两份检查点原样保留，详细数据及限制见 [v6 结果](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。
+
+### v7 AU 区域空间调制
+
+按用户要求保留 v6 的数据、全部损失和训练设置，将 AU 从全局相加调制改为眉眼、鼻颊、嘴部三组几何软区域调制，仅在五个解码层注入；瓶颈和各解码层保留身份全局 AdaIN。G 为 4,436,419 参数（较 v6 −2.88%），D 不变，条件合同升级为 version 3。
+
+4080s 上 Ruff、117 项目标测试及 158 项完整测试通过，全量 26,941 张训练来源几何预检通过。batch 96 冒烟完成 2 updates 与 48×3 对 Val，峰值 allocated 8.347 GiB，教师保持冻结，144 张验证/生成 PNG 逐像素一致。代码/配置提交 `485df74` / `ad870d9`，2026-12-10 01:48:13 +08:00 创建 `m2_cgan_v7_spatial_au` screen，30 轮从头训练已启动。首轮 265 updates、best/last、Val 4,500 对和实际损失权重已验收；尚无外部 AU/隐私/表情结论。见 [v7 运行记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
 
 ## M2-Core-2 ControlNet
 
