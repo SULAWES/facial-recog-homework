@@ -9,7 +9,7 @@
 - 使用 [LibreFace 官方实现](https://github.com/ihp-lab/LibreFace/tree/b98b2598f2ef14979f17a71b8fd280326d4d9748) 的 `AU_Recognition/new_checkpoints_fm_repvgg/DISFA/all/repvgg.pt`；SHA-256 为 `6b50fa3421de494fa6c4325477716b652878a27242ab37976d492e4c9fa0d8f5`。
 - `timm==1.0.9` 的 `repvgg_a0` 保留原 1280→1000 分类层，再接 1000→512；任务头为 512→128、ReLU、BatchNorm、Dropout、128→12。用完整任务权重严格加载，不下载 ImageNet 初始化。
 - AU 顺序固定为 `1,2,4,5,6,9,12,15,17,20,25,26`。使用未经 sigmoid、截断、舍入的原始连续回归输出；它处于归一化强度单位，数值可超出 `[0,1]`。官方物理强度换算为 `raw × 5`，高层 API 还会截断至 `[0,5]`，本损失不使用这两步，也不再除以 5。
-- 教师始终处于 eval，参数全部冻结，预处理与网络均在 FP32 下运行；只冻结参数不会阻断输入梯度。教师独立于正式 M3 表情评测器，推理生成无需加载它。
+- 教师始终处于 eval，参数全部冻结，预处理与网络均在 FP32 下运行；只冻结参数不会阻断输入梯度。教师独立于正式 M3 表情评测器。v4 仅将其用于 loss，推理无需加载；后续 [v5 AU 条件版本](M2_CORE1_AU_CONDITIONING.md) 的推理需要原图 AU 教师前向。
 
 ## 可微预处理与损失
 

@@ -167,3 +167,14 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 三点逐样本完全单调率为 66.73%（v3 为 65.84%）。结论为 AU 保持改善伴随隐私代价，保留 v3 对照；本轮未补 Clean-FID、再检测率、稠密扫描或新权重训练。所有进程已结束，GPU 已释放。
 
 验证与评测使用代码 `933242b`；完整数值及远端原始报告路径见 `results/M2_CORE1_V4_AU_RESULTS.md`。本阶段仅新增远端生成/评测产物并更新文档，未改动模型或训练配置。
+
+## 第十四阶段：v5 独立 AU 条件与验证协议统一
+
+- 按用户要求新增 `conditional_unet_adain_au`：原图 12 维 raw AU 经独立 MLP 与逐解码块仿射调制进入 G，和身份分支分开编码；同一 detached FP32 教师输出同时用于条件和 AU loss 目标。
+- 新增 `expression_scope=alpha_zero`，RGB 轮廓损失只服务原身份自重建；其余 alpha 的轮廓项为零。保留空间轮廓输入及 AU 权重 8，其余损失权重不变。
+- 验证每张图覆盖 alpha=0/0.5/1，原图 AU 和代理中心在三档间复用；以路径和 seed 固定代理选择，训练/验证/生成共用最终合成函数。预览和延迟入口也接通相同 AU 条件，checkpoint 记录并校验条件/验证合同。
+- 本地静态检查通过；远端 Ruff、85 项目标测试和 123 项完整测试通过。batch 96 两步 GPU 冒烟确认 AU 编码器更新、教师状态不变，峰值 allocated/reserved 7.577/9.500 GiB；48 张内部 Val×3 档共 144 张验证与生成 PNG 逐像素一致。
+- 代码/测试提交 `f29f8a3`，独立配置提交 `c846a60`，启动前本地/GitHub/远端对齐且远端工作树干净。2026-12-09 21:00:28 +08:00 在 4080s 的 `m2_cgan_v5_au_conditioned` screen 启动 30 轮正式训练，batch 96，Train 25,441、Val 1,500×3 档，旧产物保留。
+- 正式效果仍待训练后评测；这是条件、损失范围和验证协议的组合调整，不能据此单独归因 AU 条件。后续新旧模型比较必须统一代理身份配对。
+
+设计见 `decisions/M2_CORE1_AU_CONDITIONING.md`，验证与运行状态见 `results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md`。

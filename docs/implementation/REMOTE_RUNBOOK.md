@@ -132,6 +132,14 @@ fr-generate-cgan \
 fr-eval-joint --config configs/eval/joint_cgan_alpha_v4_au.yaml
 fr-eval-quality --config configs/eval/quality_cgan_alpha_v4_au.yaml
 
+# M2-Core-1 v5：独立 AU 条件；验证每图三档，代理按路径/seed 固定
+fr-train-cgan --config configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml
+fr-generate-cgan \
+  --config configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml \
+  --checkpoint checkpoints/anonymizer/cgan_alpha_v5_au_conditioned/best.pt \
+  --batch-size 96 --workers 16
+fr-eval-joint --config configs/eval/joint_cgan_alpha_v5_au_conditioned.yaml
+
 # M2-Core-2：冻结 SD v1.5 主干训练 ControlNet，生成五档掩码重绘结果
 /root/miniconda3/bin/python -m pip install -e '.[diffusion]'
 fr-train-controlnet --config configs/anonymizer/controlnet_v1.yaml
@@ -155,6 +163,14 @@ fr-generate-baseline \
 分类器冒烟可附加 `--epochs 1 --limit 70`，其 limit 子集尽量保持类别均衡。cGAN 的 `--limit` 选择前 N 个几何有效样本再划分内部 Val，不保证类别均衡；batch 96 冒烟使用 `--epochs 1 --limit 120` 和独立 smoke 目录，显式复用既有身份校准。冒烟指标不能当作正式结果。
 
 AU 教师只保存在远端 `checkpoints/external/libreface/repvgg_disfa_all.pt`，SHA-256 为 `6b50fa3421de494fa6c4325477716b652878a27242ab37976d492e4c9fa0d8f5`，要求 `timm==1.0.9`。更改 AU 权重、模型或预处理版本需新建实验，不能直接续训旧 checkpoint。详细启动记录见 [v4 AU 实验](results/M2_CORE1_V4_AU_RESULTS.md)。
+
+v5 在生成和延迟测量时也会加载 AU 教师。其 `conditioning_contract` 必须与配置一致；改变轮廓作用范围、条件分支、验证 alpha 或代理 seed 不能静默续训。运行记录见 [v5 AU 条件实验](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)。当前训练可通过以下命令查看：
+
+```bash
+screen -r m2_cgan_v5_au_conditioned
+# Ctrl+A，然后 D：退出查看，保留训练。
+tail -f outputs/logs/m2_cgan_v5_au_conditioned_20261209.log
+```
 
 ## 运行产物
 

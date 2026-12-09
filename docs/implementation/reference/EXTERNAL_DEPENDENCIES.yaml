@@ -39,7 +39,10 @@ models:
     status: cached_remote
   module2_aux_au:
     name: libreface_2_repvgg_a0_disfa_all
-    role: training_only_continuous_au_preservation
+    role: continuous_au_supervision_and_generation_condition
+    usage:
+      cgan_v4: training_loss_only
+      cgan_v5: training_loss_and_original_image_au_condition_at_inference
     pretrained: true
     architecture: RepVGG-A0_with_1000_to_512_projection_and_12_AU_head
     training_data: DISFA
@@ -57,7 +60,7 @@ models:
     precision: fp32
     license: USC educational_research_nonprofit; commercial permission required
     license_file: third_party/LibreFace_LICENSE.rst
-    status: verified_remote_training_teacher
+    status: verified_remote_teacher_and_condition_encoder
   module2_diffusion:
     name: stable-diffusion-v1-5
     role: pretrained_generation_prior
