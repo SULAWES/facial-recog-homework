@@ -238,18 +238,31 @@ outputs/reports/quality/m2_core2_controlnet_v1.{json,csv}
 - 正式 M2 比较必须使用共同样本集。当前 Pins Test 有 2,585 张具备几何缓存、6 张缺失；不得让不同方法各自形成不同的跳过集合。
 - 新模型缓存统一放到数据盘的 `TORCH_HOME`/`HF_HOME`，部分历史缓存仍在 `/root/.cache/`，不要直接删除或迁移运行中的依赖；精确名称、来源和 SHA-256 见 `docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml`。
 
-## v6 轮廓平滑衰减训练
+## v6 轮廓平滑衰减训练与配对评测
 
-配置 `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml`，训练提交 `5676f48`，独立 screen `m2_cgan_v6_contour_decay`。2026-12-09 已启动，仍需完成后审计；当前状态见 [v6 记录](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。
+配置 `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml`，训练提交 `5676f48`。2026-12-10 已完成 30 轮、best epoch 21 / last epoch 30 审计与四检查点同代理三点评测；历史 screen `m2_cgan_v6_contour_decay`、`m2_cgan_v5_v6_paired_eval` 均已结束。结果见 [v6 记录](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。
 
 ```bash
-# 本机连接监控；Ctrl+A，然后 D 可脱离 screen，训练继续。
-ssh -F ~/.ssh/config -t autodl-face-homework-4080s 'screen -r m2_cgan_v6_contour_decay'
+# 本机连接；不在本机运行模型或测试。
+ssh -F ~/.ssh/config autodl-face-homework-4080s
+cd /root/autodl-tmp/facial-recog-homework
 
-# 或在远端只读日志。
-tail -f /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v6_contour_decay.log
+# 以下在远端：只读查看已完成的日志。
+tail -n 20 outputs/logs/m2_cgan_v6_contour_decay.log
+tail -n 10 outputs/logs/m2_cgan_v5_v6_paired_eval.log
+
+# 复现命令：正式目录已存在时配对脚本拒绝覆盖。
+# 新复跑必须指定新的 --output-root / --report-root，并匹配四份联合配置路径。
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v5-v6 --audit-only
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v5-v6
+fr-eval-joint --config configs/eval/joint_cgan_v5_best_paired_v5_v6.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v5_last_paired_v5_v6.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v6_best_paired_v5_v6.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v6_last_paired_v5_v6.yaml
 ```
 
 本机系统 SSH 配置出现 owner/permissions 错误时，`-F ~/.ssh/config` 可直接使用用户配置，不修改系统配置或 SSH 别名。v6 启动脚本在远端 `/root/autodl-tmp/tmp/run_cgan_v6.sh`，已运行时不要重复执行。训练输出在 `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/`，启动/退出记录在 `outputs/reports/validation/cgan_v6_training/`。
 
 v6 history 的 `expression` 是逐图归一化的未加权均值，实际加入总损失的是 `expression_weighted`。`expression_weight_mean` 三档为 12/5.25/3，混合 alpha 训练下理论均值约 6.3，不能把两个均值的乘积当作加权损失。
+
+四检查点评测运行提交 `da6a701`。生成图保留于 `outputs/anonymized_cgan_v5_v6_paired/{v5_best,v5_last,v6_best,v6_last}/`；训练审计、配对 hash、AU 数组及汇总在 `outputs/reports/validation/cgan_v5_v6_paired/`，最终验收为 `checkpoint_comparison.json`。联合报告为 `outputs/reports/joint/m2_core1_cgan_{v5_best,v5_last,v6_best,v6_last}_paired_v5_v6.{json,csv,png}`。远端一次性验收脚本 `/root/autodl-tmp/tmp/summarize_cgan_v5_v6.py` 检查全量 v5 重放、共享输入与评测协议，并计算身份分组配对 bootstrap；原始产物不得同步回本地。

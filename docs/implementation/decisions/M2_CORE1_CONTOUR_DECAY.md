@@ -35,4 +35,12 @@ v6 checkpoint 合同升级为 version 2，记录曲线、端点权重、幂次�
 
 远端测试覆盖解析 Sobel 值、不同轮廓面积、空轮廓、batch 切分不变性、三档真实梯度倍率、纯 alpha batch 权重保留、total 未重复加权、近零连续性、恢复合同及历史行为。正式 batch 96 GPU 冒烟使用真实教师和数据，并核对 G 参数及 G/D state 形状与 v5 相同。
 
-训练、验证和正式生成继续共用 `render_cgan`、几何 canvas、AU 对齐和路径代理协议。后续按相同代理与冻结评测器评估 AU、隐私、独立 ECR；近零 alpha 的局部质量可作为额外 Val 诊断。当前不预判效果提升，运行记录见 [v6 实验](../results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。
+训练、验证和正式生成继续共用 `render_cgan`、几何 canvas、AU 对齐和路径代理协议；近零 alpha 的局部质量仍需额外 Val 诊断。
+
+## 2026-12-10 同代理评测结论
+
+v6 30 轮完成，best epoch 21、last epoch 30；实际权重和归一化通过全部 history 审计。相同 2,585 张 Pins Test、相同代理与冻结 M1/M3 下，v5/v6 的 best/last 共 31,020 张图已完成评测；v5 重放图片与指标精确复现。
+
+best→best 的中低档 AU MAE 降低 11.97%/5.33%，三档 ECR 提高 5.88/4.18/5.65 pp，三点单调率由 61.16% 提高至 68.16%；但 alpha=1 AU 基本持平，匿名两档 TAR 增加 1.43/1.16 pp。last→last 的方向相同，且 0/0.5 档 Macro-ECR 略降。保留弱轮廓项带来部分表情收益，仍未消除身份外观约束的冲突，不能认为隐私—效用全面改善。
+
+此次没有改变空间调制结构，也没有近零稠密测试；因此不能证明全局相加 AdaIN 的局部 AU 控制问题或 alpha=0 断层已解决。作用范围、曲线与 reduction 同时改变，收益也不能全部归因平滑性。若继续实验，应在内部 Val 的固定隐私约束下比较局部结构监督与 RGB 轮廓监督，并将选模标准与变化的判别器分数分开；本轮未启动新训练或按 Test 改名 best。完整指标、区间和选模分解见 [v6 实验](../results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。
