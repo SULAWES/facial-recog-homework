@@ -73,6 +73,8 @@ def test_region_geometry_support_coordinates_and_overlap():
     np.testing.assert_allclose(au_region_maps(transformed), regions, atol=1e-6)
     with pytest.raises(ValueError, match="eye centers"):
         au_region_maps(replace(geometry, five_points=np.zeros_like(geometry.five_points)))
+    with pytest.raises(ValueError, match="nonempty"):
+        au_region_maps(replace(geometry, inner_face_mask=np.zeros_like(geometry.inner_face_mask)))
 
 
 def test_feature_outside_existing_edit_mask_stays_zero_without_fallback():
@@ -84,8 +86,14 @@ def test_feature_outside_existing_edit_mask_stays_zero_without_fallback():
     assert not regions[:, mask == 0].any()
 
 
-def test_dataset_flips_au_regions_with_canvas(tmp_path):
+@pytest.mark.parametrize("no_intersection", [False, True])
+def test_dataset_flips_au_regions_with_canvas(tmp_path, no_intersection):
     geometry = face_geometry()
+    if no_intersection:
+        mask = geometry.inner_face_mask.copy()
+        mask[au_region_maps(geometry).sum(axis=0) > 0] = 0
+        assert mask.any()
+        geometry = replace(geometry, inner_face_mask=mask)
     save_geometry(geometry, tmp_path / "geometry/sample.npz")
     Image.new("RGB", (320, 180), (20, 80, 140)).save(tmp_path / "sample.png")
     write_manifest(tmp_path / "splits.csv", [ImageRecord("sample.png", "train", -1, "x")])
@@ -94,6 +102,9 @@ def test_dataset_flips_au_regions_with_canvas(tmp_path):
         geometry_root=tmp_path / "geometry", include_au_geometry=True, include_au_regions=True,
     )
     plain = AnonymizationDataset(**kwargs)[0]
+    if no_intersection:
+        assert plain["mask"].any() and not plain["au_regions"].any()
+        assert plain["au_regions"].shape == (3, 256, 256)
     flipped = AnonymizationDataset(
         **kwargs, augment=True, horizontal_flip_probability=1.0,
     )[0]

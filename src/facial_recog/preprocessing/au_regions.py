@@ -59,7 +59,9 @@ def au_region_maps(geometry: FaceGeometry) -> np.ndarray:
     )
     maps /= np.maximum(maps.sum(axis=0, keepdims=True), 1.0)
     # Profile faces can place a projected feature outside the existing inner-face
-    # mask. Leave that region zero; do not invent a fallback or enlarge the edit mask.
-    if not np.isfinite(maps).all() or not maps.any():
-        raise ValueError("Cached geometry produced invalid or entirely empty AU regions")
+    # mask. Leave each region zero, including when all three have no intersection;
+    # do not invent a fallback or enlarge the edit mask. The source inner-face mask
+    # must still be nonempty, as checked above.
+    if not np.isfinite(maps).all():
+        raise ValueError("Cached geometry produced nonfinite AU regions")
     return maps.astype(np.float32)
