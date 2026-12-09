@@ -267,17 +267,32 @@ v6 history 的 `expression` 是逐图归一化的未加权均值，实际加入�
 
 四检查点评测运行提交 `da6a701`。生成图保留于 `outputs/anonymized_cgan_v5_v6_paired/{v5_best,v5_last,v6_best,v6_last}/`；训练审计、配对 hash、AU 数组及汇总在 `outputs/reports/validation/cgan_v5_v6_paired/`，最终验收为 `checkpoint_comparison.json`。联合报告为 `outputs/reports/joint/m2_core1_cgan_{v5_best,v5_last,v6_best,v6_last}_paired_v5_v6.{json,csv,png}`。远端一次性验收脚本 `/root/autodl-tmp/tmp/summarize_cgan_v5_v6.py` 检查全量 v5 重放、共享输入与评测协议，并计算身份分组配对 bootstrap；原始产物不得同步回本地。
 
-## v7 AU 区域空间调制训练
+## v7 AU 区域空间调制训练与配对评测
 
-训练配置 `configs/anonymizer/cgan_alpha_v7_spatial_au.yaml`，训练提交 `ad870d9`，2026-12-10 01:48:13 +08:00 启动 30 轮。保留 v6 数据和损失，仅调整 AU 注入；状态见 [v7 记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
+训练配置 `configs/anonymizer/cgan_alpha_v7_spatial_au.yaml`，训练提交 `ad870d9`，2026-12-10 01:48:13–03:00:10 +08:00 完成 30 轮，best epoch 20 / last epoch 30。保留 v6 数据和损失，仅调整 AU 注入；结果见 [v7 记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
 
 ```bash
-# 本机连接远端 screen；Ctrl+A，然后 D 可脱离，训练继续。
-ssh -F ~/.ssh/config -t autodl-face-homework-4080s 'screen -r m2_cgan_v7_spatial_au'
-
-# 或只读远端日志。
+# 历史训练 screen 已结束；查看保留日志。
 ssh -F ~/.ssh/config autodl-face-homework-4080s \
-  'tail -f /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v7_spatial_au.log'
+  'tail -n 30 /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v7_spatial_au.log'
 ```
 
-启动脚本在远端 `/root/autodl-tmp/tmp/run_cgan_v7.sh`，已运行时不要重复执行。checkpoint 为 `checkpoints/anonymizer/cgan_alpha_v7_spatial_au/`；启动、首轮验收和退出报告保存在 `outputs/reports/validation/cgan_v7_training/`，退出文件只在进程结束后生成。AU 区域 version 3 合同必须一致，不能把 v6 checkpoint 直接作为 v7 加载。
+启动脚本在远端 `/root/autodl-tmp/tmp/run_cgan_v7.sh`，已运行时不要重复执行。checkpoint 为 `checkpoints/anonymizer/cgan_alpha_v7_spatial_au/`；启动、首轮验收和退出报告保存在 `outputs/reports/validation/cgan_v7_training/`，退出文件已记录成功完成。AU 区域 version 3 合同必须一致，不能把 v6 checkpoint 直接作为 v7 加载。
+
+
+v6/v7 四检查点评测代码 `99bec6f`，配置 `4fb2bfc`，全部区域无交集的边界修复及最终运行提交 `533dace`。复现入口如下；生成脚本拒绝覆盖现有目录，复跑时须设置新的 `--output-root`、`--report-root` 并匹配新的联合配置，不能覆盖已验收结果。
+
+```bash
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v6-v7 --audit-only
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v6-v7
+fr-eval-joint --config configs/eval/joint_cgan_v6_best_paired_v6_v7.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v6_last_paired_v6_v7.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v7_best_paired_v6_v7.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v7_last_paired_v6_v7.yaml
+```
+
+启动/验收脚本为远端 `/root/autodl-tmp/tmp/run_cgan_v6_v7_eval.sh`、`run_cgan_v6_v7_acceptance.sh`，汇总脚本 `summarize_cgan_v6_v7.py`。正式图片在 `outputs/anonymized_cgan_v6_v7_paired/{v6_best,v6_last,v7_best,v7_last}/`；训练审计、固定配对、AU 数组和验收摘要在 `outputs/reports/validation/cgan_v6_v7_paired/`，联合报告在 `outputs/reports/joint/m2_core1_cgan_{v6_best,v6_last,v7_best,v7_last}_paired_v6_v7.{json,csv,png}`。
+
+首次完整生成在全零 AU 区域样本上中止，失败目录及日志已加 `_failed_empty_regions` 后缀原样保留，不属于正式结果。全 Pins 预检及修复后 batch 96 验证在 `outputs/reports/validation/cgan_v7_pins_geometry/`；只有 1 张三区域全零，保留该样本及原内脸掩码，以零 AU 空间调制生成，没有改变共同测试集。
+
+正式评测 screen `m2_cgan_v6_v7_paired_eval` 与验收 screen `m2_cgan_v6_v7_acceptance` 已于 2026-12-10 04:02 +08:00 完成。全量 v6 重放精确复现，最终报告 `checkpoint_comparison.json` 已验收；结果见 [v7 记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
