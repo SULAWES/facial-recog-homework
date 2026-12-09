@@ -296,3 +296,17 @@ fr-eval-joint --config configs/eval/joint_cgan_v7_last_paired_v6_v7.yaml
 首次完整生成在全零 AU 区域样本上中止，失败目录及日志已加 `_failed_empty_regions` 后缀原样保留，不属于正式结果。全 Pins 预检及修复后 batch 96 验证在 `outputs/reports/validation/cgan_v7_pins_geometry/`；只有 1 张三区域全零，保留该样本及原内脸掩码，以零 AU 空间调制生成，没有改变共同测试集。
 
 正式评测 screen `m2_cgan_v6_v7_paired_eval` 与验收 screen `m2_cgan_v6_v7_acceptance` 已于 2026-12-10 04:02 +08:00 完成。全量 v6 重放精确复现，最终报告 `checkpoint_comparison.json` 已验收；结果见 [v7 记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
+
+
+## v8：基于 v6 的 64 通道容量训练
+
+配置 `configs/anonymizer/cgan_alpha_v8_capacity64.yaml`，训练提交 `59dd483`。仅 G 32→64，其余沿用 v6；batch 96 冒烟峰值 allocated 10.662 GiB，无需降低 batch。2026-12-10 04:57:44 +08:00 从头启动 30 轮，当前状态见 [v8 记录](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。
+
+```bash
+ssh -F ~/.ssh/config -t autodl-face-homework-4080s 'screen -r m2_cgan_v8_capacity64'
+# Ctrl+A，再按 D 可脱离，训练继续。
+ssh -F ~/.ssh/config autodl-face-homework-4080s \
+  'tail -f /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v8_capacity64.log'
+```
+
+启动脚本 `/root/autodl-tmp/tmp/run_cgan_v8.sh` 会检查训练提交、干净工作树、v6 控制变量和冒烟结果，拒绝覆盖已有输出，不要重复启动。正式 checkpoint 在 `checkpoints/anonymizer/cgan_alpha_v8_capacity64/`，启动/首轮/退出报告在 `outputs/reports/validation/cgan_v8_training/`；退出文件只在结束后生成。权重形状与 v6 不同，不可把 v6 checkpoint 直接加载到 v8。

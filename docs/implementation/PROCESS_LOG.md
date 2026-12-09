@@ -249,3 +249,13 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 结论：当前区域空间调制未获得预期 AU/整体 ECR 收益，保留 v6 best 为这两个目标的主结果，v7 作为消融记录；不能据此断定数据集或容量是瓶颈。全部测试和模型运行在 4080s，评测进程结束、GPU 已释放；原始报告、数据、模型和图片均留在远端。
 
 完整数值与限制见 [v7 结果](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)，命令与产物见 [远端备忘](REMOTE_RUNBOOK.md)。
+
+
+## v8：基于 v6 扩大生成器容量
+
+- 按用户要求沿用 v6 的全局相加 AdaIN、AU 条件和全部损失，仅把 G 基础通道 32→64；G 参数 4,568,003→15,882,115，D 保持 2,761,153。数据、划分、代理、学习率、优化器、ADA、batch 96、BF16、30 epochs 与选模规则不变。
+- 新建独立严格配置并加入配置测试登记，模型实现无需修改。配置及正式训练提交 `59dd483`，分支 `codex/m2-capacity-v8`；使用英文类型前缀与中文提交描述，已同步 GitHub 和 4080s。
+- 本机只做静态检查；远端 Ruff、105 项相关测试、168 项完整测试通过。batch 96 冒烟训练 2 updates，验证 48×3 对，峰值 allocated/reserved 为 10.662/11.359 GiB；AU 教师 state 不变、输入 detached FP32、编码器更新，checkpoint 与实际损失权重正确。144 张验证/推理 PNG 逐像素一致。
+- 2026-12-10 04:57:44 +08:00 在 screen `m2_cgan_v8_capacity64` 从头训练 30 轮；不加载 v6/v7 或 smoke 权重。启动记录固定训练提交、配置 hash、v6 基线配置 hash 和参数量，进程结束后保存退出码。随后首轮 265 updates、best/last、G/D/优化器状态和三档实际权重通过验收。训练平均轮廓系数 6.293563，Val total 7.296577、raw AU 0.032136，训练/验证耗时 154.67/11.04 秒；仅作为启动记录，训练继续，当前不能判断扩容收益。
+
+设计见 [容量决策](decisions/M2_CORE1_CAPACITY.md)，实时状态与产物见 [v8 记录](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。

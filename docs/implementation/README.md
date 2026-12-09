@@ -16,6 +16,7 @@
 - [`results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md`](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)：v5 best/last 的选模分解、同代理三点比较与 best 重放核验。
 - [`results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md`](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)：v6 训练与 best/last 核验、v5/v6 四检查点同代理三点结果，以及 AU/表情收益与隐私代价。
 - [`results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md`](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)：v7 空间 AU 调制、零区域边界修复及 v6/v7 四检查点评测；AU/整体 ECR 未改善，last 有部分隐私收益。
+- [`results/M2_CORE1_V8_CAPACITY_RESULTS.md`](results/M2_CORE1_V8_CAPACITY_RESULTS.md)：基于 v6 的 G 32→64 容量实验、远端验证与训练状态。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
@@ -25,6 +26,7 @@
 - [`decisions/M2_CORE1_AU_CONDITIONING.md`](decisions/M2_CORE1_AU_CONDITIONING.md)：v5 条件分支、轮廓监督范围、路径代理与全 alpha 验证协议。
 - [`decisions/M2_CORE1_CONTOUR_DECAY.md`](decisions/M2_CORE1_CONTOUR_DECAY.md)：v6 12→3 平滑权重、逐图归一化与 v5 比较边界。
 - [`decisions/M2_CORE1_SPATIAL_AU.md`](decisions/M2_CORE1_SPATIAL_AU.md)：身份全局 AdaIN 与 AU 三区域解码调制、几何及零区域合同。
+- [`decisions/M2_CORE1_CAPACITY.md`](decisions/M2_CORE1_CAPACITY.md)：v8 仅扩大生成器的控制变量与比较边界。
 - [`decisions/M2_CORE2_ROUTE.md`](decisions/M2_CORE2_ROUTE.md)：M2-Core-2 路线选择与对比边界。
 
 ## 参考与历史
