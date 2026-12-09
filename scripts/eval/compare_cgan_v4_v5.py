@@ -3,6 +3,7 @@
 Both models consume the exact same identity condition tensor. v4's historical
 random proxy policy is explicitly overridden only for this controlled evaluation.
 Also supports v5 best/last with identical inputs and separate checkpoint hashes.
+The v5-v6 comparison includes both best and last from each training run.
 AU is measured on PNG pixels with the training teacher, not independent labels.
 """
 
@@ -14,6 +15,7 @@ import json
 import math
 import subprocess
 import time
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +46,7 @@ from facial_recog.trainers.cgan import ADA_STATE_VERSION, ADA_STATISTIC_DEFINITI
 CONFIGS = {
     "v4": "configs/anonymizer/cgan_alpha_v4_au.yaml",
     "v5": "configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml",
+    "v6": "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml",
 }
 
 
@@ -78,11 +81,21 @@ def model_contract(config):
         12 if config["model"]["generator"] == "conditional_unet_adain_au" else 0,
         config["losses"].get("expression_scope", "all"),
         evaluation_contract(config),
+        expression_weight=float(config["losses"]["expression_weight"]),
+        expression_decay=config["losses"].get("expression_decay"),
     )
 
 
 def audit(root, configs, teacher, report_root):
     report = {"verification_commit": git_commit(root), "versions": {}}
+    if "v6" in configs:
+        base, candidate = configs["v5"], configs["v6"]
+        for key in base:
+            if key not in {"experiment", "losses", "output"}:
+                require(base[key] == candidate[key], f"v5/v6 training setup differs: {key}")
+        for key, value in base["losses"].items():
+            if key != "expression_scope":
+                require(value == candidate["losses"][key], f"Uncontrolled loss change: {key}")
     for version, config in configs.items():
         directory = root / config["output"]["checkpoint_dir"]
         history = json.loads((directory / "history.json").read_text())
@@ -95,7 +108,7 @@ def audit(root, configs, teacher, report_root):
             require(row["best_validation_loss"] == running_best, "History best mismatch")
             require(row["train"]["samples"] == 25440, "Train sample mismatch")
             val = row["validation"]
-            if version == "v5":
+            if config.get("evaluation") is not None:
                 require(
                     val["source_samples"] == 1500 and val["samples"] == 4500,
                     "Paired Val count mismatch",
@@ -106,8 +119,41 @@ def audit(root, configs, teacher, report_root):
                     "Per-alpha count mismatch",
                 )
                 for alpha in ("0.5", "1.0"):
-                    require(val["by_alpha"][alpha]["expression"] == 0, "Contour gate failed")
+                    if config["losses"]["expression_scope"] == "alpha_zero":
+                        require(val["by_alpha"][alpha]["expression"] == 0, "Contour gate failed")
                     require(val["by_alpha"][alpha]["reconstruction"] == 0, "Rec gate failed")
+                if config["losses"]["expression_scope"] == "alpha_decay":
+                    decay = config["losses"]["expression_decay"]
+                    for alpha, metrics in val["by_alpha"].items():
+                        weight = (
+                            decay["minimum_weight"]
+                            + (config["losses"]["expression_weight"] - decay["minimum_weight"])
+                            * (1 - float(alpha)) ** decay["power"]
+                        )
+                        require(
+                            math.isclose(metrics["expression_weight_mean"], weight, abs_tol=1e-6),
+                            "Effective contour coefficient mismatch",
+                        )
+                        require(
+                            math.isclose(
+                                metrics["expression_weighted"],
+                                metrics["expression"] * weight,
+                                abs_tol=1e-6,
+                            ),
+                            "Contour normalization mismatch",
+                        )
+                        require(metrics["expression_weighted"] > 0, "Missing contour supervision")
+                for metrics in (row["train"], *val["by_alpha"].values()):
+                    weights = config["losses"]
+                    total = sum(
+                        metrics[key] * weights[key + "_weight"]
+                        for key in ("adversarial", "identity", "reconstruction", "push", "au")
+                    ) + metrics.get(
+                        "expression_weighted", metrics["expression"] * weights["expression_weight"]
+                    )
+                    require(
+                        math.isclose(total, metrics["total"], abs_tol=1e-5), "Loss total mismatch"
+                    )
                 for key in ("total", "au", "au_weighted", "target_cosine"):
                     expected = sum(v[key] for v in val["by_alpha"].values()) / 3
                     require(math.isclose(val[key], expected, abs_tol=1e-9), "Val mean mismatch")
@@ -162,6 +208,17 @@ def audit(root, configs, teacher, report_root):
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
+        if version == "v6":
+            run_root = root / "outputs/reports/validation/cgan_v6_training"
+            start = json.loads((run_root / "training_start.json").read_text())
+            ended = json.loads((run_root / "process_exit.json").read_text())
+            require(ended["exit_code"] == 0 and ended["status"] == "completed", "Training failed")
+            require(
+                start["config_sha256"] == sha256(root / CONFIGS[version]), "Training config changed"
+            )
+            require(start["config"] == config and start["from_scratch"], "Training setup mismatch")
+            report["versions"][version]["training_start"] = start
+            report["versions"][version]["process_exit"] = ended
         print(f"AUDIT_OK {version} best={best['epoch']} last=30 steps=7950", flush=True)
     write_json(report_root / "training_completion.json", report)
     return report
@@ -169,6 +226,26 @@ def audit(root, configs, teacher, report_root):
 
 def git_commit(root):
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+
+def au_comparisons(arrays, runs, alphas):
+    """All checkpoint pairs, preserving the historical two-run report format."""
+    comparisons = {}
+    for baseline_label, candidate_label in combinations(runs, 2):
+        paired = {}
+        for alpha in alphas:
+            name = _alpha_name(alpha)
+            base = arrays[f"{baseline_label}_{name}_error"]
+            new = arrays[f"{candidate_label}_{name}_error"]
+            require(base.shape == new.shape, "AU comparison shapes differ")
+            delta = new.mean(axis=1) - base.mean(axis=1)
+            paired[name] = {
+                "relative_mae_reduction": float(1 - new.mean() / base.mean()),
+                "mean_paired_mae_delta": float(delta.mean()),
+                "samples_with_lower_mae_rate": float((delta < 0).mean()),
+            }
+        comparisons[f"{baseline_label}_vs_{candidate_label}"] = paired
+    return next(iter(comparisons.values())) if len(runs) == 2 else comparisons
 
 
 @torch.inference_mode()
@@ -275,7 +352,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
                 condition = spherical_interpolate(
                     source, proxy, batch["image"].new_full((len(source),), alpha)
                 )
-            # One condition tensor, reused unmodified by both Gs at this alpha.
+            # One condition tensor, reused unmodified by every G at this alpha.
             for version, model in models.items():
                 if device.type == "cuda":
                     torch.cuda.synchronize()
@@ -400,17 +477,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
             "raw_au_mae": float(errors.mean()),
             "per_au_mae": errors.mean(axis=0).tolist(),
         }
-    baseline_label, candidate_label = runs
-    for alpha in alphas:
-        name = _alpha_name(alpha)
-        base = arrays[f"{baseline_label}_{name}_error"]
-        new = arrays[f"{candidate_label}_{name}_error"]
-        delta = new.mean(axis=1) - base.mean(axis=1)
-        summary["comparisons"][name] = {
-            "relative_mae_reduction": float(1 - new.mean() / base.mean()),
-            "mean_paired_mae_delta": float(delta.mean()),
-            "samples_with_lower_mae_rate": float((delta < 0).mean()),
-        }
+    summary["comparisons"] = au_comparisons(arrays, runs, alphas)
     np.savez_compressed(report_root / "paired_predictions.npz", **arrays)
     summary["arrays_sha256"] = sha256(report_root / "paired_predictions.npz")
     write_json(report_root / "pins_au_comparison.json", summary)
@@ -420,7 +487,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", default=".")
-    parser.add_argument("--comparison", choices=("v4-v5", "v5-best-last"), default="v4-v5")
+    parser.add_argument("--comparison", choices=("v4-v5", "v5-best-last", "v5-v6"), default="v4-v5")
     parser.add_argument("--output-root")
     parser.add_argument("--report-root")
     parser.add_argument("--batch-size", type=int, default=96)
@@ -432,9 +499,16 @@ def main():
     if args.comparison == "v4-v5":
         runs = {"v4": ("v4", "best"), "v5": ("v5", "best")}
         directory = "cgan_v4_v5_paired"
-    else:
+    elif args.comparison == "v5-best-last":
         runs = {"best": ("v5", "best"), "last": ("v5", "last")}
         directory = "cgan_v5_best_last"
+    else:
+        runs = {
+            f"{version}_{name}": (version, name)
+            for version in ("v5", "v6")
+            for name in ("best", "last")
+        }
+        directory = "cgan_v5_v6_paired"
     args.output_root = args.output_root or f"outputs/anonymized_{directory}"
     args.report_root = args.report_root or f"outputs/reports/validation/{directory}"
     root = Path(args.project_root).resolve()

@@ -1,0 +1,59 @@
+import importlib.util
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from facial_recog.core.config import load_runtime_config
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "paired_cgan_eval", ROOT / "scripts/eval/compare_cgan_v4_v5.py"
+)
+PAIRED = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PAIRED)
+
+
+def test_two_checkpoint_au_report_keeps_legacy_format():
+    arrays = {
+        "best_cgan_alpha1_error": np.ones((3, 12)),
+        "last_cgan_alpha1_error": np.full((3, 12), 0.5),
+    }
+    report = PAIRED.au_comparisons(arrays, {"best": None, "last": None}, [1.0])
+    assert set(report) == {"cgan_alpha1"}
+    assert report["cgan_alpha1"]["relative_mae_reduction"] == pytest.approx(0.5)
+    assert report["cgan_alpha1"]["mean_paired_mae_delta"] == pytest.approx(-0.5)
+
+
+def test_four_checkpoint_au_report_does_not_mix_baselines():
+    scales = {"v5_best": 1.0, "v5_last": 2.0, "v6_best": 0.75, "v6_last": 0.5}
+    arrays = {
+        f"{label}_cgan_alpha1_error": np.full((3, 12), scale) for label, scale in scales.items()
+    }
+    report = PAIRED.au_comparisons(arrays, scales, [1.0])
+    assert len(report) == 6
+    assert report["v5_best_vs_v6_best"]["cgan_alpha1"]["relative_mae_reduction"] == pytest.approx(
+        0.25
+    )
+    assert report["v5_last_vs_v6_last"]["cgan_alpha1"]["relative_mae_reduction"] == pytest.approx(
+        0.75
+    )
+    assert report["v6_best_vs_v6_last"]["cgan_alpha1"]["samples_with_lower_mae_rate"] == 1.0
+    arrays["v6_last_cgan_alpha1_error"] = np.ones((2, 12))
+    with pytest.raises(ValueError, match="shapes differ"):
+        PAIRED.au_comparisons(arrays, scales, [1.0])
+
+
+def test_paired_evaluation_uses_v6_decay_contract_and_preserves_v5():
+    v5 = load_runtime_config(ROOT / PAIRED.CONFIGS["v5"], "cgan")
+    v6 = load_runtime_config(ROOT / PAIRED.CONFIGS["v6"], "cgan")
+    assert PAIRED.model_contract(v5)["version"] == 1
+    contract = PAIRED.model_contract(v6)
+    assert contract["version"] == 2
+    assert contract["expression_loss"] == {
+        "schedule": "floor_plus_power_decay",
+        "weight_at_zero": 12.0,
+        "weight_at_one": 3.0,
+        "power": 2.0,
+        "reduction": "per_image_contour_pixels_then_batch_mean",
+    }
