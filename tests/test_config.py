@@ -19,6 +19,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v2_ada_slow.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v2_ada_off.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml": "cgan",
+    "configs/anonymizer/cgan_alpha_v4_au.yaml": "cgan",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
@@ -28,12 +29,14 @@ RUNTIME_CONFIGS = {
     "configs/eval/joint_cgan_alpha_v2_ada_slow.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v2_ada_off.yaml": "joint_eval",
     "configs/eval/joint_cgan_alpha_v3_ada_statfix.yaml": "joint_eval",
+    "configs/eval/joint_cgan_alpha_v4_au.yaml": "joint_eval",
     "configs/eval/joint_pareto.yaml": "joint_eval",
     "configs/eval/joint_controlnet_v1.yaml": "joint_eval",
     "configs/eval/quality.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v2.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v2_ada.yaml": "quality_eval",
     "configs/eval/quality_cgan_alpha_v3_ada_statfix.yaml": "quality_eval",
+    "configs/eval/quality_cgan_alpha_v4_au.yaml": "quality_eval",
     "configs/eval/quality_controlnet_v1.yaml": "quality_eval",
     "configs/eval/latency.yaml": "latency_benchmark",
 }
@@ -98,4 +101,48 @@ def test_cgan_rejects_unknown_ada_statistic(tmp_path: Path) -> None:
 
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
     with pytest.raises(ValueError, match="cgan.ada.statistic"):
+        load_runtime_config(path, "cgan")
+
+
+@pytest.mark.parametrize("weight", [0, -1, float("nan"), float("inf"), True])
+def test_cgan_au_rejects_invalid_weights(tmp_path: Path, weight) -> None:
+    import yaml
+
+    config = load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v4_au.yaml")
+    config["losses"]["au_weight"] = weight
+    path = tmp_path / "invalid_au.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="au_weight"):
+        load_runtime_config(path, "cgan")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("architecture", "resnet"), ("checkpoint_sha256", "bad"), ("checkpoint", ""),
+     ("unused", True)],
+)
+def test_cgan_au_rejects_invalid_teacher_fields(tmp_path: Path, field, value) -> None:
+    import yaml
+
+    config = load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v4_au.yaml")
+    config["aux_au"][field] = value
+    path = tmp_path / "invalid_au.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="aux_au"):
+        load_runtime_config(path, "cgan")
+
+
+def test_cgan_au_requires_teacher_and_weight_together(tmp_path: Path) -> None:
+    import yaml
+
+    config = load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v4_au.yaml")
+    del config["aux_au"]
+    path = tmp_path / "invalid_au.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="unknown=.*au_weight"):
+        load_runtime_config(path, "cgan")
+    config = load_yaml(ROOT / "configs/anonymizer/cgan_alpha_v4_au.yaml")
+    del config["losses"]["au_weight"]
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="missing=.*au_weight"):
         load_runtime_config(path, "cgan")

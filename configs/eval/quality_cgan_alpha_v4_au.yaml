@@ -1,0 +1,30 @@
+experiment: M2-Core-1-quality-v4-au
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: test
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size: [256, 256]
+  reference_cache: outputs/cache/pins_test_canvas256
+detection:
+  model_asset: checkpoints/external/mediapipe/face_landmarker.task
+  min_face_detection_confidence: 0.5
+  min_face_presence_confidence: 0.5
+  face_box_expand: 0.08
+  workers: 16
+  cache_root: outputs/reports/quality/detection_geometry_cgan_v4_au
+  failure_examples: 20
+fid:
+  device: cuda
+  batch_size: 64
+  workers: 16
+  mode: clean
+runs:
+  - {name: cgan_alpha0, method: cgan, strength: 0.0, root: outputs/anonymized_cgan_alpha_v4_au/cgan_alpha0}
+  - {name: cgan_alpha0p5, method: cgan, strength: 0.5, root: outputs/anonymized_cgan_alpha_v4_au/cgan_alpha0p5}
+  - {name: cgan_alpha1, method: cgan, strength: 1.0, root: outputs/anonymized_cgan_alpha_v4_au/cgan_alpha1}
+output:
+  report: outputs/reports/quality/m2_core1_quality_v4_au.json
+  table: outputs/reports/quality/m2_core1_quality_v4_au.csv
