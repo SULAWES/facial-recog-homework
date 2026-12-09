@@ -11,7 +11,7 @@
 - [`results/M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)：M2-Core-1 v1 的收敛、端点偏差、表情类别偏差与初次验收。
 - [`results/M2_CORE1_P0_P3_RESULTS.md`](results/M2_CORE1_P0_P3_RESULTS.md)：质量/延迟、掩码重建、稠密 alpha 扫描和旧 ADA 消融。
 - [`results/M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)：修复 ADA 后的 v3 重训、三档评测及 v2 对比。
-- [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的验证、正式训练状态与待评测项。
+- [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的训练、三档联合评测及 AU 改善与隐私代价。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策

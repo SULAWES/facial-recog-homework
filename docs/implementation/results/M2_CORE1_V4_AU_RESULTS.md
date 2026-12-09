@@ -1,6 +1,6 @@
 # M2-Core-1 v4：AU 保持实验
 
-记录日期：2026-12-09。当前状态：**正式训练已启动，尚无训练完成或外部评测结论**。
+记录日期：2026-12-09。当前状态：**30 轮训练、三档联合评测及 AU 一致性诊断已完成，best epoch 26**。AU 误差下降，独立 M3 的总体 ECR 小幅上升，同时相同 alpha 下身份泄露增加；不能认定整体优于 v3。
 
 ## 配置、数据与版本
 
@@ -29,15 +29,62 @@
 
 首轮权重依据 16 张训练样本的初始化梯度诊断：alpha=0/1 时加权 AU 梯度范数约为加权轮廓项的 24%，为原总损失的 9%–10%。尚未进行权重消融，不能称为最优值。
 
-## 正式运行与待验收项
+## 正式训练完成
 
-启动时间为 **2026-12-09 19:10:40 +08:00**。screen 会话 `m2_cgan_v4_au`，启动 PID 31205；日志已核实数据数量、训练提交、配置 hash、教师 hash 和 raw/FP32/weight=8 合同。启动验收已推进到首轮 step 100/265，累计 G/D loss 为 13.2493/2.0163，吞吐约 193.6 samples/s，无 OOM 或异常退出。
+启动时间为 **2026-12-09 19:10:40 +08:00**。原 screen 会话 `m2_cgan_v4_au` 已正常结束。history 完整包含 30 轮，共 7,950 updates；best 为第 26 轮（6,890 updates）。G/D 参数与全部训练/验证指标均有限，best/last 的 AU 合同、ADA 版本、数据数量及历史最优值一致。纯训练累计 3,499.35 秒（58.32 分钟），验证累计 136.15 秒，不含预览与保存开销。
 
-当前 best epoch、最终内部 Val、Pins 隐私/ECR、质量和单调性指标均待训练与评测完成后填写。v4 total loss 新增 AU 项，不能直接用其数值与 v3 total 判断优劣。
+| 指标 | best：epoch 26 | last：epoch 30 |
+|---|---:|---:|
+| Train total | 7.07310 | 7.03984 |
+| Val total | 7.17378 | 7.23936 |
+| Val raw AU L1 | 0.028961 | 0.028994 |
+| Val weighted AU | 0.231691 | 0.231948 |
+| Val target identity cosine | 0.838249 | 0.839319 |
+| ADA probability | 0.244992 | 0.448512 |
 
-训练结束后先核验 history、best/last、AU 合同与 ADA 状态，再用 best checkpoint 生成 Pins 共同 Test 子集的 alpha=0/0.5/1 三档，运行 [联合评测](../../../configs/eval/joint_cgan_alpha_v4_au.yaml)。与 [v3](M2_CORE1_V3_ADA_RESULTS.md) 保持相同的 2,585 张、geometry canvas、冻结 scratch M1/M3 和三个采样点；v3 Top-1 为 32.88%/16.71%/4.10%，ECR 为 47.93%/42.51%/41.04%。[质量配置](../../../configs/eval/quality_cgan_alpha_v4_au.yaml) 已备好，尚未运行。
+v4 total loss 新增 AU 项，不能直接用其数值与 v3 total 判断优劣。第 30 轮未覆盖 best。正式三档使用第 26 轮 best，并继续固定原有身份校准。
 
-连续 AU 保持是否改善 ECR、是否损害隐私、对边界裁剪的敏感性，以及 alpha=0 的重建表现均尚无正式结论；ControlNet 未接入 AU。
+## Pins Test 三档验收
+
+使用 best 生成 alpha=0/0.5/1 三档，共 7,755 张。逐图核验均为 256×256 PNG，均采用缓存内脸掩码；每档 2,585 张，与 [v3](M2_CORE1_V3_ADA_RESULTS.md) 的样本集合完全一致，同样跳过 6 张缺失几何图。[联合评测](../../../configs/eval/joint_cgan_alpha_v4_au.yaml) 在 20:28:47 +08:00 完成，运行代码为 `933242b`（相对训练提交仅增加文档）。
+
+M1/M3 分别固定为 scratch best epoch 69/49；同一 geometry canvas、TTA、batch 和 Val FAR=1% 阈值 `0.3777791306581295`。核验确认原图评测结果及 FAR 标定与 v3 完全一致，原图 Top-1 为 85.73%。
+
+| alpha | v3 Top-1 ↓ | v4 Top-1 ↓ | 差值 pp | v3 ECR ↑ | v4 ECR ↑ | 差值 pp |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.0 | 32.88% | 34.97% | +2.09 | 47.93% | 48.39% | +0.46 |
+| 0.5 | 16.71% | 19.69% | +2.98 | 42.51% | 44.87% | +2.36 |
+| 1.0 | 4.10% | 5.34% | +1.24 | 41.04% | 42.75% | +1.70 |
+
+| alpha | v3 → v4 配对余弦 ↓ | v3 → v4 TAR@Val FAR=1% ↓ | v3 → v4 Macro-ECR ↑ |
+|---:|---:|---:|---:|
+| 0.0 | 0.4966 → 0.5035 | 65.88% → 67.35% | 34.56% → 31.84% |
+| 0.5 | 0.3487 → 0.3763 | 43.33% → 46.92% | 31.39% → 31.43% |
+| 1.0 | 0.1797 → 0.2102 | 15.71% → 21.39% | 30.59% → 30.87% |
+
+三点聚合配对余弦 Spearman 仍为 -1.0；逐样本完全单调率从 65.84% 升到 66.73%（+0.89 pp），相邻转移违例率从 18.94% 降到 18.49%。只适用于这三个采样点。
+
+总体 ECR 的收益并不均匀：alpha=1 时，按原图 M3 预测类别分组的 happy 保持率从 69.82% 升至 77.42%，fear 从 20.97% 降至 14.52%，sad 从 46.75% 降至 39.22%。Macro-ECR 仅增加 0.28 pp，不能解释成所有表情都改善；这些类别来自模型预测，并非 Pins 表情真值。
+
+## 同一 AU 教师的一致性诊断
+
+在上述相同 Pins 图片上，使用训练时冻结的 FP32 RepVGG、原图几何和相同可微预处理，对原图及 v3/v4 的已保存 PNG 分别计算原始 12 AU 输出。以下为对原图输出的 mean L1，不做截断或物理强度换算。它衡量训练教师的一致性，不是独立 AU 标注准确率，也不替代 M3 的 ECR。
+
+| alpha | v3 raw AU MAE ↓ | v4 raw AU MAE ↓ | 相对下降 | 误差降低的样本比例 |
+|---:|---:|---:|---:|---:|
+| 0.0 | 0.041697 | 0.040255 | 3.46% | 53.93% |
+| 0.5 | 0.052181 | 0.043152 | 17.30% | 66.19% |
+| 1.0 | 0.069143 | 0.049809 | 27.96% | 77.14% |
+
+alpha=1 的 12 个 AU 平均误差均下降；例如 AU1 从 0.14003 降到 0.07734，AU26 从 0.09778 降到 0.04914。alpha=0 并非各 AU 均改善。原图教师输出范围约 `[-0.10254, 0.85239]`，再次确认必须保留原始连续输出而非假定其严格位于 `[0,1]`。
+
+## 结论与限制
+
+- AU 保持损失在当前三点实验中达到降低教师输出差异的目的，尤其在高 alpha 下；独立 M3 的总体 ECR 也有小幅改善。
+- 同 alpha 下隐私指标变差，alpha=1 的配对 TAR 上升 5.69 pp，Macro-ECR 收益很小。当前是隐私—效用权衡变化，尚不能宣称 Pareto 改善或以 v4 全面替代 v3。
+- alpha=0 Top-1 从 32.88% 升至 34.97%，但仍远低于原图 85.73%，未解决原身份重建端点问题。
+- 本实验只有 seed 42、lambda=8，未做多种子、权重消融或等隐私水平对比；后续调参应使用验证集，不能把本次 Test 反馈用于选择模型后继续称其为未触碰 Test。
+- [质量配置](../../../configs/eval/quality_cgan_alpha_v4_au.yaml) 已备好，Clean-FID、再检测率、11 点扫描和可视质量尚未验收；可微边界裁剪近似的影响也未做全量消融。ControlNet 未接入 AU。
 
 ## 远端产物
 
@@ -46,12 +93,16 @@
 ```text
 checkpoints/external/libreface/repvgg_disfa_all.pt
 outputs/reports/validation/cgan_alpha_v4_au/{preflight,gradient_probe,gpu_smoke}.json
+outputs/reports/validation/cgan_alpha_v4_au/{training_completion,generation_verification,joint_comparison,pins_au_comparison}.json
+outputs/reports/validation/cgan_alpha_v4_au/pins_au_predictions.npz
 checkpoints/smoke/cgan_alpha_v4_au_batch96/{best.pt,last.pt,history.json}
 outputs/logs/m2_cgan_v4_au_20261209.log
-checkpoints/anonymizer/cgan_alpha_v4_au/          # 训练写入
-outputs/anonymized_cgan_alpha_v4_au/            # 待生成
-outputs/reports/joint/m2_core1_cgan_alpha_v4_au.{json,csv,png}  # 待评测
+outputs/logs/m2_cgan_v4_au_acceptance_20261209.log
+outputs/logs/m2_cgan_v4_au_diagnostic_20261209.log
+checkpoints/anonymizer/cgan_alpha_v4_au/{best.pt,last.pt,history.json}
+outputs/anonymized_cgan_alpha_v4_au/cgan_alpha{0,0p5,1}/
+outputs/reports/joint/m2_core1_cgan_alpha_v4_au.{json,csv,png}
 outputs/reports/quality/m2_core1_quality_v4_au.{json,csv}      # 待评测
 ```
 
-查看日志：`tail -f outputs/logs/m2_cgan_v4_au_20261209.log`。启动脚本位于远端 `/root/autodl-tmp/tmp/run_m2_cgan_v4_au.sh`，明确设置数据盘缓存和 TMPDIR 后执行模块入口。
+训练和评测进程均已正常退出，GPU 已释放。启动/验收脚本位于远端 `/root/autodl-tmp/tmp/run_m2_cgan_v4_au{,_acceptance,_diagnostic}.sh`，明确设置数据盘缓存和 TMPDIR。AU 诊断脚本为远端 `/root/autodl-tmp/tmp/compare_cgan_v4_au.py`，本地仅保留脚本副本 `/tmp/compare_cgan_v4_au.py`；模型、预测数组及原始报告未下载。

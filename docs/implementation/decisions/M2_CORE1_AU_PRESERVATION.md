@@ -35,3 +35,9 @@ L_total = L_existing + 8.0 × L_AU
 运行时 schema 仅在显式提供 `aux_au` 和正且有限的 `losses.au_weight` 时开启；旧配置仍可用。checkpoint 登记权重 hash、源版本、AU 顺序、预处理、精度、损失归约和权重；续训必须一致，禁止把无 AU 的旧模型静默续训成 v4。
 
 实现位于 [教师与预处理](../../../src/facial_recog/models/anonymizer/au.py)、[几何计算](../../../src/facial_recog/preprocessing/au.py) 和 [训练器](../../../src/facial_recog/trainers/cgan.py)。独立 [训练配置](../../../configs/anonymizer/cgan_alpha_v4_au.yaml)、[实验记录](../results/M2_CORE1_V4_AU_RESULTS.md) 与 [依赖登记](../reference/EXTERNAL_DEPENDENCIES.yaml) 共同约束复现。
+
+## 首轮实验反馈
+
+2026-12-09 完成 30 轮训练与 Pins 三点评测。alpha=1 的同教师 AU MAE 相对 v3 下降 27.96%，独立 M3 的 ECR 提升 1.70 pp，但 Macro-ECR 仅提升 0.28 pp；身份 Top-1 与配对 TAR 分别升高 1.24/5.69 pp。因此保留此实现作为有效的 AU 约束实验，但不把 lambda=8 认定为最优默认值，也不宣称 v4 全面替代 v3。
+
+下一步若调整权重或采用 AU 逐项权重，应先在验证集比较隐私—效用曲线及类别均衡性，再做固定方案的独立验收；本轮不自动启动新实验。高 alpha 下的 AU 改善不等于独立 AU 标注准确率提升，仍需注意共享训练教师带来的评价偏向。
