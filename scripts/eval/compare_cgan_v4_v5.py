@@ -2,6 +2,7 @@
 
 Both models consume the exact same identity condition tensor. v4's historical
 random proxy policy is explicitly overridden only for this controlled evaluation.
+Also supports v5 best/last with identical inputs and separate checkpoint hashes.
 AU is measured on PNG pixels with the training teacher, not independent labels.
 """
 
@@ -171,14 +172,13 @@ def git_commit(root):
 
 
 @torch.inference_mode()
-def generate(args, root, configs, teacher, audit_report):
+def generate(args, root, configs, teacher, audit_report, runs):
     config = configs["v5"]
-    for key in ("aux_identity", "aux_au", "composition", "precision"):
-        require(configs["v4"][key] == config[key], f"Unpaired setting: {key}")
-    require(
-        configs["v4"]["data"]["canvas_size"] == config["data"]["canvas_size"], "Canvas mismatch"
-    )
-    require(configs["v4"]["output"]["alphas"] == config["output"]["alphas"], "Alpha mismatch")
+    for settings in configs.values():
+        for key in ("aux_identity", "aux_au", "composition", "precision"):
+            require(settings[key] == config[key], f"Unpaired setting: {key}")
+        require(settings["data"]["canvas_size"] == config["data"]["canvas_size"], "Canvas mismatch")
+        require(settings["output"]["alphas"] == config["output"]["alphas"], "Alpha mismatch")
     output = root / args.output_root
     report_root = root / args.report_root
     require(not output.exists(), f"Refusing to overwrite paired output: {output}")
@@ -222,18 +222,23 @@ def generate(args, root, configs, teacher, audit_report):
     prototypes = calibration["prototypes"].to(device)
     centers = F.normalize(prototypes.float(), dim=1)
     models = {}
-    for version, settings in configs.items():
+    for label, (version, checkpoint_name) in runs.items():
+        settings = configs[version]
         model = build_cgan_generator(settings).to(device)
+        checkpoint_path = root / settings["output"]["checkpoint_dir"] / f"{checkpoint_name}.pt"
+        expected = audit_report["versions"][version]["checkpoints"][checkpoint_name]
+        require(sha256(checkpoint_path) == expected["sha256"], "Checkpoint changed after audit")
         state = torch.load(
-            root / settings["output"]["checkpoint_dir"] / "best.pt",
+            checkpoint_path,
             map_location="cpu",
             weights_only=False,
         )
+        require(state["epoch"] == expected["epoch"], "Loaded checkpoint epoch mismatch")
         model.load_state_dict(state["generator"], strict=True)
-        models[version] = model.eval()
+        models[label] = model.eval()
         del state
     alphas = [float(a) for a in config["output"]["alphas"]]
-    items = {(v, a): [] for v in configs for a in alphas}
+    items = {(label, a): [] for label in runs for a in alphas}
     predictions = {key: [] for key in items}
     paths, assignments, source_parts, proxy_parts, target_parts = [], [], [], [], []
     dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}[config["precision"]]
@@ -350,6 +355,9 @@ def generate(args, root, configs, teacher, audit_report):
         "proxy_pairing_sha256": sha256(pairing_path),
         "runs": {},
         "comparisons": {},
+        "comparison_runs": {
+            label: {"version": v, "checkpoint": c} for label, (v, c) in runs.items()
+        },
     }
     for (version, alpha), run_items in items.items():
         key = version + "_" + _alpha_name(alpha)
@@ -357,7 +365,9 @@ def generate(args, root, configs, teacher, audit_report):
         errors = np.abs(prediction - target)
         arrays[key + "_prediction"] = prediction
         arrays[key + "_error"] = errors
-        checkpoint = audit_report["versions"][version]["checkpoints"]["best"]
+        config_version, checkpoint_name = runs[version]
+        settings = configs[config_version]
+        checkpoint = audit_report["versions"][config_version]["checkpoints"][checkpoint_name]
         manifest = {
             "schema_version": 2,
             "method": "cgan",
@@ -365,12 +375,14 @@ def generate(args, root, configs, teacher, audit_report):
             "alpha": alpha,
             "checkpoint_epoch": checkpoint["epoch"],
             "checkpoint_sha256": checkpoint["sha256"],
-            "checkpoint": str(root / configs[version]["output"]["checkpoint_dir"] / "best.pt"),
-            "conditioning_contract": model_contract(configs[version]),
+            "checkpoint": str(
+                root / settings["output"]["checkpoint_dir"] / f"{checkpoint_name}.pt"
+            ),
+            "conditioning_contract": model_contract(settings),
             "evaluation_override": pairing["protocol"],
             "proxy_pairing": str(pairing_path),
             "proxy_pairing_sha256": sha256(pairing_path),
-            "au_condition_teacher": teacher.metadata if version == "v5" else None,
+            "au_condition_teacher": teacher.metadata if models[version].au_dim else None,
             "coordinate_space": "geometry_canvas",
             "canvas_size": [256, 256],
             "split": "test",
@@ -388,10 +400,11 @@ def generate(args, root, configs, teacher, audit_report):
             "raw_au_mae": float(errors.mean()),
             "per_au_mae": errors.mean(axis=0).tolist(),
         }
+    baseline_label, candidate_label = runs
     for alpha in alphas:
         name = _alpha_name(alpha)
-        base = arrays[f"v4_{name}_error"]
-        new = arrays[f"v5_{name}_error"]
+        base = arrays[f"{baseline_label}_{name}_error"]
+        new = arrays[f"{candidate_label}_{name}_error"]
         delta = new.mean(axis=1) - base.mean(axis=1)
         summary["comparisons"][name] = {
             "relative_mae_reduction": float(1 - new.mean() / base.mean()),
@@ -407,22 +420,36 @@ def generate(args, root, configs, teacher, audit_report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", default=".")
-    parser.add_argument("--output-root", default="outputs/anonymized_cgan_v4_v5_paired")
-    parser.add_argument("--report-root", default="outputs/reports/validation/cgan_v4_v5_paired")
+    parser.add_argument("--comparison", choices=("v4-v5", "v5-best-last"), default="v4-v5")
+    parser.add_argument("--output-root")
+    parser.add_argument("--report-root")
     parser.add_argument("--batch-size", type=int, default=96)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--audit-only", action="store_true")
     args = parser.parse_args()
+    if args.comparison == "v4-v5":
+        runs = {"v4": ("v4", "best"), "v5": ("v5", "best")}
+        directory = "cgan_v4_v5_paired"
+    else:
+        runs = {"best": ("v5", "best"), "last": ("v5", "last")}
+        directory = "cgan_v5_best_last"
+    args.output_root = args.output_root or f"outputs/anonymized_{directory}"
+    args.report_root = args.report_root or f"outputs/reports/validation/{directory}"
     root = Path(args.project_root).resolve()
     torch.set_num_threads(8)
-    configs = {key: load_runtime_config(root / value, "cgan") for key, value in CONFIGS.items()}
+    versions = {version for version, _ in runs.values()}
+    configs = {
+        key: load_runtime_config(root / value, "cgan")
+        for key, value in CONFIGS.items()
+        if key in versions
+    }
     au = configs["v5"]["aux_au"]
     teacher = LibreFaceAUTeacher(root / au["checkpoint"], au["checkpoint_sha256"])
     result = audit(root, configs, teacher, root / args.report_root)
     if not args.audit_only:
-        generate(args, root, configs, teacher, result)
+        generate(args, root, configs, teacher, result, runs)
 
 
 if __name__ == "__main__":

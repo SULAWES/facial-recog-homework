@@ -35,6 +35,8 @@ RUNTIME_CONFIGS = {
     "configs/eval/joint_cgan_alpha_v5_au_conditioned.yaml": "joint_eval",
     "configs/eval/joint_cgan_v4_paired_v4_v5.yaml": "joint_eval",
     "configs/eval/joint_cgan_v5_paired_v4_v5.yaml": "joint_eval",
+    "configs/eval/joint_cgan_v5_best_paired.yaml": "joint_eval",
+    "configs/eval/joint_cgan_v5_last_paired.yaml": "joint_eval",
     "configs/eval/joint_pareto.yaml": "joint_eval",
     "configs/eval/joint_controlnet_v1.yaml": "joint_eval",
     "configs/eval/quality.yaml": "quality_eval",
