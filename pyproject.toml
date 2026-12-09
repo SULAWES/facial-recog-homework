@@ -22,7 +22,7 @@ dependencies = [
 data = ["pandas>=2.1", "scikit-learn>=1.4"]
 geometry = ["mediapipe>=0.10.21"]
 eval = ["clean-fid>=0.1.35", "matplotlib>=3.8", "seaborn>=0.13"]
-generative = ["facenet-pytorch==2.5.3", "scikit-learn>=1.4"]
+generative = ["facenet-pytorch==2.5.3", "scikit-learn>=1.4", "timm==1.0.9"]
 diffusion = [
   "accelerate>=0.33,<2",
   "diffusers>=0.32,<0.38",
@@ -45,6 +45,7 @@ all = [
   "pytest-cov>=5",
   "scikit-learn>=1.4",
   "seaborn>=0.13",
+  "timm==1.0.9",
   "safetensors>=0.4,<1",
   "transformers>=4.44,<5",
 ]

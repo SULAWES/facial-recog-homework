@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -621,7 +623,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "augmentation",
             "ada",
             "output",
-        },
+        } | ({"aux_au"} if "aux_au" in config else set()),
         "cgan config",
     )
     _choice(config["precision"], {"fp16", "bf16"}, "cgan.precision")
@@ -664,6 +666,19 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         {"inception_resnet_v1"},
         "cgan.aux_identity.architecture",
     )
+    if "aux_au" in config:
+        au = _exact_keys(
+            config["aux_au"],
+            {"architecture", "checkpoint", "checkpoint_sha256"},
+            "cgan.aux_au",
+        )
+        _choice(au["architecture"], {"libreface_repvgg_a0"}, "cgan.aux_au.architecture")
+        if not isinstance(au["checkpoint"], str) or not au["checkpoint"].strip():
+            raise ValueError("cgan.aux_au.checkpoint must be a non-empty path")
+        if not isinstance(au["checkpoint_sha256"], str) or not re.fullmatch(
+            r"[0-9a-f]{64}", au["checkpoint_sha256"]
+        ):
+            raise ValueError("cgan.aux_au.checkpoint_sha256 must be a lowercase SHA-256")
     _choice(auxiliary["weights"], {"casia-webface"}, "cgan.aux_identity.weights")
     aux_width, aux_height = _size_pair(auxiliary["input_size"], "cgan.aux_identity.input_size")
     if aux_width != aux_height:
@@ -736,11 +751,15 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "expression_weight",
             "reconstruction_weight",
             "push_weight",
-        },
+        } | ({"au_weight"} if "aux_au" in config else set()),
         "cgan.losses",
     )
     for key, value in losses.items():
         _positive(value, f"cgan.losses.{key}", allow_zero=True)
+    if "aux_au" in config:
+        au_weight = _positive(losses["au_weight"], "cgan.losses.au_weight")
+        if not math.isfinite(au_weight):
+            raise ValueError("cgan.losses.au_weight must be finite")
     composition = _exact_keys(
         config["composition"],
         {"align_color", "mask_feather_radius", "contour_dilation"},

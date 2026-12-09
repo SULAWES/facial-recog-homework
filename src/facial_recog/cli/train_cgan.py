@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader, Subset
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything
 from facial_recog.datasets.anonymizer import AnonymizationDataset
+from facial_recog.models.anonymizer.au import LibreFaceAUTeacher
 from facial_recog.models.anonymizer.cgan import (
     AuxiliaryFaceEncoder,
     ConditionalUNetGenerator,
@@ -135,6 +136,7 @@ def train(args: argparse.Namespace) -> None:
         "mask_feather_radius": float(composition_config["mask_feather_radius"]),
         "contour_dilation": int(composition_config["contour_dilation"]),
         "limit": args.limit,
+        "include_au_geometry": "aux_au" in config,
     }
     train_source = AnonymizationDataset(
         augment=True,
@@ -270,6 +272,14 @@ def train(args: argparse.Namespace) -> None:
     alpha_config = config["alpha"]
     losses = config["losses"]
     ada = config["ada"]
+    au_teacher = None
+    if "aux_au" in config:
+        au_config = config["aux_au"]
+        au_teacher = LibreFaceAUTeacher(
+            project_path(au_config["checkpoint"], root),
+            str(au_config["checkpoint_sha256"]),
+        )
+        print(f"AU supervision: {au_teacher.metadata} weight={losses['au_weight']}")
     trainer = ConditionalGANTrainer(
         generator,
         discriminator,
@@ -300,6 +310,8 @@ def train(args: argparse.Namespace) -> None:
         ada_speed_kimg=float(ada["speed_kimg"]),
         ada_brightness=float(ada["brightness"]),
         ada_contrast=float(ada["contrast"]),
+        au_teacher=au_teacher,
+        au_weight=float(losses.get("au_weight", 0.0)),
     )
     if args.resume:
         trainer.resume(project_path(args.resume, root))
@@ -315,6 +327,7 @@ def train(args: argparse.Namespace) -> None:
             "calibration_path": str(calibration_path),
             "train_samples": len(train_data),
             "validation_samples": len(validation_data),
+            "au_supervision": trainer.au_supervision,
         },
     )
 

@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader
 from torchvision.utils import save_image
 
 from facial_recog.core.utils import write_json
+from facial_recog.models.anonymizer.au import LibreFaceAUTeacher
 from facial_recog.models.anonymizer.cgan import (
     AuxiliaryFaceEncoder,
     ConditionalUNetGenerator,
@@ -96,10 +97,22 @@ class ConditionalGANTrainer:
         ada_speed_kimg: float,
         ada_brightness: float,
         ada_contrast: float,
+        au_teacher: LibreFaceAUTeacher | None = None,
+        au_weight: float = 0.0,
     ) -> None:
+        if not math.isfinite(au_weight) or au_weight < 0:
+            raise ValueError("AU weight must be finite and non-negative")
+        if (au_teacher is None) != (au_weight == 0):
+            raise ValueError("A positive AU weight and an AU teacher must be supplied together")
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)
         self.auxiliary_encoder = auxiliary_encoder.to(device).eval()
+        self.au_teacher = None if au_teacher is None else au_teacher.to(device).eval()
+        if self.au_teacher is not None:
+            self.au_teacher.requires_grad_(False)
+        self.au_supervision = (
+            None if au_teacher is None else {**au_teacher.metadata, "weight": au_weight}
+        )
         self.prototypes = prototypes.to(device)
         self.proxy_maximum_similarity = proxy_maximum_similarity
         self.push_margin = push_margin
@@ -120,6 +133,7 @@ class ConditionalGANTrainer:
             "expression": expression_weight,
             "reconstruction": reconstruction_weight,
             "push": push_weight,
+            "au": au_weight,
         }
         self.align_color = align_color
         self.gradient_clip_norm = gradient_clip_norm
@@ -170,6 +184,7 @@ class ConditionalGANTrainer:
         alpha: Tensor,
         *,
         augment_adversarial: bool,
+        au_quad: Tensor | None = None,
     ) -> dict[str, Tensor]:
         discriminator_input = self._augment(final) if augment_adversarial else final
         adversarial = -self.discriminator(discriminator_input).mean()
@@ -192,12 +207,15 @@ class ConditionalGANTrainer:
             reconstruction = reconstruction_per_sample[self_reconstruction].mean()
         else:
             reconstruction = final.new_zeros(())
+        au = self._au_loss(final, original, au_quad)
+        au_weighted = self.loss_weights["au"] * au
         total = (
             self.loss_weights["adversarial"] * adversarial
             + self.loss_weights["identity"] * identity
             + self.loss_weights["expression"] * expression
             + self.loss_weights["reconstruction"] * reconstruction
             + self.loss_weights["push"] * push
+            + au_weighted
         )
         return {
             "total": total,
@@ -206,9 +224,22 @@ class ConditionalGANTrainer:
             "expression": expression,
             "reconstruction": reconstruction,
             "push": push,
+            "au": au,
+            "au_weighted": au_weighted,
             "target_cosine": 1.0 - identity,
             "source_cosine": source_similarity.mean(),
         }
+
+    def _au_loss(self, final: Tensor, original: Tensor, quad: Tensor | None) -> Tensor:
+        if self.au_teacher is None:
+            return final.new_zeros((), dtype=torch.float32)
+        if quad is None:
+            raise ValueError("AU supervision requires original-image au_quad geometry")
+        # Freeze only target computation. The generated branch needs input gradients.
+        with torch.no_grad():
+            target = self.au_teacher(original, quad)
+        prediction = self.au_teacher(final, quad)
+        return F.l1_loss(prediction, target)
 
     def _update_ada(self, real_logits: Tensor) -> None:
         if self.ada_interval <= 0:
@@ -236,6 +267,8 @@ class ConditionalGANTrainer:
         self.generator.train()
         self.discriminator.train()
         self.auxiliary_encoder.eval()
+        if self.au_teacher is not None:
+            self.au_teacher.eval()
         sums: dict[str, float] = {}
         samples = 0
         started = time.perf_counter()
@@ -320,6 +353,7 @@ class ConditionalGANTrainer:
                     condition,
                     alpha,
                     augment_adversarial=True,
+                    au_quad=batch.get("au_quad"),
                 )
             if not torch.isfinite(losses["total"]):
                 raise FloatingPointError("Non-finite generator loss")
@@ -361,6 +395,8 @@ class ConditionalGANTrainer:
         self.generator.eval()
         self.discriminator.eval()
         self.auxiliary_encoder.eval()
+        if self.au_teacher is not None:
+            self.au_teacher.eval()
         sums: dict[str, float] = {}
         samples = 0
         started = time.perf_counter()
@@ -411,6 +447,7 @@ class ConditionalGANTrainer:
                     condition,
                     alpha,
                     augment_adversarial=False,
+                    au_quad=batch.get("au_quad"),
                 )
             for name, value in losses.items():
                 sums[name] = sums.get(name, 0.0) + float(value) * batch_size
@@ -438,6 +475,7 @@ class ConditionalGANTrainer:
             "ada_sign_count": self.ada_sign_count,
             "ada_last_statistic": self.ada_last_statistic,
             "global_step": self.global_step,
+            "au_supervision": self.au_supervision,
             "metadata": metadata,
         }
 
@@ -496,6 +534,8 @@ class ConditionalGANTrainer:
                 "Checkpoint uses the legacy ADA positive-rate statistic; restart training "
                 "with the corrected signed statistic instead of resuming it"
             )
+        if checkpoint.get("au_supervision") != self.au_supervision:
+            raise ValueError("Checkpoint AU supervision differs; start a separate experiment")
         self.generator.load_state_dict(checkpoint["generator"])
         self.discriminator.load_state_dict(checkpoint["discriminator"])
         self.generator_optimizer.load_state_dict(checkpoint["generator_optimizer"])
@@ -560,6 +600,7 @@ class ConditionalGANTrainer:
                 f"g={train_metrics['total']:.4f} d={train_metrics['discriminator']:.4f} "
                 f"id={train_metrics['identity']:.4f} expr={train_metrics['expression']:.4f} "
                 f"rec={train_metrics['reconstruction']:.4f} "
+                f"au={train_metrics['au']:.4f} au_weighted={train_metrics['au_weighted']:.4f} "
                 f"val={validation_metrics['total']:.4f} "
                 f"target_cos={validation_metrics['target_cosine']:.4f} "
                 f"ada={self.ada_probability:.4f}{ada_statistic}"
