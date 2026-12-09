@@ -24,6 +24,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml": "cgan",
+    "configs/anonymizer/cgan_alpha_v8_capacity64.yaml": "cgan",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
