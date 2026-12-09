@@ -144,6 +144,7 @@ class ConditionalGANTrainer:
             evaluation,
             expression_weight=expression_weight,
             expression_decay=self.expression_decay,
+            spatial_au=getattr(generator, "spatial_au", False),
         )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)

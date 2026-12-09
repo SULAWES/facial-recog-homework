@@ -34,7 +34,10 @@ class AU(nn.Module):
 
 
 def trainer_for_test(tmp_path, **overrides):
-    g = ConditionalUNetGenerator(embedding_dim=3, condition_dim=8, base_channels=4, au_dim=12)
+    g = ConditionalUNetGenerator(
+        embedding_dim=3, condition_dim=8, base_channels=4, au_dim=12,
+        spatial_au=overrides.pop("spatial_au", False),
+    )
     d = nn.Conv2d(3, 1, 1)
     go, do = torch.optim.Adam(g.parameters()), torch.optim.Adam(d.parameters())
     return ConditionalGANTrainer(
@@ -227,6 +230,42 @@ def test_resume_rejects_changed_conditioning_contract(tmp_path, change):
     with pytest.raises(ValueError, match="conditioning/evaluation"):
         trainer.resume(path)
     assert trainer.conditioning == conditioning_contract(12, "alpha_zero", trainer.evaluation)
+
+
+def test_spatial_training_validation_and_resume_share_region_contract(tmp_path):
+    trainer = trainer_for_test(
+        tmp_path, spatial_au=True, expression_scope="alpha_decay",
+        expression_decay={"minimum_weight": 3.0, "power": 2.0},
+    )
+    records = samples(4)
+    for record in records:
+        record["au_regions"] = torch.rand(3, 64, 64) / 3
+    loader = DataLoader(records, batch_size=2)
+    trained = trainer.run_train_epoch(loader)
+    assert trained["samples"] == 4 and trainer.global_step == 2
+    assert trainer.generator.expression_condition[0].weight.grad.abs().sum() > 0
+    received = []
+    hook = trainer.generator.register_forward_pre_hook(
+        lambda module, args: received.append(args[5].clone())
+    )
+    validated = trainer.run_validation(loader)
+    hook.remove()
+    assert validated["samples"] == 12
+    for batch_index, batch in enumerate(loader):
+        for alpha_index in range(3):
+            torch.testing.assert_close(
+                received[batch_index * 3 + alpha_index], batch["au_regions"], rtol=0, atol=0,
+            )
+    assert trainer.conditioning["version"] == 3
+    state = trainer._checkpoint_state(1, {})
+    path = tmp_path / "spatial.pt"
+    torch.save(state, path)
+    trainer.resume(path)
+    state = copy.deepcopy(state)
+    state["conditioning_contract"]["spatial_au"]["geometry"] = "different_regions"
+    torch.save(state, path)
+    with pytest.raises(ValueError, match="conditioning/evaluation"):
+        trainer.resume(path)
 
 
 def test_expression_per_image_normalization_matches_analytic_sobel():

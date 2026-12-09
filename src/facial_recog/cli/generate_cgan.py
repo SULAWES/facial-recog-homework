@@ -24,6 +24,8 @@ from facial_recog.models.anonymizer.protocol import (
     conditioning_contract,
     evaluation_contract,
     render_cgan,
+    uses_au_condition,
+    uses_spatial_au,
 )
 
 
@@ -52,7 +54,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
     device = torch.device(args.device)
     amp_dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}[str(config["precision"])]
     evaluation = evaluation_contract(config)
-    au_conditioned = config["model"]["generator"] == "conditional_unet_adain_au"
+    au_conditioned = uses_au_condition(config)
     dataset = AnonymizationDataset(
         project_path(args.input or data_config["root"], root),
         project_path(args.manifest or data_config["manifest"], root),
@@ -67,6 +69,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         contour_dilation=int(composition["contour_dilation"]),
         limit=args.limit,
         include_au_geometry=au_conditioned,
+        include_au_regions=uses_spatial_au(config),
     )
     loader = DataLoader(
         dataset,
@@ -88,6 +91,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         evaluation,
         expression_weight=float(config["losses"]["expression_weight"]),
         expression_decay=config["losses"].get("expression_decay"),
+        spatial_au=generator.spatial_au,
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")
@@ -139,6 +143,11 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             soft_mask = batch["soft_mask"].to(device, non_blocking=True)
             contour = batch["contour"].to(device, non_blocking=True)
             theta = batch["aux_theta"].to(device, non_blocking=True)
+            render_inputs = {
+                "image": original, "mask": mask, "soft_mask": soft_mask, "contour": contour,
+            }
+            if generator.spatial_au:
+                render_inputs["au_regions"] = batch["au_regions"].to(device, non_blocking=True)
             paths = list(batch["path"])
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
@@ -174,7 +183,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
                 condition = spherical_interpolate(original_embedding, proxy, alpha)
                 final = render_cgan(
                     generator,
-                    {"image": original, "mask": mask, "soft_mask": soft_mask, "contour": contour},
+                    render_inputs,
                     condition,
                     align_color=bool(composition["align_color"]),
                     au_condition=au_target,

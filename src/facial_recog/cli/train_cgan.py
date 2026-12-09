@@ -19,7 +19,11 @@ from facial_recog.models.anonymizer.cgan import (
     l2_normalize,
     parameters_in_millions,
 )
-from facial_recog.models.anonymizer.protocol import build_cgan_generator, evaluation_contract
+from facial_recog.models.anonymizer.protocol import (
+    build_cgan_generator,
+    evaluation_contract,
+    uses_spatial_au,
+)
 from facial_recog.trainers.cgan import ConditionalGANTrainer
 
 
@@ -137,6 +141,7 @@ def train(args: argparse.Namespace) -> None:
         "contour_dilation": int(composition_config["contour_dilation"]),
         "limit": args.limit,
         "include_au_geometry": "aux_au" in config,
+        "include_au_regions": uses_spatial_au(config),
     }
     train_source = AnonymizationDataset(
         augment=True,

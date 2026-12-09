@@ -29,6 +29,8 @@ from facial_recog.models.anonymizer.protocol import (
     conditioning_contract,
     evaluation_contract,
     render_cgan,
+    uses_au_condition,
+    uses_spatial_au,
 )
 
 
@@ -50,7 +52,7 @@ def _batch_indices(samples: int, batch_size: int, batches: int) -> list[list[int
 
 
 def _tensor_batch(items: list[dict[str, Tensor | str]], indices: list[int]) -> dict[str, Tensor]:
-    keys = ("image", "mask", "soft_mask", "contour", "aux_theta")
+    keys = [key for key, value in items[indices[0]].items() if isinstance(value, Tensor)]
     return {
         key: torch.stack([items[index][key] for index in indices])  # type: ignore[list-item]
         for key in keys
@@ -114,7 +116,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
     auxiliary = cgan_config["aux_identity"]
     composition = cgan_config["composition"]
     evaluation = evaluation_contract(cgan_config)
-    au_conditioned = cgan_config["model"]["generator"] == "conditional_unet_adain_au"
+    au_conditioned = uses_au_condition(cgan_config)
     dataset = AnonymizationDataset(
         project_path(data["original_root"], root),
         project_path(data["manifest"], root),
@@ -129,6 +131,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         contour_dilation=int(composition["contour_dilation"]),
         limit=int(settings["samples"]),
         include_au_geometry=au_conditioned,
+        include_au_regions=uses_spatial_au(cgan_config),
     )
     preloaded = [dataset[index] for index in range(len(dataset))]
     baseline_config = load_runtime_config(
@@ -228,6 +231,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         evaluation,
         expression_weight=float(cgan_config["losses"]["expression_weight"]),
         expression_decay=cgan_config["losses"].get("expression_decay"),
+        spatial_au=generator.spatial_au,
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")
@@ -270,6 +274,11 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         soft_mask = batch["soft_mask"].to(device)
         contour = batch["contour"].to(device)
         theta = batch["aux_theta"].to(device)
+        render_inputs = {
+            "image": original, "mask": mask, "soft_mask": soft_mask, "contour": contour,
+        }
+        if generator.spatial_au:
+            render_inputs["au_regions"] = batch["au_regions"].to(device)
         with torch.amp.autocast(
             device_type=device.type, dtype=amp_dtype, enabled=device.type == "cuda"
         ):
@@ -295,7 +304,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
             condition = spherical_interpolate(original_embedding, proxy, alpha)
             final = render_cgan(
                 generator,
-                {"image": original, "mask": mask, "soft_mask": soft_mask, "contour": contour},
+                render_inputs,
                 condition,
                 align_color=bool(composition["align_color"]),
                 au_condition=au_target,

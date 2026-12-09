@@ -8,6 +8,9 @@ import torch.nn.functional as F
 from torch import Tensor, nn
 from torch.nn.utils import spectral_norm
 
+from facial_recog.models.anonymizer.au import AU_ORDER
+from facial_recog.preprocessing.au_regions import AU_REGION_UNITS
+
 
 def l2_normalize(features: Tensor, eps: float = 1e-8) -> Tensor:
     return F.normalize(features, p=2, dim=1, eps=eps)
@@ -125,8 +128,14 @@ def select_path_proxy_embeddings(
 
 
 class AdaptiveInstanceNorm(nn.Module):
-    def __init__(self, channels: int, condition_dim: int, *, expression: bool = False) -> None:
+    def __init__(
+        self, channels: int, condition_dim: int, *, expression: bool = False,
+        spatial_expression: bool = False,
+    ) -> None:
         super().__init__()
+        self.spatial_expression = spatial_expression
+        if spatial_expression and not expression:
+            raise ValueError("Spatial modulation requires an AU expression branch")
         self.normalization = nn.InstanceNorm2d(channels, affine=False, eps=1e-5)
         self.style = nn.Linear(condition_dim, channels * 2)
         self.expression_style = nn.Linear(condition_dim, channels * 2) if expression else None
@@ -139,15 +148,36 @@ class AdaptiveInstanceNorm(nn.Module):
             self.style.bias[channels:].zero_()
 
     def forward(
-        self, inputs: Tensor, condition: Tensor, expression_condition: Tensor | None = None
+        self, inputs: Tensor, condition: Tensor, expression_condition: Tensor | None = None,
+        expression_regions: Tensor | None = None,
     ) -> Tensor:
         scale, shift = self.style(condition).chunk(2, dim=1)
+        normalized = self.normalization(inputs)
+        if self.spatial_expression:
+            if expression_condition is None or expression_condition.ndim != 3:
+                raise ValueError("Spatial AU modulation requires per-region conditions")
+            if (
+                expression_regions is None or expression_regions.ndim != 4
+                or expression_regions.shape[:2] != (inputs.shape[0], expression_condition.shape[1])
+            ):
+                raise ValueError("Spatial AU modulation requires matching region maps")
+            regions = F.interpolate(
+                expression_regions.float(), size=inputs.shape[-2:],
+                mode="bilinear", align_corners=False, antialias=True,
+            ).to(inputs.dtype)
+            au_scale, au_shift = self.expression_style(expression_condition).chunk(2, dim=-1)
+            spatial_scale = torch.einsum("brc,brhw->bchw", au_scale, regions)
+            spatial_shift = torch.einsum("brc,brhw->bchw", au_shift, regions)
+            return (
+                normalized * (scale[:, :, None, None] + spatial_scale)
+                + shift[:, :, None, None] + spatial_shift
+            )
         if self.expression_style is not None:
             if expression_condition is None:
                 raise ValueError("Missing independent AU condition")
             au_scale, au_shift = self.expression_style(expression_condition).chunk(2, dim=1)
             scale, shift = scale + au_scale, shift + au_shift
-        return self.normalization(inputs) * scale[:, :, None, None] + shift[:, :, None, None]
+        return normalized * scale[:, :, None, None] + shift[:, :, None, None]
 
 
 class DownBlock(nn.Module):
@@ -174,6 +204,7 @@ class ConditionalUpBlock(nn.Module):
         condition_dim: int,
         *,
         expression: bool = False,
+        spatial_expression: bool = False,
     ) -> None:
         super().__init__()
         self.convolution = nn.Conv2d(
@@ -182,7 +213,10 @@ class ConditionalUpBlock(nn.Module):
             kernel_size=3,
             padding=1,
         )
-        self.adain = AdaptiveInstanceNorm(out_channels, condition_dim, expression=expression)
+        self.adain = AdaptiveInstanceNorm(
+            out_channels, condition_dim, expression=expression,
+            spatial_expression=spatial_expression,
+        )
 
     def forward(
         self,
@@ -190,12 +224,16 @@ class ConditionalUpBlock(nn.Module):
         condition: Tensor,
         skip: Tensor | None = None,
         expression_condition: Tensor | None = None,
+        expression_regions: Tensor | None = None,
     ) -> Tensor:
         output = F.interpolate(inputs, scale_factor=2.0, mode="bilinear", align_corners=False)
         if skip is not None:
             output = torch.cat((output, skip), dim=1)
         output = self.convolution(output)
-        return F.leaky_relu(self.adain(output, condition, expression_condition), 0.2, inplace=True)
+        return F.leaky_relu(
+            self.adain(output, condition, expression_condition, expression_regions),
+            0.2, inplace=True,
+        )
 
 
 class ConditionalUNetGenerator(nn.Module):
@@ -208,12 +246,23 @@ class ConditionalUNetGenerator(nn.Module):
         condition_dim: int = 256,
         base_channels: int = 32,
         au_dim: int = 0,
+        spatial_au: bool = False,
     ) -> None:
         super().__init__()
         c = base_channels
         if au_dim not in (0, 12):
             raise ValueError("Generator AU condition must have 12 dimensions or be disabled")
         self.au_dim = au_dim
+        self.spatial_au = spatial_au
+        if spatial_au:
+            if au_dim != 12:
+                raise ValueError("Spatial AU conditioning requires 12 raw AU values")
+            self.register_buffer(
+                "au_region_routing",
+                torch.tensor(
+                    [[float(au in group) for au in AU_ORDER] for group in AU_REGION_UNITS]
+                ),
+            )
         self.condition = nn.Sequential(
             nn.Linear(embedding_dim, condition_dim),
             nn.LeakyReLU(0.2, inplace=True),
@@ -235,12 +284,15 @@ class ConditionalUNetGenerator(nn.Module):
         self.down3 = DownBlock(c * 2, c * 4, normalize=True)
         self.down4 = DownBlock(c * 4, c * 8, normalize=True)
         self.bottleneck = DownBlock(c * 8, c * 8, normalize=True)
-        self.bottleneck_style = AdaptiveInstanceNorm(c * 8, condition_dim, expression=bool(au_dim))
-        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim, expression=bool(au_dim))
-        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim, expression=bool(au_dim))
-        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim, expression=bool(au_dim))
-        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim, expression=bool(au_dim))
-        self.up5 = ConditionalUpBlock(c, 0, c, condition_dim, expression=bool(au_dim))
+        self.bottleneck_style = AdaptiveInstanceNorm(
+            c * 8, condition_dim, expression=bool(au_dim) and not spatial_au,
+        )
+        modulation = {"expression": bool(au_dim), "spatial_expression": spatial_au}
+        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim, **modulation)
+        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim, **modulation)
+        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim, **modulation)
+        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim, **modulation)
+        self.up5 = ConditionalUpBlock(c, 0, c, condition_dim, **modulation)
         self.output = nn.Conv2d(c, 3, kernel_size=3, padding=1)
         self.apply(self._initialize)
         for module in self.modules():
@@ -268,6 +320,7 @@ class ConditionalUNetGenerator(nn.Module):
         expression_contour: Tensor,
         identity_condition: Tensor,
         au_condition: Tensor | None = None,
+        au_regions: Tensor | None = None,
     ) -> Tensor:
         if masked_rgb.ndim != 4 or masked_rgb.shape[1] != 3:
             raise ValueError("masked_rgb must have shape [B, 3, H, W]")
@@ -276,11 +329,21 @@ class ConditionalUNetGenerator(nn.Module):
         if expression_contour.shape != inner_face_mask.shape:
             raise ValueError("expression_contour must match inner_face_mask")
         style = self.condition(identity_condition)
+        if self.spatial_au:
+            expected = (masked_rgb.shape[0], len(AU_REGION_UNITS), *masked_rgb.shape[-2:])
+            if au_regions is None or au_regions.shape != expected:
+                raise ValueError("Spatial AU generator requires canvas-aligned AU regions")
+        elif au_regions is not None:
+            raise ValueError("Global AU generator does not accept AU regions")
         expression_style = None
         if self.expression_condition is not None:
             if au_condition is None or au_condition.shape != (masked_rgb.shape[0], self.au_dim):
                 raise ValueError("Expected raw AU condition with shape [B, 12]")
-            expression_style = self.expression_condition(au_condition)
+            region_input = (
+                au_condition[:, None, :] * self.au_region_routing[None]
+                if self.spatial_au else au_condition
+            )
+            expression_style = self.expression_condition(region_input)
         elif au_condition is not None:
             raise ValueError("Legacy generator does not accept an AU condition")
         encoded1 = self.down1(torch.cat((masked_rgb, inner_face_mask, expression_contour), dim=1))
@@ -289,15 +352,19 @@ class ConditionalUNetGenerator(nn.Module):
         encoded4 = self.down4(encoded3)
         bottleneck = self.bottleneck(encoded4)
         bottleneck = F.leaky_relu(
-            self.bottleneck_style(bottleneck, style, expression_style),
+            self.bottleneck_style(
+                bottleneck, style, None if self.spatial_au else expression_style,
+            ),
             0.2,
             inplace=True,
         )
-        output = self.up1(bottleneck, style, encoded4, expression_style)
-        output = self.up2(output, style, encoded3, expression_style)
-        output = self.up3(output, style, encoded2, expression_style)
-        output = self.up4(output, style, encoded1, expression_style)
-        output = self.up5(output, style, expression_condition=expression_style)
+        output = self.up1(bottleneck, style, encoded4, expression_style, au_regions)
+        output = self.up2(output, style, encoded3, expression_style, au_regions)
+        output = self.up3(output, style, encoded2, expression_style, au_regions)
+        output = self.up4(output, style, encoded1, expression_style, au_regions)
+        output = self.up5(
+            output, style, expression_condition=expression_style, expression_regions=au_regions,
+        )
         return torch.sigmoid(self.output(output))
 
 

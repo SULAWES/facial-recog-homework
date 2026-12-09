@@ -5,8 +5,23 @@ from typing import Any
 from torch import Tensor
 
 from facial_recog.models.anonymizer.cgan import ConditionalUNetGenerator, compose_inner_face
+from facial_recog.preprocessing.au_regions import (
+    AU_REGION_NAMES,
+    AU_REGION_UNITS,
+    AU_REGION_VERSION,
+)
 
 EVALUATION_PROTOCOL = "all_alphas_path_proxy_v1"
+
+
+def uses_spatial_au(config: dict[str, Any]) -> bool:
+    return config["model"]["generator"] == "conditional_unet_adain_au_spatial"
+
+
+def uses_au_condition(config: dict[str, Any]) -> bool:
+    return config["model"]["generator"] in {
+        "conditional_unet_adain_au", "conditional_unet_adain_au_spatial",
+    }
 
 
 def build_cgan_generator(config: dict[str, Any]) -> ConditionalUNetGenerator:
@@ -15,7 +30,8 @@ def build_cgan_generator(config: dict[str, Any]) -> ConditionalUNetGenerator:
         embedding_dim=int(config["aux_identity"]["embedding_dim"]),
         condition_dim=int(model["condition_dim"]),
         base_channels=int(model["generator_base_channels"]),
-        au_dim=12 if model["generator"] == "conditional_unet_adain_au" else 0,
+        au_dim=12 if uses_au_condition(config) else 0,
+        spatial_au=uses_spatial_au(config),
     )
 
 
@@ -36,12 +52,15 @@ def conditioning_contract(
     *,
     expression_weight: float | None = None,
     expression_decay: dict[str, float] | None = None,
+    spatial_au: bool = False,
 ) -> dict[str, Any] | None:
     if expression_scope == "alpha_decay":
         if expression_weight is None or expression_decay is None:
             raise ValueError("alpha_decay requires its weight and decay settings")
     elif expression_decay is not None:
         raise ValueError("expression_decay requires alpha_decay scope")
+    if spatial_au and au_dim != 12:
+        raise ValueError("Spatial AU contract requires 12 raw AU values")
     if au_dim == 0 and expression_scope == "all" and evaluation is None:
         return None  # Existing v1-v4 checkpoints retain their original behavior.
     contract = {
@@ -61,6 +80,20 @@ def conditioning_contract(
             "power": float(expression_decay["power"]),
             "reduction": "per_image_contour_pixels_then_batch_mean",
         }
+    if spatial_au:
+        contract["version"] = 3
+        contract["modulation"] = "identity_global_adain_au_regional"
+        contract["spatial_au"] = {
+            "geometry": AU_REGION_VERSION,
+            "regions": list(AU_REGION_NAMES),
+            "au_units": [list(units) for units in AU_REGION_UNITS],
+            "encoder": "shared_mlp_with_region_masked_raw_au",
+            "projection": "shared_across_regions_per_decoder_layer",
+            "injection": "five_decoder_layers_only",
+            "overlap": "sum_bounded_by_one",
+            "empty_region": "zero_no_fallback",
+            "resize": "bilinear_antialias_align_corners_false",
+        }
     return contract
 
 
@@ -74,7 +107,11 @@ def render_cgan(
 ) -> Tensor:
     """The same conditional forward and final composition in train/Val/inference."""
     arguments = (batch["image"] * (1.0 - batch["mask"]), batch["mask"], batch["contour"], condition)
-    if getattr(generator, "au_dim", 0):
+    if getattr(generator, "spatial_au", False):
+        if "au_regions" not in batch:
+            raise ValueError("Spatial AU rendering requires cached-geometry regions")
+        prediction = generator(*arguments, au_condition, batch["au_regions"])
+    elif getattr(generator, "au_dim", 0):
         prediction = generator(*arguments, au_condition)
     else:
         prediction = generator(*arguments)

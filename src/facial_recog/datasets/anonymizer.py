@@ -13,6 +13,7 @@ from torch.utils.data import Dataset
 from facial_recog.datasets.manifest import ImageRecord, read_manifest
 from facial_recog.datasets.transforms import CANONICAL_FIVE_POINTS_112
 from facial_recog.preprocessing.au import flip_alignment_quad, libreface_alignment_quad
+from facial_recog.preprocessing.au_regions import au_region_maps
 from facial_recog.preprocessing.face_geometry import (
     load_geometry,
     source_image_to_canvas,
@@ -92,6 +93,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         contour_dilation: int = 3,
         limit: int | None = None,
         include_au_geometry: bool = False,
+        include_au_regions: bool = False,
     ) -> None:
         self.root = Path(root)
         self.geometry_root = Path(geometry_root)
@@ -102,6 +104,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         self.mask_feather_radius = mask_feather_radius
         self.contour_dilation = contour_dilation
         self.include_au_geometry = include_au_geometry
+        self.include_au_regions = include_au_regions
         if missing_geometry not in ("skip", "error"):
             raise ValueError(f"Unsupported missing-geometry policy: {missing_geometry}")
         if not 0 <= horizontal_flip_probability <= 1:
@@ -142,6 +145,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         hard_mask = (geometry.inner_face_mask > 0).astype(np.float32)
         soft_mask = _soft_mask(geometry.inner_face_mask, self.mask_feather_radius)
         contour = _expression_region(geometry.expression_contour, self.contour_dilation)
+        regions = au_region_maps(geometry) if self.include_au_regions else None
         five_points = source_to_canvas_points(geometry.five_points, geometry)
         au_quad = (
             libreface_alignment_quad(source_to_canvas_points(geometry.landmarks, geometry))
@@ -153,6 +157,8 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
             hard_mask = np.ascontiguousarray(np.flip(hard_mask, axis=1))
             soft_mask = np.ascontiguousarray(np.flip(soft_mask, axis=1))
             contour = np.ascontiguousarray(np.flip(contour, axis=1))
+            if regions is not None:
+                regions = np.ascontiguousarray(np.flip(regions, axis=2))
             five_points = five_points.copy()
             five_points[:, 0] = self.canvas_size[0] - 1 - five_points[:, 0]
             five_points = five_points[[1, 0, 2, 4, 3]]
@@ -176,4 +182,6 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         }
         if au_quad is not None:
             sample["au_quad"] = torch.from_numpy(au_quad)
+        if regions is not None:
+            sample["au_regions"] = torch.from_numpy(regions)
         return sample

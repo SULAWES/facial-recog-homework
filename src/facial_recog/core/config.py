@@ -701,10 +701,13 @@ def _validate_cgan(config: dict[str, Any]) -> None:
     )
     _choice(
         model["generator"],
-        {"conditional_unet_adain", "conditional_unet_adain_au"},
+        {
+            "conditional_unet_adain", "conditional_unet_adain_au",
+            "conditional_unet_adain_au_spatial",
+        },
         "cgan.model.generator",
     )
-    if model["generator"] == "conditional_unet_adain_au":
+    if model["generator"] in {"conditional_unet_adain_au", "conditional_unet_adain_au_spatial"}:
         if "aux_au" not in config or "evaluation" not in config:
             raise ValueError("AU-conditioned cGAN requires aux_au and evaluation")
         if "expression_scope" not in config["losses"]:
