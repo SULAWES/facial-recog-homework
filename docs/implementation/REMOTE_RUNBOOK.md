@@ -140,6 +140,13 @@ fr-generate-cgan \
   --batch-size 96 --workers 16
 fr-eval-joint --config configs/eval/joint_cgan_alpha_v5_au_conditioned.yaml
 
+# v4/v5 同代理三点比较：同时生成两版，AU 从保存后重新读回的 PNG 计算
+# 默认配对目录已存在时拒绝覆盖；复跑应指定新输出/报告目录并匹配评测配置。
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --audit-only
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py
+fr-eval-joint --config configs/eval/joint_cgan_v4_paired_v4_v5.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v5_paired_v4_v5.yaml
+
 # M2-Core-2：冻结 SD v1.5 主干训练 ControlNet，生成五档掩码重绘结果
 /root/miniconda3/bin/python -m pip install -e '.[diffusion]'
 fr-train-controlnet --config configs/anonymizer/controlnet_v1.yaml
@@ -164,13 +171,14 @@ fr-generate-baseline \
 
 AU 教师只保存在远端 `checkpoints/external/libreface/repvgg_disfa_all.pt`，SHA-256 为 `6b50fa3421de494fa6c4325477716b652878a27242ab37976d492e4c9fa0d8f5`，要求 `timm==1.0.9`。更改 AU 权重、模型或预处理版本需新建实验，不能直接续训旧 checkpoint。详细启动记录见 [v4 AU 实验](results/M2_CORE1_V4_AU_RESULTS.md)。
 
-v5 在生成和延迟测量时也会加载 AU 教师。其 `conditioning_contract` 必须与配置一致；改变轮廓作用范围、条件分支、验证 alpha 或代理 seed 不能静默续训。运行记录见 [v5 AU 条件实验](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)。当前训练可通过以下命令查看：
+v5 在生成和延迟测量时也会加载 AU 教师。其 `conditioning_contract` 必须与配置一致；改变轮廓作用范围、条件分支、验证 alpha 或代理 seed 不能静默续训。v5 训练已完成，best epoch 21；运行和同代理配对比较见 [v5 AU 条件实验](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)。历史日志：
 
 ```bash
-screen -r m2_cgan_v5_au_conditioned
-# Ctrl+A，然后 D：退出查看，保留训练。
-tail -f outputs/logs/m2_cgan_v5_au_conditioned_20261209.log
+tail -n 20 outputs/logs/m2_cgan_v5_au_conditioned_20261209.log
+tail -n 20 outputs/logs/m2_cgan_v4_v5_paired_eval.log
 ```
+
+配对产物在 `outputs/anonymized_cgan_v4_v5_paired/{v4,v5}/`，逐图代理映射、原始预测数组和验收报告在 `outputs/reports/validation/cgan_v4_v5_paired/`。两个联合评测配置仅改变实验名和产物路径，数据、M1/M3、阈值、预处理均一致。配对脚本的生成耗时只含 G 和合成，不能当作完整推理延迟。
 
 ## 运行产物
 

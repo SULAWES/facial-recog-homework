@@ -37,4 +37,6 @@ checkpoint 新增 `conditioning_contract`：AU 输入维数/来源、调制形�
 
 v5 的代理规则改变了 v4 旧推理中的随机身份配对。后续归因比较须让 v3/v4/v5 使用相同代理配对、alpha、共同样本和冻结评测器，并保存独立对照产物；不能把已有 v4 PNG 与新配对的 v5 差异全部归因为模型改进。训练教师的 AU 一致性也不能替代独立 M3 或真实 AU 标注。
 
+本次 v4/v5 验收新增 [独立配对脚本](../../../scripts/eval/compare_cgan_v4_v5.py)：每张原图只计算一次身份特征和路径代理，同一 alpha 的两版模型直接复用同一个条件张量。v4 的随机代理策略仅在此受控评测中被显式覆盖，不篡改 checkpoint 的训练合同。逐图代理编号和源特征保存在远端，六组 manifest 记录相同的配对文件 hash；batch 96 的 288 张 v5 配对图片已与正式推理入口逐像素核对。选模保持各自原先的 Val 标准，v4 epoch 26、v5 epoch 21，不根据 Test 更换 checkpoint。
+
 正式配置和当前状态见 [v5 实验记录](../results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)。
