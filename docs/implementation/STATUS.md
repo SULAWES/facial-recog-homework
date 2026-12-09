@@ -61,7 +61,7 @@ outputs/reports/fer/pretrained_r34_imagenet_v1_test.json
 6. M3 增加 Dropout、随机平移、随机擦除和可恢复早停，修复原模型明显过拟合后已完成重训。
 7. 运行时 YAML 使用严格 schema；未知字段、无效值和未支持组件会立即失败。规划参数与外部依赖登记已移到 `docs/`，不再伪装成生效配置。
 
-修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。v6 轮廓衰减接入后远端完整测试为 `140 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。v6 正式训练提交 `5676f48`，运行与归一化边界见 [v6 记录](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。GitHub 推送待用户授权，本地与 4080s 源码已同步。
+修复后的高斯模糊与马赛克各完成 32 张 Pins Test 冒烟，全部使用缓存内脸掩码；配置驱动冒烟也确认路径、强度和掩码参数实际生效。v6 轮廓衰减接入后远端完整测试为 `140 passed`，Ruff 为 `All checks passed`；本机仅执行静态检查。v6 正式训练提交 `5676f48`，首轮实际轮廓平均系数 6.294366，三档 12/5.25/3 与 best/last 保存均已核验；完整训练仍在运行。详见 [v6 记录](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)。用户已明确授权 GitHub 发布，v6 分支已推送。
 
 ## 已修复的新增实现偏差
 
