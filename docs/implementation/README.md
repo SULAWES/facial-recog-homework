@@ -8,6 +8,8 @@
 
 ## 实验结果
 
+- [结构跳接与 RGB 深层分离结果](results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)：连续身份 push、非对抗选模与第三轮硬门禁。
+
 - [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验：强匿名隐私更强，但表情退步、中间档仍泄露。
 
 - [`results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md`](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)：完整 RGB 输入单变量实验及与遮挡输入基线的比较。
@@ -24,6 +26,8 @@
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
+
+- [结构跳接与 RGB 深层分离方案](decisions/M2_CORE1_STRUCTURE_RGB_BOTTLENECK.md)：结构跳接不门控，完整 RGB 仅进入 bottleneck。
 
 - [完整 RGB 与内脸跳接门控设计](decisions/M2_CORE1_GATED_SKIPS.md)：保留完整深层输入，按 alpha 衰减内脸跳接。
 

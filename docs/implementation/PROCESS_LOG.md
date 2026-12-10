@@ -292,3 +292,9 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 18:47:21 +08:00 在三端一致提交 `588db75` 上启动门控正式训练，使用独立 checkpoint/output/report 与 screen。训练后顺序执行检查点审计、batch 96 评测冒烟和四检查点三档配对验收。
 - 19:49:36 +08:00 门控 30 轮训练正常结束，共 7,950 updates；best epoch 15 / last 30，history、有限状态、优化器、AU/门控合同及 loss 分解审计通过。正在进行 batch 96 评测冒烟和正式配对比较。
 - 20:01:34 +08:00 门控四检查点三档配对评测及验收完成：31,020 张图正确，完整 RGB 的 15,510 张输出和全部联合指标完全复现。门控 best alpha=0 Top-1 85.76%；alpha=1 TAR 41.04%→10.56%，ECR 54.12%→32.57%，AU MAE 增加 56.17%；last 同方向。alpha=0.5 TAR 仍为 100%，即使三点单调率达 98.80% 也不能声称控制平滑。结论为输入瓶颈修复、全层门控存在明显效用代价，不默认替换 v6；详见门控结果文档。
+
+## 结构跳接与 RGB 深层编码分离
+
+- 2026-12-10，按用户指令停止 full RGB / gated skips 微调，另建 `cgan_structure_rgb_bottleneck`。结构分支保留四层无门控 skip，完整 RGB 只在 8×8 融合；连续 push 覆盖所有 alpha>0，Sobel 仅零端点，best 使用非对抗 Val 指标。
+- 必须第 3 轮实际暂停并与 v6 同轮内部 Val 比较，source_cosine>0.85 或强匿名 AU 高出同轮 v6 10% 即停；失败禁止续训和 Pins Test。178 项目标测试已通过，完整测试和 batch 96 GPU 冒烟在验证流程中。
+- 代码 `14c4551`、配置 `0e30b8d`；完整 245 项测试与 batch 96 GPU 冒烟通过，G 5,102,579（+11.70%），D 不变。峰值 allocated/reserved 7.758/9.689 GiB，144 张内部 Val/原生推理 PNG 相同。准备同步提交后只启动前三轮诊断阶段。
