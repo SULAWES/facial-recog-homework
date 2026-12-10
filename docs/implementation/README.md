@@ -16,7 +16,7 @@
 - [`results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md`](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)：v5 best/last 的选模分解、同代理三点比较与 best 重放核验。
 - [`results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md`](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)：v6 训练与 best/last 核验、v5/v6 四检查点同代理三点结果，以及 AU/表情收益与隐私代价。
 - [`results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md`](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)：v7 空间 AU 调制、零区域边界修复及 v6/v7 四检查点评测；AU/整体 ECR 未改善，last 有部分隐私收益。
-- [`results/M2_CORE1_V8_CAPACITY_RESULTS.md`](results/M2_CORE1_V8_CAPACITY_RESULTS.md)：基于 v6 的 G 32→64 容量实验、远端验证与训练状态。
+- [`results/M2_CORE1_V8_CAPACITY_RESULTS.md`](results/M2_CORE1_V8_CAPACITY_RESULTS.md)：v8 扩容及 v6/v8 四检查点评测：AU 基本持平，Macro-ECR 改善，隐私未同步提升。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策

@@ -298,15 +298,30 @@ fr-eval-joint --config configs/eval/joint_cgan_v7_last_paired_v6_v7.yaml
 正式评测 screen `m2_cgan_v6_v7_paired_eval` 与验收 screen `m2_cgan_v6_v7_acceptance` 已于 2026-12-10 04:02 +08:00 完成。全量 v6 重放精确复现，最终报告 `checkpoint_comparison.json` 已验收；结果见 [v7 记录](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)。
 
 
-## v8：基于 v6 的 64 通道容量训练
+## v8：基于 v6 的 64 通道容量训练与评测
 
-配置 `configs/anonymizer/cgan_alpha_v8_capacity64.yaml`，训练提交 `59dd483`。仅 G 32→64，其余沿用 v6；batch 96 冒烟峰值 allocated 10.662 GiB，无需降低 batch。2026-12-10 04:57:44 +08:00 从头启动 30 轮，当前状态见 [v8 记录](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。
+配置 `configs/anonymizer/cgan_alpha_v8_capacity64.yaml`，训练提交 `59dd483`。仅 G 32→64，其余沿用 v6；batch 96 冒烟峰值 allocated 10.662 GiB，无需降低 batch。2026-12-10 04:57:44–06:17:59 +08:00 完成 30 轮，best epoch 22 / last epoch 30，结果见 [v8 记录](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。
 
 ```bash
-ssh -F ~/.ssh/config -t autodl-face-homework-4080s 'screen -r m2_cgan_v8_capacity64'
-# Ctrl+A，再按 D 可脱离，训练继续。
+# 历史训练 screen 已结束。
 ssh -F ~/.ssh/config autodl-face-homework-4080s \
-  'tail -f /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v8_capacity64.log'
+  'tail -n 30 /root/autodl-tmp/facial-recog-homework/outputs/logs/m2_cgan_v8_capacity64.log'
 ```
 
-启动脚本 `/root/autodl-tmp/tmp/run_cgan_v8.sh` 会检查训练提交、干净工作树、v6 控制变量和冒烟结果，拒绝覆盖已有输出，不要重复启动。正式 checkpoint 在 `checkpoints/anonymizer/cgan_alpha_v8_capacity64/`，启动/首轮/退出报告在 `outputs/reports/validation/cgan_v8_training/`；退出文件只在结束后生成。权重形状与 v6 不同，不可把 v6 checkpoint 直接加载到 v8。
+启动脚本 `/root/autodl-tmp/tmp/run_cgan_v8.sh` 会检查训练提交、干净工作树、v6 控制变量和冒烟结果，拒绝覆盖已有输出，不要重复启动。正式 checkpoint 在 `checkpoints/anonymizer/cgan_alpha_v8_capacity64/`，启动/首轮/退出报告在 `outputs/reports/validation/cgan_v8_training/`；退出文件已记录成功完成。权重形状与 v6 不同，不可把 v6 checkpoint 直接加载到 v8。
+
+
+v6/v8 配对评测代码/测试 `b72bca4`、配置及运行提交 `e6122b2`。生成脚本拒绝覆盖已有输出；复跑时指定新的输出/报告目录并匹配联合配置。
+
+```bash
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v6-v8 --audit-only
+/root/miniconda3/bin/python scripts/eval/compare_cgan_v4_v5.py --comparison v6-v8
+fr-eval-joint --config configs/eval/joint_cgan_v6_best_paired_v6_v8.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v6_last_paired_v6_v8.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v8_best_paired_v6_v8.yaml
+fr-eval-joint --config configs/eval/joint_cgan_v8_last_paired_v6_v8.yaml
+```
+
+远端启动/验收脚本为 `/root/autodl-tmp/tmp/run_cgan_v6_v8_eval.sh`、`run_cgan_v6_v8_acceptance.sh`，汇总为 `summarize_cgan_v6_v8.py`。图片在 `outputs/anonymized_cgan_v6_v8_paired/{v6_best,v6_last,v8_best,v8_last}/`；训练审计、配对 hash、AU 数组及最终验收在 `outputs/reports/validation/cgan_v6_v8_paired/`，联合报告为 `outputs/reports/joint/m2_core1_cgan_{v6_best,v6_last,v8_best,v8_last}_paired_v6_v8.{json,csv,png}`。全部原始产物只保存在远端。
+
+2026-12-10 15:20:37–15:32:57 +08:00 完成正式生成、四份联合报告与最终验收，screen `m2_cgan_v6_v8_paired_eval` / `m2_cgan_v6_v8_acceptance` 已结束。v6 的 15,510 张图片、AU 数组和全部指标精确复现；最终结果见 [v8 记录](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。
