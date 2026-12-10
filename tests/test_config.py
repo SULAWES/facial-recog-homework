@@ -8,6 +8,8 @@ from facial_recog.core.config import load_runtime_config, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
+    "configs/eval/joint_controlnet_val_dense_band.yaml": "joint_eval",
+    "configs/eval/quality_controlnet_val_dense_band.yaml": "quality_eval",
     "configs/eval/joint_controlnet_val_baseline.yaml": "joint_eval",
     "configs/eval/joint_controlnet_val_dense.yaml": "joint_eval",
     "configs/eval/quality_controlnet_val_baseline.yaml": "quality_eval",

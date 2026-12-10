@@ -14,7 +14,8 @@ def test_controlnet_val_matches_cgan_and_dense_contains_baseline():
     cgan = load_runtime_config(ROOT / "configs/eval/joint_val_v6_best.yaml", "joint_eval")
     configurations = {}
     for phase, strengths in (("baseline", [0, .25, .5, .75, 1]),
-                             ("dense", [i / 20 for i in range(21)])):
+                             ("dense", [i / 20 for i in range(21)]),
+                             ("dense_band", [i / 20 for i in range(12, 20)])):
         config = load_runtime_config(
             ROOT / f"configs/eval/joint_controlnet_val_{phase}.yaml", "joint_eval")
         quality = load_runtime_config(
@@ -31,6 +32,8 @@ def test_controlnet_val_matches_cgan_and_dense_contains_baseline():
         configurations[phase] = config
     assert set(configurations["baseline"]["anonymized"]["runs"]) < set(
         configurations["dense"]["anonymized"]["runs"])
+    assert set(configurations["baseline"]["anonymized"]["runs"]).intersection(
+        configurations["dense_band"]["anonymized"]["runs"]) == {"controlnet_strength0p75"}
 
 
 def test_au_reference_rejects_reordered_samples_and_changed_teacher_outputs():
