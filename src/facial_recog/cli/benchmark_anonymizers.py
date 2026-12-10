@@ -232,6 +232,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         expression_weight=float(cgan_config["losses"]["expression_weight"]),
         expression_decay=cgan_config["losses"].get("expression_decay"),
         spatial_au=generator.spatial_au,
+        rgb_input=generator.rgb_input,
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")

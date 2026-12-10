@@ -696,9 +696,13 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "discriminator",
             "discriminator_base_channels",
             "discriminator_layers",
-        },
+        } | ({"rgb_input"} if "rgb_input" in config["model"] else set()),
         "cgan.model",
     )
+    if "rgb_input" in model:
+        _choice(model["rgb_input"], {"masked_rgb", "full_rgb"}, "cgan.model.rgb_input")
+    if model.get("rgb_input") == "full_rgb" and "evaluation" not in config:
+        raise ValueError("Full RGB input requires the shared evaluation protocol")
     _choice(
         model["generator"],
         {

@@ -247,8 +247,12 @@ class ConditionalUNetGenerator(nn.Module):
         base_channels: int = 32,
         au_dim: int = 0,
         spatial_au: bool = False,
+        rgb_input: str = "masked_rgb",
     ) -> None:
         super().__init__()
+        if rgb_input not in {"masked_rgb", "full_rgb"}:
+            raise ValueError("Unsupported generator RGB input mode")
+        self.rgb_input = rgb_input
         c = base_channels
         if au_dim not in (0, 12):
             raise ValueError("Generator AU condition must have 12 dimensions or be disabled")
@@ -315,29 +319,29 @@ class ConditionalUNetGenerator(nn.Module):
 
     def forward(
         self,
-        masked_rgb: Tensor,
+        rgb: Tensor,
         inner_face_mask: Tensor,
         expression_contour: Tensor,
         identity_condition: Tensor,
         au_condition: Tensor | None = None,
         au_regions: Tensor | None = None,
     ) -> Tensor:
-        if masked_rgb.ndim != 4 or masked_rgb.shape[1] != 3:
-            raise ValueError("masked_rgb must have shape [B, 3, H, W]")
-        if inner_face_mask.shape != masked_rgb[:, :1].shape:
+        if rgb.ndim != 4 or rgb.shape[1] != 3:
+            raise ValueError("rgb must have shape [B, 3, H, W]")
+        if inner_face_mask.shape != rgb[:, :1].shape:
             raise ValueError("inner_face_mask must have shape [B, 1, H, W]")
         if expression_contour.shape != inner_face_mask.shape:
             raise ValueError("expression_contour must match inner_face_mask")
         style = self.condition(identity_condition)
         if self.spatial_au:
-            expected = (masked_rgb.shape[0], len(AU_REGION_UNITS), *masked_rgb.shape[-2:])
+            expected = (rgb.shape[0], len(AU_REGION_UNITS), *rgb.shape[-2:])
             if au_regions is None or au_regions.shape != expected:
                 raise ValueError("Spatial AU generator requires canvas-aligned AU regions")
         elif au_regions is not None:
             raise ValueError("Global AU generator does not accept AU regions")
         expression_style = None
         if self.expression_condition is not None:
-            if au_condition is None or au_condition.shape != (masked_rgb.shape[0], self.au_dim):
+            if au_condition is None or au_condition.shape != (rgb.shape[0], self.au_dim):
                 raise ValueError("Expected raw AU condition with shape [B, 12]")
             region_input = (
                 au_condition[:, None, :] * self.au_region_routing[None]
@@ -346,7 +350,7 @@ class ConditionalUNetGenerator(nn.Module):
             expression_style = self.expression_condition(region_input)
         elif au_condition is not None:
             raise ValueError("Legacy generator does not accept an AU condition")
-        encoded1 = self.down1(torch.cat((masked_rgb, inner_face_mask, expression_contour), dim=1))
+        encoded1 = self.down1(torch.cat((rgb, inner_face_mask, expression_contour), dim=1))
         encoded2 = self.down2(encoded1)
         encoded3 = self.down3(encoded2)
         encoded4 = self.down4(encoded3)

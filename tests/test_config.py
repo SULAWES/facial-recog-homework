@@ -8,6 +8,11 @@ from facial_recog.core.config import load_runtime_config, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
+    "configs/eval/joint_cgan_masked_rgb_best_input_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_masked_rgb_last_input_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_full_rgb_best_input_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_full_rgb_last_input_comparison.yaml": "joint_eval",
+
     "configs/data.yaml": "data",
     "configs/face_id/scratch_r50.yaml": "face_id",
     "configs/face_id/pretrained_r50_imagenet.yaml": "face_id",
@@ -25,6 +30,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v8_capacity64.yaml": "cgan",
+    "configs/anonymizer/cgan_full_rgb_input.yaml": "cgan",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",

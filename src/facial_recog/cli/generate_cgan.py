@@ -92,6 +92,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         expression_weight=float(config["losses"]["expression_weight"]),
         expression_decay=config["losses"].get("expression_decay"),
         spatial_au=generator.spatial_au,
+        rgb_input=generator.rgb_input,
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")

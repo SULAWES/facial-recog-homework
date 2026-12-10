@@ -51,6 +51,7 @@ CONFIGS = {
     "v6": "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml",
     "v7": "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml",
     "v8": "configs/anonymizer/cgan_alpha_v8_capacity64.yaml",
+    "full_rgb": "configs/anonymizer/cgan_full_rgb_input.yaml",
 }
 
 
@@ -88,10 +89,25 @@ def model_contract(config):
         expression_weight=float(config["losses"]["expression_weight"]),
         expression_decay=config["losses"].get("expression_decay"),
         spatial_au=uses_spatial_au(config),
+        rgb_input=config["model"].get("rgb_input", "masked_rgb"),
     )
 
 
 def verify_training_setup(configs):
+    if "full_rgb" in configs:
+        base, candidate = configs["v6"], configs["full_rgb"]
+        require(base.keys() == candidate.keys(), "Input comparison configuration fields differ")
+        for key in base:
+            if key not in {"experiment", "model", "output"}:
+                require(base[key] == candidate[key], f"Input comparison setup differs: {key}")
+        require(
+            candidate["model"] == {**base["model"], "rgb_input": "full_rgb"},
+            "Uncontrolled model change in RGB input comparison",
+        )
+        require(base["output"].keys() == candidate["output"].keys(), "Output fields differ")
+        for key, value in base["output"].items():
+            if key not in {"checkpoint_dir", "inference_root"}:
+                require(value == candidate["output"][key], f"Uncontrolled output change: {key}")
     if "v5" in configs and "v6" in configs:
         base, candidate = configs["v5"], configs["v6"]
         for key in base:
@@ -242,8 +258,9 @@ def audit(root, configs, teacher, report_root):
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
-        if version in {"v6", "v7", "v8"}:
-            run_root = root / f"outputs/reports/validation/cgan_{version}_training"
+        if version in {"v6", "v7", "v8", "full_rgb"}:
+            run_name = "full_rgb_input" if version == "full_rgb" else version
+            run_root = root / f"outputs/reports/validation/cgan_{run_name}_training"
             start = json.loads((run_root / "training_start.json").read_text())
             ended = json.loads((run_root / "process_exit.json").read_text())
             require(ended["exit_code"] == 0 and ended["status"] == "completed", "Training failed")
@@ -519,12 +536,12 @@ def generate(args, root, configs, teacher, audit_report, runs):
     print("PAIRED_COMPLETE", json.dumps(summary["comparisons"]), flush=True)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", default=".")
     parser.add_argument(
         "--comparison",
-        choices=("v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8"),
+        choices=("v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8", "full-rgb-input"),
         default="v4-v5",
     )
     parser.add_argument("--output-root")
@@ -534,8 +551,15 @@ def main():
     parser.add_argument("--limit", type=int)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--audit-only", action="store_true")
-    args = parser.parse_args()
-    if args.comparison == "v4-v5":
+    args = parser.parse_args(argv)
+    if args.comparison == "full-rgb-input":
+        runs = {
+            f"{label}_{name}": (version, name)
+            for label, version in (("masked_rgb", "v6"), ("full_rgb", "full_rgb"))
+            for name in ("best", "last")
+        }
+        directory = "cgan_full_rgb_input_paired"
+    elif args.comparison == "v4-v5":
         runs = {"v4": ("v4", "best"), "v5": ("v5", "best")}
         directory = "cgan_v4_v5_paired"
     elif args.comparison == "v5-best-last":

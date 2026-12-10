@@ -133,6 +133,8 @@ class ConditionalGANTrainer:
             raise ValueError("AU-conditioned generator requires an AU teacher")
         if getattr(generator, "au_dim", 0) and evaluation is None:
             raise ValueError("AU-conditioned generator requires the shared evaluation protocol")
+        if getattr(generator, "rgb_input", "masked_rgb") == "full_rgb" and evaluation is None:
+            raise ValueError("Full RGB input requires the shared evaluation protocol")
         if evaluation is not None and evaluation.get("protocol") != EVALUATION_PROTOCOL:
             raise ValueError("Unsupported cGAN evaluation protocol")
         self.expression_scope = expression_scope
@@ -145,6 +147,7 @@ class ConditionalGANTrainer:
             expression_weight=expression_weight,
             expression_decay=self.expression_decay,
             spatial_au=getattr(generator, "spatial_au", False),
+            rgb_input=getattr(generator, "rgb_input", "masked_rgb"),
         )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)

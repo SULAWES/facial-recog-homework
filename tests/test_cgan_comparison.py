@@ -92,6 +92,20 @@ def test_capacity_comparison_keeps_v6_conditioning_and_losses():
     assert PAIRED.model_contract(configs["v8"])["version"] == 2
 
 
+def test_full_rgb_comparison_changes_only_input_visibility():
+    configs = {
+        v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "full_rgb")
+    }
+    PAIRED.verify_training_setup(configs)
+    old = PAIRED.model_contract(configs["v6"])
+    assert PAIRED.model_contract(configs["full_rgb"]) == {
+        **old, "version": 4, "rgb_input": "full_rgb",
+    }
+    configs["full_rgb"]["model"]["generator_base_channels"] = 64
+    with pytest.raises(ValueError, match="Uncontrolled model change"):
+        PAIRED.verify_training_setup(configs)
+
+
 @pytest.mark.parametrize("section,key,value", [
     ("model", "generator_base_channels", 48),
     ("model", "generator", "conditional_unet_adain_au_spatial"),
