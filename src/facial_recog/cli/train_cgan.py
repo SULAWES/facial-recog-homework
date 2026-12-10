@@ -12,14 +12,20 @@ from torch.utils.data import DataLoader, Subset
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything
 from facial_recog.datasets.anonymizer import AnonymizationDataset
+from facial_recog.models.anonymizer.au import LibreFaceAUTeacher
 from facial_recog.models.anonymizer.cgan import (
     AuxiliaryFaceEncoder,
-    ConditionalUNetGenerator,
     PatchDiscriminator,
     l2_normalize,
     parameters_in_millions,
 )
+from facial_recog.models.anonymizer.protocol import (
+    build_cgan_generator,
+    evaluation_contract,
+    uses_spatial_au,
+)
 from facial_recog.trainers.cgan import ConditionalGANTrainer
+from facial_recog.trainers.cgan_diagnostics import EpochDiagnosticGate
 
 
 @torch.inference_mode()
@@ -135,12 +141,12 @@ def train(args: argparse.Namespace) -> None:
         "mask_feather_radius": float(composition_config["mask_feather_radius"]),
         "contour_dilation": int(composition_config["contour_dilation"]),
         "limit": args.limit,
+        "include_au_geometry": "aux_au" in config,
+        "include_au_regions": uses_spatial_au(config),
     }
     train_source = AnonymizationDataset(
         augment=True,
-        horizontal_flip_probability=float(
-            augmentation_config["horizontal_flip_probability"]
-        ),
+        horizontal_flip_probability=float(augmentation_config["horizontal_flip_probability"]),
         **dataset_options,
     )
     evaluation_source = AnonymizationDataset(
@@ -194,9 +200,7 @@ def train(args: argparse.Namespace) -> None:
         pretrained=str(auxiliary_config["weights"]),
         input_size=int(auxiliary_config["input_size"][0]),
     ).to(device)
-    checkpoint_dir = project_path(
-        args.checkpoint_dir or config["output"]["checkpoint_dir"], root
-    )
+    checkpoint_dir = project_path(args.checkpoint_dir or config["output"]["checkpoint_dir"], root)
     calibration_path = project_path(
         args.calibration_path or auxiliary_config["calibration_path"], root
     )
@@ -235,11 +239,7 @@ def train(args: argparse.Namespace) -> None:
             f"q95={float(calibration['push_margin']):.4f}"
         )
     model_config = config["model"]
-    generator = ConditionalUNetGenerator(
-        embedding_dim=int(auxiliary_config["embedding_dim"]),
-        condition_dim=int(model_config["condition_dim"]),
-        base_channels=int(model_config["generator_base_channels"]),
-    )
+    generator = build_cgan_generator(config)
     discriminator = PatchDiscriminator(
         base_channels=int(model_config["discriminator_base_channels"]),
         layers=int(model_config["discriminator_layers"]),
@@ -270,6 +270,14 @@ def train(args: argparse.Namespace) -> None:
     alpha_config = config["alpha"]
     losses = config["losses"]
     ada = config["ada"]
+    au_teacher = None
+    if "aux_au" in config:
+        au_config = config["aux_au"]
+        au_teacher = LibreFaceAUTeacher(
+            project_path(au_config["checkpoint"], root),
+            str(au_config["checkpoint_sha256"]),
+        )
+        print(f"AU supervision: {au_teacher.metadata} weight={losses['au_weight']}")
     trainer = ConditionalGANTrainer(
         generator,
         discriminator,
@@ -300,7 +308,20 @@ def train(args: argparse.Namespace) -> None:
         ada_speed_kimg=float(ada["speed_kimg"]),
         ada_brightness=float(ada["brightness"]),
         ada_contrast=float(ada["contrast"]),
+        au_teacher=au_teacher,
+        au_weight=float(losses.get("au_weight", 0.0)),
+        expression_scope=str(losses.get("expression_scope", "all")),
+        expression_decay=losses.get("expression_decay"),
+        evaluation=evaluation_contract(config),
+        push_mode=losses.get("push_mode", "endpoint"),
+        selection_metric=training_config.get("selection_metric", "total"),
+        diagnostic_gate=(
+            EpochDiagnosticGate.from_config(root, config)
+            if "diagnostic_gate" in training_config else None
+        ),
     )
+    if trainer.conditioning is not None:
+        print(f"Conditioning/evaluation: {trainer.conditioning}")
     if args.resume:
         trainer.resume(project_path(args.resume, root))
     trainer.fit(
@@ -315,15 +336,15 @@ def train(args: argparse.Namespace) -> None:
             "calibration_path": str(calibration_path),
             "train_samples": len(train_data),
             "validation_samples": len(validation_data),
+            "au_supervision": trainer.au_supervision,
+            "conditioning_contract": trainer.conditioning,
         },
     )
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train the M2-Core-1 continuous-alpha cGAN")
-    parser.add_argument(
-        "--config", default="configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml"
-    )
+    parser.add_argument("--config", default="configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml")
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--checkpoint-dir", default=None)
     parser.add_argument("--calibration-path", default=None)

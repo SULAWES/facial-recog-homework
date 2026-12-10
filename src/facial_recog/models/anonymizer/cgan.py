@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 
 import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 from torch.nn.utils import spectral_norm
+
+from facial_recog.models.anonymizer.au import AU_ORDER
+from facial_recog.preprocessing.au_regions import AU_REGION_UNITS
 
 
 def l2_normalize(features: Tensor, eps: float = 1e-8) -> Tensor:
@@ -92,19 +96,88 @@ def select_proxy_embeddings(
     return torch.stack(selected)
 
 
+def select_path_proxy_embeddings(
+    original: Tensor,
+    prototypes: Tensor,
+    maximum_similarity: float,
+    paths: Sequence[str],
+    seed: int,
+) -> Tensor:
+    """Stable per-image draw among eligible proxies, shared by Val and inference.
+
+    No global RNG, alpha, sample position or batch size enters the draw. Eligibility
+    is computed in FP32 from the supplied embeddings; the least similar center is
+    the fallback when no center passes the calibrated threshold.
+    """
+    if len(paths) != len(original) or not all(isinstance(p, str) and p for p in paths):
+        raise ValueError("Proxy selection requires one non-empty path per image")
+    with torch.amp.autocast(device_type=original.device.type, enabled=False):
+        centers = l2_normalize(prototypes.float())
+        similarities = l2_normalize(original.float()) @ centers.T
+    selected = []
+    for row, path in enumerate(paths):
+        candidates = (similarities[row] <= maximum_similarity).nonzero().flatten()
+        if len(candidates):
+            key = f"{seed}\0{path.replace(chr(92), '/')}".encode()
+            draw = int.from_bytes(hashlib.sha256(key).digest()[:8], "big")
+            index = candidates[draw % len(candidates)]
+        else:
+            index = similarities[row].argmin()
+        selected.append(centers[index])
+    return torch.stack(selected)
+
+
 class AdaptiveInstanceNorm(nn.Module):
-    def __init__(self, channels: int, condition_dim: int) -> None:
+    def __init__(
+        self, channels: int, condition_dim: int, *, expression: bool = False,
+        spatial_expression: bool = False,
+    ) -> None:
         super().__init__()
+        self.spatial_expression = spatial_expression
+        if spatial_expression and not expression:
+            raise ValueError("Spatial modulation requires an AU expression branch")
         self.normalization = nn.InstanceNorm2d(channels, affine=False, eps=1e-5)
         self.style = nn.Linear(condition_dim, channels * 2)
+        self.expression_style = nn.Linear(condition_dim, channels * 2) if expression else None
+        if self.expression_style is not None:
+            nn.init.zeros_(self.expression_style.weight)
+            nn.init.zeros_(self.expression_style.bias)
         nn.init.zeros_(self.style.weight)
         with torch.no_grad():
             self.style.bias[:channels].fill_(1.0)
             self.style.bias[channels:].zero_()
 
-    def forward(self, inputs: Tensor, condition: Tensor) -> Tensor:
+    def forward(
+        self, inputs: Tensor, condition: Tensor, expression_condition: Tensor | None = None,
+        expression_regions: Tensor | None = None,
+    ) -> Tensor:
         scale, shift = self.style(condition).chunk(2, dim=1)
-        return self.normalization(inputs) * scale[:, :, None, None] + shift[:, :, None, None]
+        normalized = self.normalization(inputs)
+        if self.spatial_expression:
+            if expression_condition is None or expression_condition.ndim != 3:
+                raise ValueError("Spatial AU modulation requires per-region conditions")
+            if (
+                expression_regions is None or expression_regions.ndim != 4
+                or expression_regions.shape[:2] != (inputs.shape[0], expression_condition.shape[1])
+            ):
+                raise ValueError("Spatial AU modulation requires matching region maps")
+            regions = F.interpolate(
+                expression_regions.float(), size=inputs.shape[-2:],
+                mode="bilinear", align_corners=False, antialias=True,
+            ).to(inputs.dtype)
+            au_scale, au_shift = self.expression_style(expression_condition).chunk(2, dim=-1)
+            spatial_scale = torch.einsum("brc,brhw->bchw", au_scale, regions)
+            spatial_shift = torch.einsum("brc,brhw->bchw", au_shift, regions)
+            return (
+                normalized * (scale[:, :, None, None] + spatial_scale)
+                + shift[:, :, None, None] + spatial_shift
+            )
+        if self.expression_style is not None:
+            if expression_condition is None:
+                raise ValueError("Missing independent AU condition")
+            au_scale, au_shift = self.expression_style(expression_condition).chunk(2, dim=1)
+            scale, shift = scale + au_scale, shift + au_shift
+        return normalized * scale[:, :, None, None] + shift[:, :, None, None]
 
 
 class DownBlock(nn.Module):
@@ -129,6 +202,9 @@ class ConditionalUpBlock(nn.Module):
         skip_channels: int,
         out_channels: int,
         condition_dim: int,
+        *,
+        expression: bool = False,
+        spatial_expression: bool = False,
     ) -> None:
         super().__init__()
         self.convolution = nn.Conv2d(
@@ -137,19 +213,27 @@ class ConditionalUpBlock(nn.Module):
             kernel_size=3,
             padding=1,
         )
-        self.adain = AdaptiveInstanceNorm(out_channels, condition_dim)
+        self.adain = AdaptiveInstanceNorm(
+            out_channels, condition_dim, expression=expression,
+            spatial_expression=spatial_expression,
+        )
 
     def forward(
         self,
         inputs: Tensor,
         condition: Tensor,
         skip: Tensor | None = None,
+        expression_condition: Tensor | None = None,
+        expression_regions: Tensor | None = None,
     ) -> Tensor:
         output = F.interpolate(inputs, scale_factor=2.0, mode="bilinear", align_corners=False)
         if skip is not None:
             output = torch.cat((output, skip), dim=1)
         output = self.convolution(output)
-        return F.leaky_relu(self.adain(output, condition), 0.2, inplace=True)
+        return F.leaky_relu(
+            self.adain(output, condition, expression_condition, expression_regions),
+            0.2, inplace=True,
+        )
 
 
 class ConditionalUNetGenerator(nn.Module):
@@ -161,26 +245,64 @@ class ConditionalUNetGenerator(nn.Module):
         embedding_dim: int = 512,
         condition_dim: int = 256,
         base_channels: int = 32,
+        au_dim: int = 0,
+        spatial_au: bool = False,
+        rgb_input: str = "masked_rgb",
+        skip_gate: str = "none",
     ) -> None:
         super().__init__()
+        if rgb_input not in {"masked_rgb", "full_rgb"}:
+            raise ValueError("Unsupported generator RGB input mode")
+        self.rgb_input = rgb_input
+        if skip_gate not in {"none", "alpha_inner_face"}:
+            raise ValueError("Unsupported generator skip gate")
+        if skip_gate != "none" and rgb_input != "full_rgb":
+            raise ValueError("Inner-face skip gating requires full RGB input")
+        self.skip_gate = skip_gate
         c = base_channels
+        if au_dim not in (0, 12):
+            raise ValueError("Generator AU condition must have 12 dimensions or be disabled")
+        self.au_dim = au_dim
+        self.spatial_au = spatial_au
+        if spatial_au:
+            if au_dim != 12:
+                raise ValueError("Spatial AU conditioning requires 12 raw AU values")
+            self.register_buffer(
+                "au_region_routing",
+                torch.tensor(
+                    [[float(au in group) for au in AU_ORDER] for group in AU_REGION_UNITS]
+                ),
+            )
         self.condition = nn.Sequential(
             nn.Linear(embedding_dim, condition_dim),
             nn.LeakyReLU(0.2, inplace=True),
             nn.Linear(condition_dim, condition_dim),
             nn.LeakyReLU(0.2, inplace=True),
         )
+        self.expression_condition = (
+            nn.Sequential(
+                nn.Linear(au_dim, condition_dim),
+                nn.LeakyReLU(0.2, inplace=True),
+                nn.Linear(condition_dim, condition_dim),
+                nn.LeakyReLU(0.2, inplace=True),
+            )
+            if au_dim
+            else None
+        )
         self.down1 = DownBlock(5, c, normalize=False)
         self.down2 = DownBlock(c, c * 2, normalize=True)
         self.down3 = DownBlock(c * 2, c * 4, normalize=True)
         self.down4 = DownBlock(c * 4, c * 8, normalize=True)
         self.bottleneck = DownBlock(c * 8, c * 8, normalize=True)
-        self.bottleneck_style = AdaptiveInstanceNorm(c * 8, condition_dim)
-        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim)
-        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim)
-        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim)
-        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim)
-        self.up5 = ConditionalUpBlock(c, 0, c, condition_dim)
+        self.bottleneck_style = AdaptiveInstanceNorm(
+            c * 8, condition_dim, expression=bool(au_dim) and not spatial_au,
+        )
+        modulation = {"expression": bool(au_dim), "spatial_expression": spatial_au}
+        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim, **modulation)
+        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim, **modulation)
+        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim, **modulation)
+        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim, **modulation)
+        self.up5 = ConditionalUpBlock(c, 0, c, condition_dim, **modulation)
         self.output = nn.Conv2d(c, 3, kernel_size=3, padding=1)
         self.apply(self._initialize)
         for module in self.modules():
@@ -190,6 +312,9 @@ class ConditionalUNetGenerator(nn.Module):
                     channels = module.style.bias.numel() // 2
                     module.style.bias[:channels].fill_(1.0)
                     module.style.bias[channels:].zero_()
+                if module.expression_style is not None:
+                    nn.init.zeros_(module.expression_style.weight)
+                    nn.init.zeros_(module.expression_style.bias)
 
     @staticmethod
     def _initialize(module: nn.Module) -> None:
@@ -200,34 +325,119 @@ class ConditionalUNetGenerator(nn.Module):
 
     def forward(
         self,
-        masked_rgb: Tensor,
+        rgb: Tensor,
         inner_face_mask: Tensor,
         expression_contour: Tensor,
         identity_condition: Tensor,
+        au_condition: Tensor | None = None,
+        au_regions: Tensor | None = None,
+        *,
+        alpha: Tensor | None = None,
     ) -> Tensor:
-        if masked_rgb.ndim != 4 or masked_rgb.shape[1] != 3:
-            raise ValueError("masked_rgb must have shape [B, 3, H, W]")
-        if inner_face_mask.shape != masked_rgb[:, :1].shape:
+        if rgb.ndim != 4 or rgb.shape[1] != 3:
+            raise ValueError("rgb must have shape [B, 3, H, W]")
+        if inner_face_mask.shape != rgb[:, :1].shape:
             raise ValueError("inner_face_mask must have shape [B, 1, H, W]")
         if expression_contour.shape != inner_face_mask.shape:
             raise ValueError("expression_contour must match inner_face_mask")
+        if self.skip_gate != "none":
+            if alpha is None or alpha.shape != (rgb.shape[0],):
+                raise ValueError("Skip gating requires alpha with shape [B]")
+            if not torch.isfinite(alpha).all() or ((alpha < 0) | (alpha > 1)).any():
+                raise ValueError("Skip gating requires finite alpha in [0, 1]")
         style = self.condition(identity_condition)
-        encoded1 = self.down1(torch.cat((masked_rgb, inner_face_mask, expression_contour), dim=1))
-        encoded2 = self.down2(encoded1)
-        encoded3 = self.down3(encoded2)
-        encoded4 = self.down4(encoded3)
-        bottleneck = self.bottleneck(encoded4)
+        if self.spatial_au:
+            expected = (rgb.shape[0], len(AU_REGION_UNITS), *rgb.shape[-2:])
+            if au_regions is None or au_regions.shape != expected:
+                raise ValueError("Spatial AU generator requires canvas-aligned AU regions")
+        elif au_regions is not None:
+            raise ValueError("Global AU generator does not accept AU regions")
+        expression_style = None
+        if self.expression_condition is not None:
+            if au_condition is None or au_condition.shape != (rgb.shape[0], self.au_dim):
+                raise ValueError("Expected raw AU condition with shape [B, 12]")
+            region_input = (
+                au_condition[:, None, :] * self.au_region_routing[None]
+                if self.spatial_au else au_condition
+            )
+            expression_style = self.expression_condition(region_input)
+        elif au_condition is not None:
+            raise ValueError("Legacy generator does not accept an AU condition")
+        encoded1, encoded2, encoded3, encoded4, bottleneck = self.encode_paths(
+            rgb, inner_face_mask, expression_contour,
+        )
         bottleneck = F.leaky_relu(
-            self.bottleneck_style(bottleneck, style),
+            self.bottleneck_style(
+                bottleneck, style, None if self.spatial_au else expression_style,
+            ),
             0.2,
             inplace=True,
         )
-        output = self.up1(bottleneck, style, encoded4)
-        output = self.up2(output, style, encoded3)
-        output = self.up3(output, style, encoded2)
-        output = self.up4(output, style, encoded1)
-        output = self.up5(output, style)
+        # Gate decoder shortcuts only: the deep encoder always sees the full RGB.
+        if self.skip_gate == "alpha_inner_face":
+            encoded1, encoded2, encoded3, encoded4 = (
+                self.gate_skip(skip, inner_face_mask, alpha)
+                for skip in (encoded1, encoded2, encoded3, encoded4)
+            )
+        output = self.up1(bottleneck, style, encoded4, expression_style, au_regions)
+        output = self.up2(output, style, encoded3, expression_style, au_regions)
+        output = self.up3(output, style, encoded2, expression_style, au_regions)
+        output = self.up4(output, style, encoded1, expression_style, au_regions)
+        output = self.up5(
+            output, style, expression_condition=expression_style, expression_regions=au_regions,
+        )
         return torch.sigmoid(self.output(output))
+
+    def encode_paths(self, rgb: Tensor, mask: Tensor, contour: Tensor) -> tuple[Tensor, ...]:
+        encoded1 = self.down1(torch.cat((rgb, mask, contour), dim=1))
+        encoded2 = self.down2(encoded1)
+        encoded3 = self.down3(encoded2)
+        encoded4 = self.down4(encoded3)
+        return encoded1, encoded2, encoded3, encoded4, self.bottleneck(encoded4)
+
+    @staticmethod
+    def gate_skip(skip: Tensor, mask: Tensor, alpha: Tensor) -> Tensor:
+        region = F.interpolate(
+            mask.float(), size=skip.shape[-2:], mode="bilinear",
+            align_corners=False, antialias=True,
+        )
+        gain = 1.0 - alpha.float()[:, None, None, None] * region
+        return skip * gain.to(skip.dtype)
+
+
+class StructureRGBBottleneckGenerator(ConditionalUNetGenerator):
+    """Ungated structure skips; full RGB contributes only at the deep bottleneck."""
+
+    def __init__(
+        self, *, embedding_dim: int = 512, condition_dim: int = 256,
+        base_channels: int = 32, rgb_semantic_channels: int = 16,
+    ) -> None:
+        if isinstance(rgb_semantic_channels, bool) or not isinstance(rgb_semantic_channels, int):
+            raise ValueError("RGB semantic channels must be a positive integer")
+        if rgb_semantic_channels <= 0:
+            raise ValueError("RGB semantic channels must be a positive integer")
+        super().__init__(
+            embedding_dim=embedding_dim, condition_dim=condition_dim,
+            base_channels=base_channels, au_dim=12, rgb_input="full_rgb", skip_gate="none",
+        )
+        self.rgb_semantic_channels = rgb_semantic_channels
+        c = rgb_semantic_channels
+        self.rgb_encoder = nn.Sequential(
+            DownBlock(3, c, normalize=False),
+            DownBlock(c, c * 2, normalize=True),
+            DownBlock(c * 2, c * 4, normalize=True),
+            DownBlock(c * 4, c * 8, normalize=True),
+            DownBlock(c * 8, c * 8, normalize=True),
+        )
+        self.bottleneck_fusion = nn.Conv2d((base_channels + c) * 8, base_channels * 8, 1)
+        self.rgb_encoder.apply(self._initialize)
+        self.bottleneck_fusion.apply(self._initialize)
+
+    def encode_paths(self, rgb: Tensor, mask: Tensor, contour: Tensor) -> tuple[Tensor, ...]:
+        *skips, structure = super().encode_paths(rgb * (1.0 - mask), mask, contour)
+        semantic = self.rgb_encoder(rgb)
+        fused = self.bottleneck_fusion(torch.cat((structure, semantic), dim=1))
+        return *skips, fused
 
 
 class PatchDiscriminator(nn.Module):
@@ -316,6 +526,26 @@ def expression_gradient_loss(generated: Tensor, original: Tensor, contour: Tenso
     return (
         ((generated_x - original_x).abs() + (generated_y - original_y).abs()) * weight
     ).sum() / denominator
+
+
+def expression_gradient_per_sample(generated: Tensor, original: Tensor, contour: Tensor) -> Tensor:
+    """RGB Sobel error per image, normalized before applying any alpha weight.
+
+    Keep the legacy pooled reduction above unchanged. FP32 prevents the contour
+    pixel count and Sobel reductions from losing precision under BF16 training.
+    Empty contours contribute zero; alpha weights never enter the denominator.
+    """
+    if generated.ndim != 4 or generated.shape != original.shape:
+        raise ValueError("Expression images must have identical NxCxHxW shapes")
+    if contour.shape != generated[:, :1].shape:
+        raise ValueError("Expression contour must have shape Nx1xHxW")
+    with torch.amp.autocast(device_type=generated.device.type, enabled=False):
+        generated_x, generated_y = image_gradients(generated.float())
+        original_x, original_y = image_gradients(original.float())
+        weight = contour.float()
+        error = (generated_x - original_x).abs() + (generated_y - original_y).abs()
+        denominator = weight.sum((1, 2, 3)) * generated.shape[1]
+        return (error * weight).sum((1, 2, 3)) / denominator.clamp_min(1.0)
 
 
 def apply_adaptive_augmentation(

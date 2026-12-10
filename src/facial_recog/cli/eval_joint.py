@@ -156,6 +156,13 @@ def _validate_run(
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing anonymization manifest: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected_splits = {record.split for record in records}
+    if len(expected_splits) != 1:
+        raise ValueError("Evaluation records must belong to one split")
+    expected_split = next(iter(expected_splits))
+    if (manifest.get("split") not in (None, expected_split)
+            or (expected_split == "val" and manifest.get("split") != "val")):
+        raise ValueError("Anonymization manifest split differs from evaluation split")
     if manifest.get("coordinate_space") != "geometry_canvas":
         raise ValueError(f"Run {run_root.name} is not on the geometry canvas")
     if tuple(manifest.get("canvas_size", ())) != canvas_size:
@@ -482,6 +489,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     plot_privacy_utility(project_path(output["plot"], root), rows)
     report: dict[str, Any] = {
         "experiment": config["experiment"],
+        "split": str(data_config["split"]),
         "samples": len(records),
         "missing_geometry": missing_geometry,
         "coordinate_space": "geometry_canvas",
@@ -490,6 +498,8 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "expression_checkpoint_epoch": int(expression_checkpoint["epoch"]),
         "inference_batch_size": inference_batch_size,
         "far_calibration": {
+            "split": "val",
+            "evaluated_on_calibration_set": data_config["split"] == "val",
             "target": far_target,
             "threshold": threshold,
             "coordinate_space": "geometry_canvas",

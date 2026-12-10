@@ -16,13 +16,21 @@ from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.anonymizer import AnonymizationDataset
 from facial_recog.datasets.transforms import save_png
+from facial_recog.models.anonymizer.au import LibreFaceAUTeacher
 from facial_recog.models.anonymizer.baselines import GaussianAnonymizer, MosaicAnonymizer
 from facial_recog.models.anonymizer.cgan import (
     AuxiliaryFaceEncoder,
-    ConditionalUNetGenerator,
-    compose_inner_face,
+    select_path_proxy_embeddings,
     select_proxy_embeddings,
     spherical_interpolate,
+)
+from facial_recog.models.anonymizer.protocol import (
+    build_cgan_generator,
+    conditioning_contract,
+    evaluation_contract,
+    render_cgan,
+    uses_au_condition,
+    uses_spatial_au,
 )
 
 
@@ -44,7 +52,7 @@ def _batch_indices(samples: int, batch_size: int, batches: int) -> list[list[int
 
 
 def _tensor_batch(items: list[dict[str, Tensor | str]], indices: list[int]) -> dict[str, Tensor]:
-    keys = ("image", "mask", "soft_mask", "contour", "aux_theta")
+    keys = [key for key, value in items[indices[0]].items() if isinstance(value, Tensor)]
     return {
         key: torch.stack([items[index][key] for index in indices])  # type: ignore[list-item]
         for key in keys
@@ -107,6 +115,8 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
     data = config["data"]
     auxiliary = cgan_config["aux_identity"]
     composition = cgan_config["composition"]
+    evaluation = evaluation_contract(cgan_config)
+    au_conditioned = uses_au_condition(cgan_config)
     dataset = AnonymizationDataset(
         project_path(data["original_root"], root),
         project_path(data["manifest"], root),
@@ -120,6 +130,8 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         mask_feather_radius=float(composition["mask_feather_radius"]),
         contour_dilation=int(composition["contour_dilation"]),
         limit=int(settings["samples"]),
+        include_au_geometry=au_conditioned,
+        include_au_regions=uses_spatial_au(cgan_config),
     )
     preloaded = [dataset[index] for index in range(len(dataset))]
     baseline_config = load_runtime_config(
@@ -141,9 +153,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         for strength_value in method_config["strengths"]:
             strength = float(strength_value)
             for batch_size in (int(value) for value in settings["batch_sizes"]):
-                compute_indices = _batch_indices(
-                    len(preloaded), batch_size, warmup + measured
-                )
+                compute_indices = _batch_indices(len(preloaded), batch_size, warmup + measured)
 
                 def baseline_compute(
                     indices: list[int],
@@ -153,9 +163,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
                 ) -> None:
                     for offset, index in enumerate(indices):
                         item = preloaded[index]
-                        image = (
-                            item["image"].mul(255).round().byte().permute(1, 2, 0).numpy()
-                        )
+                        image = item["image"].mul(255).round().byte().permute(1, 2, 0).numpy()
                         mask = item["mask"].squeeze(0).numpy()
                         result = active_anonymizer.anonymize(
                             image,
@@ -171,9 +179,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
                     batch_size=batch_size,
                     warmup_batches=warmup,
                 )
-                pipeline_indices = _batch_indices(
-                    len(dataset), batch_size, pipeline_batches
-                )
+                pipeline_indices = _batch_indices(len(dataset), batch_size, pipeline_batches)
 
                 def baseline_pipeline(
                     indices: list[int],
@@ -185,9 +191,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
                         return
                     for offset, index in enumerate(indices):
                         item = dataset[index]
-                        image = (
-                            item["image"].mul(255).round().byte().permute(1, 2, 0).numpy()
-                        )
+                        image = item["image"].mul(255).round().byte().permute(1, 2, 0).numpy()
                         mask = item["mask"].squeeze(0).numpy()
                         result = active_anonymizer.anonymize(
                             image,
@@ -217,20 +221,47 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
                 )
 
     device = torch.device(str(cgan_runtime["device"]))
-    model = cgan_config["model"]
-    generator = ConditionalUNetGenerator(
-        embedding_dim=int(auxiliary["embedding_dim"]),
-        condition_dim=int(model["condition_dim"]),
-        base_channels=int(model["generator_base_channels"]),
-    ).to(device)
+    generator = build_cgan_generator(cgan_config).to(device)
     checkpoint = torch.load(
         project_path(cgan_runtime["checkpoint"], root), map_location=device, weights_only=False
     )
+    contract = conditioning_contract(
+        generator.au_dim,
+        str(cgan_config["losses"].get("expression_scope", "all")),
+        evaluation,
+        expression_weight=float(cgan_config["losses"]["expression_weight"]),
+        expression_decay=cgan_config["losses"].get("expression_decay"),
+        spatial_au=generator.spatial_au,
+        rgb_input=generator.rgb_input,
+        skip_gate=generator.skip_gate,
+        rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
+        push_mode=cgan_config["losses"].get("push_mode", "endpoint"),
+        selection_metric=cgan_config["training"].get("selection_metric", "total"),
+    )
+    if checkpoint.get("conditioning_contract") != contract:
+        raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")
+    au_teacher = None
+    if au_conditioned:
+        au = cgan_config["aux_au"]
+        au_teacher = (
+            LibreFaceAUTeacher(project_path(au["checkpoint"], root), au["checkpoint_sha256"])
+            .to(device)
+            .eval()
+        )
+        if checkpoint.get("au_supervision") != {
+            **au_teacher.metadata,
+            "weight": float(cgan_config["losses"]["au_weight"]),
+        }:
+            raise ValueError("Benchmark AU teacher differs from training")
     generator.load_state_dict(checkpoint["generator"])
     generator.eval()
-    encoder = AuxiliaryFaceEncoder(
-        pretrained=str(auxiliary["weights"]), input_size=int(auxiliary["input_size"][0])
-    ).to(device).eval()
+    encoder = (
+        AuxiliaryFaceEncoder(
+            pretrained=str(auxiliary["weights"]), input_size=int(auxiliary["input_size"][0])
+        )
+        .to(device)
+        .eval()
+    )
     calibration = torch.load(
         project_path(cgan_runtime["calibration_path"], root),
         map_location=device,
@@ -248,18 +279,41 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         soft_mask = batch["soft_mask"].to(device)
         contour = batch["contour"].to(device)
         theta = batch["aux_theta"].to(device)
+        render_inputs = {
+            "image": original, "mask": mask, "soft_mask": soft_mask, "contour": contour,
+        }
+        if generator.spatial_au:
+            render_inputs["au_regions"] = batch["au_regions"].to(device)
         with torch.amp.autocast(
             device_type=device.type, dtype=amp_dtype, enabled=device.type == "cuda"
         ):
             original_embedding = encoder(original, theta)
-            proxy = select_proxy_embeddings(
-                original_embedding, prototypes, maximum_similarity, random=False
+            if evaluation is None:
+                proxy = select_proxy_embeddings(
+                    original_embedding, prototypes, maximum_similarity, random=False
+                )
+            else:
+                proxy = select_path_proxy_embeddings(
+                    original_embedding,
+                    prototypes,
+                    maximum_similarity,
+                    [items[i]["path"] for i in indices],
+                    evaluation["proxy_seed"],
+                )
+            au_target = (
+                au_teacher(original, batch["au_quad"].to(device))
+                if au_teacher is not None
+                else None
             )
             alpha = original.new_full((len(indices),), alpha_value)
             condition = spherical_interpolate(original_embedding, proxy, alpha)
-            prediction = generator(original * (1.0 - mask), mask, contour, condition)
-            final = compose_inner_face(
-                prediction, original, soft_mask, align_color=bool(composition["align_color"])
+            final = render_cgan(
+                generator,
+                render_inputs,
+                condition,
+                align_color=bool(composition["align_color"]),
+                au_condition=au_target,
+                alpha=alpha,
             )
         _synchronize(device)
         return final

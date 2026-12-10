@@ -8,14 +8,41 @@
 
 ## 实验结果
 
+- [cGAN Val 补齐结果](results/M2_CGAN_VAL_RESULTS.md)：已完成 v6 与结构/RGB best/last 的内部 Val、Pins Val 联合、AU、FID 和再检测；无新训练，冻结资产审计通过。
+
+- [结构跳接与 RGB 深层分离结果](results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)：完成连续 push、非对抗选模和三轮门禁；自重建改善，中间档隐私退步，强匿名 ECR 基本持平。
+
+- [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验：强匿名隐私更强，但表情退步、中间档仍泄露。
+
+- [`results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md`](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)：完整 RGB 输入单变量实验及与遮挡输入基线的比较。
+
 - [`results/M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)：M2-Core-1 v1 的收敛、端点偏差、表情类别偏差与初次验收。
 - [`results/M2_CORE1_P0_P3_RESULTS.md`](results/M2_CORE1_P0_P3_RESULTS.md)：质量/延迟、掩码重建、稠密 alpha 扫描和旧 ADA 消融。
 - [`results/M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)：修复 ADA 后的 v3 重训、三档评测及 v2 对比。
+- [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的训练、三档联合评测及 AU 改善与隐私代价。
+- [`results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md`](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)：v5 训练验收，以及同代理配对的 v4/v5 三点 AU 保持、隐私与表情评测。
+- [`results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md`](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)：v5 best/last 的选模分解、同代理三点比较与 best 重放核验。
+- [`results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md`](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)：v6 训练与 best/last 核验、v5/v6 四检查点同代理三点结果，以及 AU/表情收益与隐私代价。
+- [`results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md`](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)：v7 空间 AU 调制、零区域边界修复及 v6/v7 四检查点评测；AU/整体 ECR 未改善，last 有部分隐私收益。
+- [`results/M2_CORE1_V8_CAPACITY_RESULTS.md`](results/M2_CORE1_V8_CAPACITY_RESULTS.md)：v8 扩容及 v6/v8 四检查点评测：AU 基本持平，Macro-ECR 改善，隐私未同步提升。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
 
+- [cGAN Val 评测口径](decisions/M2_CGAN_VAL_PROTOCOL.md)：两类 Val、冻结资产与集合隔离。
+
+- [结构跳接与 RGB 深层分离方案](decisions/M2_CORE1_STRUCTURE_RGB_BOTTLENECK.md)：结构跳接不门控，完整 RGB 仅进入 bottleneck。
+
+- [完整 RGB 与内脸跳接门控设计](decisions/M2_CORE1_GATED_SKIPS.md)：保留完整深层输入，按 alpha 衰减内脸跳接。
+
+- [`decisions/M2_CORE1_FULL_RGB_INPUT.md`](decisions/M2_CORE1_FULL_RGB_INPUT.md)：恢复原始内脸输入、checkpoint 输入合同及单变量评测边界。
+
 - [`decisions/ADA_STATISTIC_FIX.md`](decisions/ADA_STATISTIC_FIX.md)：ADA `0.6` 统计定义错误、修复边界与重训要求。
+- [`decisions/M2_CORE1_AU_PRESERVATION.md`](decisions/M2_CORE1_AU_PRESERVATION.md)：冻结 RepVGG 教师、原始 AU 尺度、可微裁剪与首轮权重。
+- [`decisions/M2_CORE1_AU_CONDITIONING.md`](decisions/M2_CORE1_AU_CONDITIONING.md)：v5 条件分支、轮廓监督范围、路径代理与全 alpha 验证协议。
+- [`decisions/M2_CORE1_CONTOUR_DECAY.md`](decisions/M2_CORE1_CONTOUR_DECAY.md)：v6 12→3 平滑权重、逐图归一化与 v5 比较边界。
+- [`decisions/M2_CORE1_SPATIAL_AU.md`](decisions/M2_CORE1_SPATIAL_AU.md)：身份全局 AdaIN 与 AU 三区域解码调制、几何及零区域合同。
+- [`decisions/M2_CORE1_CAPACITY.md`](decisions/M2_CORE1_CAPACITY.md)：v8 仅扩大生成器的控制变量与比较边界。
 - [`decisions/M2_CORE2_ROUTE.md`](decisions/M2_CORE2_ROUTE.md)：M2-Core-2 路线选择与对比边界。
 
 ## 参考与历史

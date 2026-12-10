@@ -1,0 +1,80 @@
+experiment: M2-Core-1-cGAN-full-rgb-gated-skips
+seed: 42
+precision: bf16
+data:
+  input_root: data/raw/celebahq_256/celeba_hq_256
+  manifest: data/processed/celebahq/splits.csv
+  geometry_root: data/processed/celebahq/geometry
+  train_split: train
+  validation_size: 1500
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size: [256, 256]
+aux_identity:
+  architecture: inception_resnet_v1
+  weights: casia-webface
+  input_size: [160, 160]
+  embedding_dim: 512
+  calibration_path: checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt
+  negative_pairs: 50000
+  proxy_count: 256
+  kmeans_batch_size: 2048
+aux_au:
+  architecture: libreface_repvgg_a0
+  checkpoint: checkpoints/external/libreface/repvgg_disfa_all.pt
+  checkpoint_sha256: 6b50fa3421de494fa6c4325477716b652878a27242ab37976d492e4c9fa0d8f5
+model:
+  generator: conditional_unet_adain_au
+  rgb_input: full_rgb
+  skip_gate: alpha_inner_face
+  generator_base_channels: 32
+  condition_dim: 256
+  discriminator: spectral_patchgan
+  discriminator_base_channels: 64
+  discriminator_layers: 4
+training:
+  epochs: 30
+  batch_size: 96
+  validation_batch_size: 96
+  workers: 16
+  gradient_clip_norm: 5.0
+optimizers:
+  generator: {name: adam, lr: 0.0002, betas: [0.0, 0.99], weight_decay: 0.0}
+  discriminator: {name: adam, lr: 0.0002, betas: [0.0, 0.99], weight_decay: 0.0}
+alpha:
+  zero_probability: 0.20
+  one_probability: 0.30
+losses:
+  adversarial_weight: 1.0
+  identity_weight: 8.0
+  expression_weight: 12.0
+  expression_scope: alpha_decay
+  expression_decay:
+    minimum_weight: 3.0
+    power: 2.0
+  reconstruction_weight: 20.0
+  push_weight: 4.0
+  au_weight: 8.0
+composition:
+  align_color: true
+  mask_feather_radius: 5.0
+  contour_dilation: 3
+augmentation:
+  horizontal_flip_probability: 0.5
+ada:
+  statistic: image_mean_real_logit_sign
+  initial_probability: 0.0
+  maximum_probability: 1.0
+  target: 0.6
+  interval: 4
+  speed_kimg: 500.0
+  brightness: 0.10
+  contrast: 0.20
+evaluation:
+  protocol: all_alphas_path_proxy_v1
+  proxy_seed: 42
+output:
+  checkpoint_dir: checkpoints/anonymizer/cgan_full_rgb_gated_skips
+  inference_root: outputs/anonymized_cgan_full_rgb_gated_skips
+  alphas: [0.0, 0.5, 1.0]
+  png_compress_level: 3

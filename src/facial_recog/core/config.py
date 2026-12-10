@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -385,6 +387,7 @@ def _validate_joint_eval(config: dict[str, Any]) -> None:
         },
         "joint_eval.data",
     )
+    _choice(data["split"], {"val", "test"}, "joint_eval.data.split")
     _choice(data["missing_geometry"], {"error", "skip"}, "joint_eval.data.missing_geometry")
     _choice(data["coordinate_space"], {"geometry_canvas"}, "joint_eval.data.coordinate_space")
     _size_pair(data["canvas_size"], "joint_eval.data.canvas_size")
@@ -471,6 +474,7 @@ def _validate_quality_eval(config: dict[str, Any]) -> None:
         },
         "quality_eval.data",
     )
+    _choice(data["split"], {"val", "test"}, "quality_eval.data.split")
     _choice(data["missing_geometry"], {"error", "skip"}, "quality_eval.data.missing_geometry")
     _choice(
         data["coordinate_space"], {"geometry_canvas"}, "quality_eval.data.coordinate_space"
@@ -621,7 +625,9 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "augmentation",
             "ada",
             "output",
-        },
+        }
+        | ({"aux_au"} if "aux_au" in config else set())
+        | ({"evaluation"} if "evaluation" in config else set()),
         "cgan config",
     )
     _choice(config["precision"], {"fp16", "bf16"}, "cgan.precision")
@@ -664,6 +670,19 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         {"inception_resnet_v1"},
         "cgan.aux_identity.architecture",
     )
+    if "aux_au" in config:
+        au = _exact_keys(
+            config["aux_au"],
+            {"architecture", "checkpoint", "checkpoint_sha256"},
+            "cgan.aux_au",
+        )
+        _choice(au["architecture"], {"libreface_repvgg_a0"}, "cgan.aux_au.architecture")
+        if not isinstance(au["checkpoint"], str) or not au["checkpoint"].strip():
+            raise ValueError("cgan.aux_au.checkpoint must be a non-empty path")
+        if not isinstance(au["checkpoint_sha256"], str) or not re.fullmatch(
+            r"[0-9a-f]{64}", au["checkpoint_sha256"]
+        ):
+            raise ValueError("cgan.aux_au.checkpoint_sha256 must be a lowercase SHA-256")
     _choice(auxiliary["weights"], {"casia-webface"}, "cgan.aux_identity.weights")
     aux_width, aux_height = _size_pair(auxiliary["input_size"], "cgan.aux_identity.input_size")
     if aux_width != aux_height:
@@ -679,10 +698,54 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "discriminator",
             "discriminator_base_channels",
             "discriminator_layers",
-        },
+        } | ({"rgb_input", "skip_gate", "rgb_semantic_channels"} & config["model"].keys()),
         "cgan.model",
     )
-    _choice(model["generator"], {"conditional_unet_adain"}, "cgan.model.generator")
+    if "rgb_input" in model:
+        _choice(model["rgb_input"], {"masked_rgb", "full_rgb"}, "cgan.model.rgb_input")
+    if "skip_gate" in model:
+        _choice(model["skip_gate"], {"none", "alpha_inner_face"}, "cgan.model.skip_gate")
+    if model.get("skip_gate", "none") != "none" and model.get("rgb_input") != "full_rgb":
+        raise ValueError("Inner-face skip gating requires full RGB input")
+    if model.get("rgb_input") == "full_rgb" and "evaluation" not in config:
+        raise ValueError("Full RGB input requires the shared evaluation protocol")
+    _choice(
+        model["generator"],
+        {
+            "conditional_unet_adain", "conditional_unet_adain_au",
+            "conditional_unet_adain_au_spatial",
+            "conditional_unet_structure_rgb_au",
+        },
+        "cgan.model.generator",
+    )
+    split_rgb = model["generator"] == "conditional_unet_structure_rgb_au"
+    if split_rgb:
+        _positive_integer(model.get("rgb_semantic_channels"), "cgan.model.rgb_semantic_channels")
+        if model.get("rgb_input") != "full_rgb" or model.get("skip_gate", "none") != "none":
+            raise ValueError("Separated RGB requires full RGB input and ungated structure skips")
+        if config["losses"].get("expression_scope") != "alpha_zero":
+            raise ValueError("Separated RGB requires alpha_zero Sobel supervision")
+        if config["losses"].get("push_mode") != "continuous_linear":
+            raise ValueError("Separated RGB requires continuous identity push")
+        if config["training"].get("selection_metric") != "non_adv_total":
+            raise ValueError("Separated RGB requires non-adversarial selection")
+        if "diagnostic_gate" not in config["training"]:
+            raise ValueError("Separated RGB requires an early diagnostic gate")
+    elif "rgb_semantic_channels" in model:
+        raise ValueError("RGB semantic channels require the separated RGB generator")
+    if split_rgb or model["generator"] in {
+        "conditional_unet_adain_au", "conditional_unet_adain_au_spatial",
+    }:
+        if "aux_au" not in config or "evaluation" not in config:
+            raise ValueError("AU-conditioned cGAN requires aux_au and evaluation")
+        if "expression_scope" not in config["losses"]:
+            raise ValueError("AU-conditioned cGAN requires explicit losses.expression_scope")
+    if "evaluation" in config:
+        evaluation = _exact_keys(
+            config["evaluation"], {"protocol", "proxy_seed"}, "cgan.evaluation"
+        )
+        _choice(evaluation["protocol"], {"all_alphas_path_proxy_v1"}, "cgan.evaluation.protocol")
+        _positive_integer(evaluation["proxy_seed"], "cgan.evaluation.proxy_seed", allow_zero=True)
     _choice(model["discriminator"], {"spectral_patchgan"}, "cgan.model.discriminator")
     for key in (
         "generator_base_channels",
@@ -693,13 +756,33 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         _positive_integer(model[key], f"cgan.model.{key}")
     training = _exact_keys(
         config["training"],
-        {"epochs", "batch_size", "validation_batch_size", "workers", "gradient_clip_norm"},
+        {"epochs", "batch_size", "validation_batch_size", "workers", "gradient_clip_norm"}
+        | ({"selection_metric", "diagnostic_gate"} & config["training"].keys()),
         "cgan.training",
     )
     for key in ("epochs", "batch_size", "validation_batch_size"):
         _positive_integer(training[key], f"cgan.training.{key}")
     _positive_integer(training["workers"], "cgan.training.workers", allow_zero=True)
     _positive(training["gradient_clip_norm"], "cgan.training.gradient_clip_norm")
+    if "selection_metric" in training:
+        _choice(training["selection_metric"], {"total", "non_adv_total"}, "cgan.selection_metric")
+    if "diagnostic_gate" in training:
+        gate = _exact_keys(
+            training["diagnostic_gate"],
+            {"epoch", "baseline_config", "max_mid_source_cosine", "max_high_au_ratio"},
+            "cgan.training.diagnostic_gate",
+        )
+        _positive_integer(gate["epoch"], "cgan.diagnostic_gate.epoch")
+        if gate["epoch"] >= training["epochs"]:
+            raise ValueError("Diagnostic gate must precede the final epoch")
+        if not isinstance(gate["baseline_config"], str) or not gate["baseline_config"].strip():
+            raise ValueError("Diagnostic gate requires a baseline config path")
+        _probability(gate["max_mid_source_cosine"], "cgan.diagnostic_gate.max_mid_source_cosine")
+        ratio = _positive(gate["max_high_au_ratio"], "cgan.diagnostic_gate.max_high_au_ratio")
+        if not math.isfinite(ratio) or ratio < 1:
+            raise ValueError("Diagnostic AU ratio must be finite and at least one")
+        if "evaluation" not in config or config["output"]["alphas"] != [0., .5, 1.]:
+            raise ValueError("Diagnostic gate requires shared three-alpha validation")
     optimizers = _exact_keys(
         config["optimizers"], {"generator", "discriminator"}, "cgan.optimizers"
     )
@@ -720,9 +803,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         for beta in betas:
             if _probability(beta, f"cgan.optimizers.{name}.betas") >= 1:
                 raise ValueError(f"cgan.optimizers.{name}.betas must be below one")
-    alpha = _exact_keys(
-        config["alpha"], {"zero_probability", "one_probability"}, "cgan.alpha"
-    )
+    alpha = _exact_keys(config["alpha"], {"zero_probability", "one_probability"}, "cgan.alpha")
     endpoint_probability = _probability(
         alpha["zero_probability"], "cgan.alpha.zero_probability"
     ) + _probability(alpha["one_probability"], "cgan.alpha.one_probability")
@@ -736,11 +817,47 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "expression_weight",
             "reconstruction_weight",
             "push_weight",
-        },
+        }
+        | ({"au_weight"} if "aux_au" in config else set())
+        | ({"expression_scope"} if "expression_scope" in config["losses"] else set())
+        | ({"push_mode"} if "push_mode" in config["losses"] else set())
+        | (
+            {"expression_decay"}
+            if config["losses"].get("expression_scope") == "alpha_decay"
+            else set()
+        ),
         "cgan.losses",
     )
     for key, value in losses.items():
-        _positive(value, f"cgan.losses.{key}", allow_zero=True)
+        if key == "push_mode":
+            _choice(value, {"endpoint", "continuous_linear"}, "cgan.losses.push_mode")
+        elif key == "expression_scope":
+            _choice(value, {"all", "alpha_zero", "alpha_decay"}, "cgan.losses.expression_scope")
+        elif key == "expression_decay":
+            decay = _exact_keys(value, {"minimum_weight", "power"}, "cgan.losses.expression_decay")
+            for field, setting in decay.items():
+                number = _positive(
+                    setting, f"cgan.losses.expression_decay.{field}", allow_zero=True
+                )
+                if not math.isfinite(number):
+                    raise ValueError(f"cgan.losses.expression_decay.{field} must be finite")
+        else:
+            number = _positive(value, f"cgan.losses.{key}", allow_zero=True)
+            if not math.isfinite(number):
+                raise ValueError(f"cgan.losses.{key} must be finite")
+    if losses.get("expression_scope") == "alpha_decay":
+        decay = losses["expression_decay"]
+        if (
+            losses["expression_weight"] <= 0
+            or decay["minimum_weight"] > losses["expression_weight"]
+        ):
+            raise ValueError("cgan.losses.expression_decay minimum must not exceed positive weight")
+        if decay["power"] < 1:
+            raise ValueError("cgan.losses.expression_decay.power must be at least one")
+    if "aux_au" in config:
+        au_weight = _positive(losses["au_weight"], "cgan.losses.au_weight")
+        if not math.isfinite(au_weight):
+            raise ValueError("cgan.losses.au_weight must be finite")
     composition = _exact_keys(
         config["composition"],
         {"align_color", "mask_feather_radius", "contour_dilation"},
@@ -795,9 +912,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
     if not -1.0 <= float(target) <= 1.0:
         raise ValueError("cgan.ada.target must be within [-1, 1]")
     if float(ada["initial_probability"]) > float(ada["maximum_probability"]):
-        raise ValueError(
-            "cgan.ada.initial_probability must not exceed maximum_probability"
-        )
+        raise ValueError("cgan.ada.initial_probability must not exceed maximum_probability")
     _positive_integer(ada["interval"], "cgan.ada.interval", allow_zero=True)
     _positive(ada["speed_kimg"], "cgan.ada.speed_kimg")
     output = _exact_keys(
