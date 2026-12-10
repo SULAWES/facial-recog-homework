@@ -8,6 +8,12 @@ from facial_recog.core.config import load_runtime_config, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
+    "configs/eval/joint_val_v6_best.yaml": "joint_eval",
+    "configs/eval/joint_val_v6_last.yaml": "joint_eval",
+    "configs/eval/joint_val_structure_rgb_best.yaml": "joint_eval",
+    "configs/eval/joint_val_structure_rgb_last.yaml": "joint_eval",
+    "configs/eval/quality_cgan_val.yaml": "quality_eval",
+
     "configs/eval/joint_cgan_structure_rgb_last_structure_rgb_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_structure_rgb_best_structure_rgb_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_v6_last_structure_rgb_comparison.yaml": "joint_eval",

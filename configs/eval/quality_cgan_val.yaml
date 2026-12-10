@@ -1,0 +1,77 @@
+experiment: M2-cGAN-Val-four-checkpoints
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: val
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size:
+  - 256
+  - 256
+  reference_cache: outputs/val/cache/pins_canvas256
+detection:
+  model_asset: checkpoints/external/mediapipe/face_landmarker.task
+  min_face_detection_confidence: 0.5
+  min_face_presence_confidence: 0.5
+  face_box_expand: 0.08
+  workers: 16
+  cache_root: outputs/reports/val/quality/detection_geometry
+  failure_examples: 20
+fid:
+  device: cuda
+  batch_size: 64
+  workers: 16
+  mode: clean
+runs:
+- name: v6_best_cgan_alpha0
+  method: cgan
+  strength: 0.0
+  root: outputs/val/anonymized/cgan_paired/v6_best/cgan_alpha0
+- name: v6_best_cgan_alpha0p5
+  method: cgan
+  strength: 0.5
+  root: outputs/val/anonymized/cgan_paired/v6_best/cgan_alpha0p5
+- name: v6_best_cgan_alpha1
+  method: cgan
+  strength: 1.0
+  root: outputs/val/anonymized/cgan_paired/v6_best/cgan_alpha1
+- name: v6_last_cgan_alpha0
+  method: cgan
+  strength: 0.0
+  root: outputs/val/anonymized/cgan_paired/v6_last/cgan_alpha0
+- name: v6_last_cgan_alpha0p5
+  method: cgan
+  strength: 0.5
+  root: outputs/val/anonymized/cgan_paired/v6_last/cgan_alpha0p5
+- name: v6_last_cgan_alpha1
+  method: cgan
+  strength: 1.0
+  root: outputs/val/anonymized/cgan_paired/v6_last/cgan_alpha1
+- name: structure_rgb_best_cgan_alpha0
+  method: cgan
+  strength: 0.0
+  root: outputs/val/anonymized/cgan_paired/structure_rgb_best/cgan_alpha0
+- name: structure_rgb_best_cgan_alpha0p5
+  method: cgan
+  strength: 0.5
+  root: outputs/val/anonymized/cgan_paired/structure_rgb_best/cgan_alpha0p5
+- name: structure_rgb_best_cgan_alpha1
+  method: cgan
+  strength: 1.0
+  root: outputs/val/anonymized/cgan_paired/structure_rgb_best/cgan_alpha1
+- name: structure_rgb_last_cgan_alpha0
+  method: cgan
+  strength: 0.0
+  root: outputs/val/anonymized/cgan_paired/structure_rgb_last/cgan_alpha0
+- name: structure_rgb_last_cgan_alpha0p5
+  method: cgan
+  strength: 0.5
+  root: outputs/val/anonymized/cgan_paired/structure_rgb_last/cgan_alpha0p5
+- name: structure_rgb_last_cgan_alpha1
+  method: cgan
+  strength: 1.0
+  root: outputs/val/anonymized/cgan_paired/structure_rgb_last/cgan_alpha1
+output:
+  report: outputs/reports/val/quality/cgan.json
+  table: outputs/reports/val/quality/cgan.csv
