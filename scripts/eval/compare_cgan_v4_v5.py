@@ -92,6 +92,9 @@ def model_contract(config):
         spatial_au=uses_spatial_au(config),
         rgb_input=config["model"].get("rgb_input", "masked_rgb"),
         skip_gate=config["model"].get("skip_gate", "none"),
+        rgb_semantic_channels=config["model"].get("rgb_semantic_channels"),
+        push_mode=config["losses"].get("push_mode", "endpoint"),
+        selection_metric=config["training"].get("selection_metric", "total"),
     )
 
 

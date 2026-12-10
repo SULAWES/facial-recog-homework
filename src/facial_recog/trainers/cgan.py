@@ -32,6 +32,7 @@ from facial_recog.models.anonymizer.protocol import (
     conditioning_contract,
     render_cgan,
 )
+from facial_recog.trainers.cgan_diagnostics import EpochDiagnosticGate
 
 ADA_STATISTIC_DEFINITION = "image_mean_real_logit_sign"
 ADA_STATE_VERSION = 2
@@ -109,6 +110,9 @@ class ConditionalGANTrainer:
         expression_scope: str = "all",
         expression_decay: dict[str, float] | None = None,
         evaluation: dict[str, Any] | None = None,
+        push_mode: str = "endpoint",
+        selection_metric: str = "total",
+        diagnostic_gate: EpochDiagnosticGate | None = None,
     ) -> None:
         if not math.isfinite(au_weight) or au_weight < 0:
             raise ValueError("AU weight must be finite and non-negative")
@@ -140,6 +144,15 @@ class ConditionalGANTrainer:
         self.expression_scope = expression_scope
         self.expression_decay = None if expression_decay is None else dict(expression_decay)
         self.evaluation = evaluation
+        if push_mode not in {"endpoint", "continuous_linear"}:
+            raise ValueError("Unsupported push mode")
+        if selection_metric not in {"total", "non_adv_total"}:
+            raise ValueError("Unsupported checkpoint selection metric")
+        if push_mode == "continuous_linear" and not -1 <= push_margin < 1:
+            raise ValueError("Continuous push requires a finite calibrated margin below one")
+        self.push_mode = push_mode
+        self.selection_metric = selection_metric
+        self.diagnostic_gate = diagnostic_gate
         self.conditioning = conditioning_contract(
             getattr(generator, "au_dim", 0),
             expression_scope,
@@ -149,6 +162,9 @@ class ConditionalGANTrainer:
             spatial_au=getattr(generator, "spatial_au", False),
             rgb_input=getattr(generator, "rgb_input", "masked_rgb"),
             skip_gate=getattr(generator, "skip_gate", "none"),
+            rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
+            push_mode=push_mode,
+            selection_metric=selection_metric,
         )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)
@@ -239,7 +255,20 @@ class ConditionalGANTrainer:
         identity = (1.0 - F.cosine_similarity(generated_embedding, condition)).mean()
         source_similarity = F.cosine_similarity(generated_embedding, original_embedding)
         full_anonymous = alpha >= 1.0 - 1e-6
-        if bool(full_anonymous.any()):
+        push_metrics = {}
+        if self.push_mode == "continuous_linear":
+            if alpha.shape != source_similarity.shape or not torch.isfinite(alpha).all():
+                raise ValueError("Continuous push requires finite alpha shaped [B]")
+            if ((alpha < 0) | (alpha > 1)).any():
+                raise ValueError("Continuous push requires alpha in [0, 1]")
+            upper = 1.0 - alpha.float() * (1.0 - self.push_margin)
+            excess = F.relu(source_similarity.float() - upper)
+            push = torch.where(alpha > 0, excess, torch.zeros_like(excess)).mean()
+            push_metrics = {
+                "push_upper_bound": upper.mean(),
+                "push_violation_fraction": ((alpha > 0) & (excess > 0)).float().mean(),
+            }
+        elif bool(full_anonymous.any()):
             push = F.relu(source_similarity[full_anonymous] - self.push_margin).mean()
         else:
             push = final.new_zeros(())
@@ -292,8 +321,16 @@ class ConditionalGANTrainer:
             + self.loss_weights["push"] * push
             + au_weighted
         )
+        non_adv_total = (
+            self.loss_weights["identity"] * identity
+            + expression_weighted
+            + self.loss_weights["reconstruction"] * reconstruction
+            + self.loss_weights["push"] * push
+            + au_weighted
+        )
         return {
             "total": total,
+            "non_adv_total": non_adv_total,
             "adversarial": adversarial,
             "identity": identity,
             "expression": expression,
@@ -301,6 +338,7 @@ class ConditionalGANTrainer:
             **expression_metrics,
             "reconstruction": reconstruction,
             "push": push,
+            **push_metrics,
             "au": au,
             "au_weighted": au_weighted,
             "target_cosine": 1.0 - identity,
@@ -641,6 +679,8 @@ class ConditionalGANTrainer:
             "global_step": self.global_step,
             "au_supervision": self.au_supervision,
             "conditioning_contract": self.conditioning,
+            "selection_metric": self.selection_metric,
+            "diagnostic_gate": self.diagnostic_gate.contract if self.diagnostic_gate else None,
             "metadata": metadata,
         }
 
@@ -742,6 +782,11 @@ class ConditionalGANTrainer:
             raise ValueError(
                 "Checkpoint conditioning/evaluation differs; start a separate experiment"
             )
+        if checkpoint.get("selection_metric", "total") != self.selection_metric:
+            raise ValueError("Checkpoint selection metric differs")
+        gate_contract = self.diagnostic_gate.contract if self.diagnostic_gate else None
+        if checkpoint.get("diagnostic_gate") != gate_contract:
+            raise ValueError("Checkpoint diagnostic gate differs")
         self.generator.load_state_dict(checkpoint["generator"])
         self.discriminator.load_state_dict(checkpoint["discriminator"])
         self.generator_optimizer.load_state_dict(checkpoint["generator_optimizer"])
@@ -774,13 +819,15 @@ class ConditionalGANTrainer:
     ) -> list[dict[str, object]]:
         if self.start_epoch > epochs:
             raise ValueError("Checkpoint epoch is already beyond the requested target")
+        if self.diagnostic_gate and self.start_epoch > self.diagnostic_gate.epoch:
+            self.diagnostic_gate.require_pass(self.history)
         for epoch in range(self.start_epoch, epochs + 1):
             train_metrics = self.run_train_epoch(train_loader)
             validation_metrics = self.run_validation(validation_loader)
             self.save_preview(validation_loader, epoch)
             self.generator_scheduler.step()
             self.discriminator_scheduler.step()
-            validation_loss = validation_metrics["total"]
+            validation_loss = validation_metrics[self.selection_metric]
             is_best = validation_loss < self.best_validation_loss
             if is_best:
                 self.best_validation_loss = validation_loss
@@ -789,6 +836,8 @@ class ConditionalGANTrainer:
                 "train": train_metrics,
                 "validation": validation_metrics,
                 "best_validation_loss": self.best_validation_loss,
+                "selection_metric": self.selection_metric,
+                "selection_value": validation_loss,
             }
             self.history.append(record)
             state = self._checkpoint_state(epoch, metadata)
@@ -808,6 +857,7 @@ class ConditionalGANTrainer:
                 f"rec={train_metrics['reconstruction']:.4f} "
                 f"au={train_metrics['au']:.4f} au_weighted={train_metrics['au_weighted']:.4f} "
                 f"val={validation_metrics['total']:.4f} "
+                f"selection={self.selection_metric}:{validation_loss:.4f} "
                 f"target_cos={validation_metrics['target_cosine']:.4f} "
                 f"ada={self.ada_probability:.4f}{ada_statistic}"
             )
@@ -816,9 +866,16 @@ class ConditionalGANTrainer:
                     "val_by_alpha="
                     + json.dumps(
                         {
-                            alpha: {name: values[name] for name in ("total", "au", "source_cosine")}
+                            alpha: {name: values[name] for name in (
+                                "total", "non_adv_total", "au", "source_cosine", "target_cosine",
+                            )}
                             for alpha, values in validation_metrics["by_alpha"].items()
                         }
                     )
                 )
+            if self.diagnostic_gate and epoch == self.diagnostic_gate.epoch:
+                torch.save(state, self.checkpoint_dir / f"diagnostic_epoch_{epoch:03d}.pt")
+                report = self.diagnostic_gate.save_report(self.history, self.checkpoint_dir)
+                print("DIAGNOSTIC_GATE_PAUSED=" + json.dumps(report), flush=True)
+                break  # Always report first; only an explicit, passing resume may proceed.
         return self.history

@@ -8,6 +8,7 @@ from facial_recog.core.config import load_runtime_config, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
+    "configs/anonymizer/cgan_structure_rgb_bottleneck.yaml": "cgan",
     "configs/eval/joint_cgan_masked_rgb_best_input_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_masked_rgb_last_input_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_full_rgb_best_input_comparison.yaml": "joint_eval",

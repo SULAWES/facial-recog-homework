@@ -234,6 +234,9 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         spatial_au=generator.spatial_au,
         rgb_input=generator.rgb_input,
         skip_gate=generator.skip_gate,
+        rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
+        push_mode=cgan_config["losses"].get("push_mode", "endpoint"),
+        selection_metric=cgan_config["training"].get("selection_metric", "total"),
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")

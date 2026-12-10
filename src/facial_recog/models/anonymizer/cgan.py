@@ -363,11 +363,9 @@ class ConditionalUNetGenerator(nn.Module):
             expression_style = self.expression_condition(region_input)
         elif au_condition is not None:
             raise ValueError("Legacy generator does not accept an AU condition")
-        encoded1 = self.down1(torch.cat((rgb, inner_face_mask, expression_contour), dim=1))
-        encoded2 = self.down2(encoded1)
-        encoded3 = self.down3(encoded2)
-        encoded4 = self.down4(encoded3)
-        bottleneck = self.bottleneck(encoded4)
+        encoded1, encoded2, encoded3, encoded4, bottleneck = self.encode_paths(
+            rgb, inner_face_mask, expression_contour,
+        )
         bottleneck = F.leaky_relu(
             self.bottleneck_style(
                 bottleneck, style, None if self.spatial_au else expression_style,
@@ -390,6 +388,13 @@ class ConditionalUNetGenerator(nn.Module):
         )
         return torch.sigmoid(self.output(output))
 
+    def encode_paths(self, rgb: Tensor, mask: Tensor, contour: Tensor) -> tuple[Tensor, ...]:
+        encoded1 = self.down1(torch.cat((rgb, mask, contour), dim=1))
+        encoded2 = self.down2(encoded1)
+        encoded3 = self.down3(encoded2)
+        encoded4 = self.down4(encoded3)
+        return encoded1, encoded2, encoded3, encoded4, self.bottleneck(encoded4)
+
     @staticmethod
     def gate_skip(skip: Tensor, mask: Tensor, alpha: Tensor) -> Tensor:
         region = F.interpolate(
@@ -398,6 +403,41 @@ class ConditionalUNetGenerator(nn.Module):
         )
         gain = 1.0 - alpha.float()[:, None, None, None] * region
         return skip * gain.to(skip.dtype)
+
+
+class StructureRGBBottleneckGenerator(ConditionalUNetGenerator):
+    """Ungated structure skips; full RGB contributes only at the deep bottleneck."""
+
+    def __init__(
+        self, *, embedding_dim: int = 512, condition_dim: int = 256,
+        base_channels: int = 32, rgb_semantic_channels: int = 16,
+    ) -> None:
+        if isinstance(rgb_semantic_channels, bool) or not isinstance(rgb_semantic_channels, int):
+            raise ValueError("RGB semantic channels must be a positive integer")
+        if rgb_semantic_channels <= 0:
+            raise ValueError("RGB semantic channels must be a positive integer")
+        super().__init__(
+            embedding_dim=embedding_dim, condition_dim=condition_dim,
+            base_channels=base_channels, au_dim=12, rgb_input="full_rgb", skip_gate="none",
+        )
+        self.rgb_semantic_channels = rgb_semantic_channels
+        c = rgb_semantic_channels
+        self.rgb_encoder = nn.Sequential(
+            DownBlock(3, c, normalize=False),
+            DownBlock(c, c * 2, normalize=True),
+            DownBlock(c * 2, c * 4, normalize=True),
+            DownBlock(c * 4, c * 8, normalize=True),
+            DownBlock(c * 8, c * 8, normalize=True),
+        )
+        self.bottleneck_fusion = nn.Conv2d((base_channels + c) * 8, base_channels * 8, 1)
+        self.rgb_encoder.apply(self._initialize)
+        self.bottleneck_fusion.apply(self._initialize)
+
+    def encode_paths(self, rgb: Tensor, mask: Tensor, contour: Tensor) -> tuple[Tensor, ...]:
+        *skips, structure = super().encode_paths(rgb * (1.0 - mask), mask, contour)
+        semantic = self.rgb_encoder(rgb)
+        fused = self.bottleneck_fusion(torch.cat((structure, semantic), dim=1))
+        return *skips, fused
 
 
 class PatchDiscriminator(nn.Module):

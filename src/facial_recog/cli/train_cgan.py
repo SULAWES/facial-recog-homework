@@ -25,6 +25,7 @@ from facial_recog.models.anonymizer.protocol import (
     uses_spatial_au,
 )
 from facial_recog.trainers.cgan import ConditionalGANTrainer
+from facial_recog.trainers.cgan_diagnostics import EpochDiagnosticGate
 
 
 @torch.inference_mode()
@@ -312,6 +313,12 @@ def train(args: argparse.Namespace) -> None:
         expression_scope=str(losses.get("expression_scope", "all")),
         expression_decay=losses.get("expression_decay"),
         evaluation=evaluation_contract(config),
+        push_mode=losses.get("push_mode", "endpoint"),
+        selection_metric=training_config.get("selection_metric", "total"),
+        diagnostic_gate=(
+            EpochDiagnosticGate.from_config(root, config)
+            if "diagnostic_gate" in training_config else None
+        ),
     )
     if trainer.conditioning is not None:
         print(f"Conditioning/evaluation: {trainer.conditioning}")

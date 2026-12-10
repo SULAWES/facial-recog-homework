@@ -4,7 +4,11 @@ from typing import Any
 
 from torch import Tensor
 
-from facial_recog.models.anonymizer.cgan import ConditionalUNetGenerator, compose_inner_face
+from facial_recog.models.anonymizer.cgan import (
+    ConditionalUNetGenerator,
+    StructureRGBBottleneckGenerator,
+    compose_inner_face,
+)
 from facial_recog.preprocessing.au_regions import (
     AU_REGION_NAMES,
     AU_REGION_UNITS,
@@ -12,6 +16,7 @@ from facial_recog.preprocessing.au_regions import (
 )
 
 EVALUATION_PROTOCOL = "all_alphas_path_proxy_v1"
+STRUCTURE_RGB_GENERATOR = "conditional_unet_structure_rgb_au"
 
 
 def uses_spatial_au(config: dict[str, Any]) -> bool:
@@ -21,11 +26,19 @@ def uses_spatial_au(config: dict[str, Any]) -> bool:
 def uses_au_condition(config: dict[str, Any]) -> bool:
     return config["model"]["generator"] in {
         "conditional_unet_adain_au", "conditional_unet_adain_au_spatial",
+        STRUCTURE_RGB_GENERATOR,
     }
 
 
 def build_cgan_generator(config: dict[str, Any]) -> ConditionalUNetGenerator:
     model = config["model"]
+    if model["generator"] == STRUCTURE_RGB_GENERATOR:
+        return StructureRGBBottleneckGenerator(
+            embedding_dim=int(config["aux_identity"]["embedding_dim"]),
+            condition_dim=int(model["condition_dim"]),
+            base_channels=int(model["generator_base_channels"]),
+            rgb_semantic_channels=int(model["rgb_semantic_channels"]),
+        )
     return ConditionalUNetGenerator(
         embedding_dim=int(config["aux_identity"]["embedding_dim"]),
         condition_dim=int(model["condition_dim"]),
@@ -57,7 +70,21 @@ def conditioning_contract(
     spatial_au: bool = False,
     rgb_input: str = "masked_rgb",
     skip_gate: str = "none",
+    rgb_semantic_channels: int | None = None,
+    push_mode: str = "endpoint",
+    selection_metric: str = "total",
 ) -> dict[str, Any] | None:
+    if push_mode not in {"endpoint", "continuous_linear"}:
+        raise ValueError("Unsupported push mode")
+    if selection_metric not in {"total", "non_adv_total"}:
+        raise ValueError("Unsupported checkpoint selection metric")
+    if rgb_semantic_channels is not None:
+        if (
+            isinstance(rgb_semantic_channels, bool) or not isinstance(rgb_semantic_channels, int)
+            or rgb_semantic_channels <= 0 or rgb_input != "full_rgb" or skip_gate != "none"
+            or spatial_au or au_dim != 12
+        ):
+            raise ValueError("Invalid separated structure/RGB contract")
     if rgb_input not in {"masked_rgb", "full_rgb"}:
         raise ValueError("Unsupported generator RGB input mode")
     if skip_gate not in {"none", "alpha_inner_face"}:
@@ -74,6 +101,7 @@ def conditioning_contract(
     if (
         au_dim == 0 and expression_scope == "all"
         and evaluation is None and rgb_input == "masked_rgb"
+        and push_mode == "endpoint" and selection_metric == "total"
     ):
         return None  # Existing v1-v4 checkpoints retain their original behavior.
     contract = {
@@ -118,6 +146,24 @@ def conditioning_contract(
             "layers": "all_four_encoder_decoder_skips",
             "resize": "bilinear_antialias_align_corners_false",
             "deep_encoder": "ungated_full_rgb",
+        }
+    if rgb_semantic_channels is not None:
+        contract["version"] = 6
+        contract["encoder_paths"] = {
+            "structure": "masked_rgb_mask_contour_four_ungated_skips",
+            "rgb": "full_rgb_five_downblocks_bottleneck_only",
+            "rgb_base_channels": rgb_semantic_channels,
+            "fusion": "concat_then_1x1_before_identity_au_adain",
+        }
+    if push_mode != "endpoint" or selection_metric != "total":
+        contract["version"] = 6
+        contract["training_objective"] = {
+            "push_mode": push_mode,
+            "push_bound": ("1-alpha+alpha*calibrated_margin" if push_mode == "continuous_linear"
+                           else "calibrated_margin_at_alpha_one"),
+            "push_reduction": ("batch_mean_zero_at_alpha_zero" if push_mode == "continuous_linear"
+                               else "active_endpoints_mean"),
+            "selection_metric": selection_metric,
         }
     return contract
 

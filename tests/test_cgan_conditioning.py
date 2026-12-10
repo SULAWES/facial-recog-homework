@@ -9,6 +9,7 @@ from torch.utils.data import DataLoader
 from facial_recog.models.anonymizer.cgan import (
     AdaptiveInstanceNorm,
     ConditionalUNetGenerator,
+    StructureRGBBottleneckGenerator,
     expression_gradient_loss,
     expression_gradient_per_sample,
     select_path_proxy_embeddings,
@@ -40,6 +41,10 @@ def trainer_for_test(tmp_path, **overrides):
         rgb_input=overrides.pop("rgb_input", "masked_rgb"),
         skip_gate=overrides.pop("skip_gate", "none"),
     )
+    if overrides.pop("structure_rgb", False):
+        g = StructureRGBBottleneckGenerator(
+            embedding_dim=3, condition_dim=8, base_channels=4, rgb_semantic_channels=2,
+        )
     d = nn.Conv2d(3, 1, 1)
     go, do = torch.optim.Adam(g.parameters()), torch.optim.Adam(d.parameters())
     return ConditionalGANTrainer(

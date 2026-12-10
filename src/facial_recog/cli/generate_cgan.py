@@ -94,6 +94,9 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         spatial_au=generator.spatial_au,
         rgb_input=generator.rgb_input,
         skip_gate=generator.skip_gate,
+        rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
+        push_mode=config["losses"].get("push_mode", "endpoint"),
+        selection_metric=config["training"].get("selection_metric", "total"),
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")
