@@ -14,11 +14,27 @@ PYTHON=/root/miniconda3/bin/python
 REPORT=outputs/reports/val/controlnet_v1
 IMAGES=outputs/val/anonymized/controlnet_v1
 
-"$PYTHON" scripts/eval/audit_controlnet_val.py preflight
-"$PYTHON" -m facial_recog.cli.generate_controlnet \
+if [[ "${1:-}" == "--resume-baseline" ]]; then
+  "$PYTHON" scripts/eval/audit_controlnet_val.py resume
+  missing=$("$PYTHON" - <<'PY'
+from pathlib import Path
+from facial_recog.models.anonymizer.controlnet import strength_run_name
+root = Path("outputs/val/anonymized/controlnet_v1")
+print(" ".join(str(s) for s in (0, .25, .5, .75, 1)
+               if not (root / strength_run_name(s) / "manifest.json").exists()))
+PY
+  )
+else
+  "$PYTHON" scripts/eval/audit_controlnet_val.py preflight
+  missing="0 0.25 0.5 0.75 1"
+fi
+if [[ -n "$missing" ]]; then
+  read -r -a missing_strengths <<< "$missing"
+  "$PYTHON" -m facial_recog.cli.generate_controlnet \
   --config configs/anonymizer/controlnet_v1.yaml --split val \
   --checkpoint checkpoints/anonymizer/controlnet_v1/best \
-  --output "$IMAGES" --batch-size 8 --workers 8 --strengths 0 0.25 0.5 0.75 1
+  --output "$IMAGES" --batch-size 8 --workers 8 --strengths "${missing_strengths[@]}"
+fi
 
 evaluate_phase() {
   local phase="$1"
@@ -40,5 +56,5 @@ evaluate_phase baseline
   --config configs/anonymizer/controlnet_v1.yaml --split val \
   --checkpoint checkpoints/anonymizer/controlnet_v1/best \
   --output "$IMAGES" --batch-size 8 --workers 8 \
-  --strengths 0.05 0.1 0.15 0.2 0.3 0.35 0.4 0.45 0.55 0.6 0.65 0.7 0.8 0.85 0.9 0.95
-evaluate_phase dense
+  --strengths 0.6 0.65 0.7 0.8 0.85 0.9 0.95
+evaluate_phase dense_band

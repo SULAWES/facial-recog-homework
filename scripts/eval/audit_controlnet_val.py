@@ -37,6 +37,40 @@ def now():
     return datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
 
 
+def png_fingerprint(folder):
+    digest = hashlib.sha256()
+    for path in sorted(folder.rglob("*.png")):
+        digest.update(path.relative_to(folder).as_posix().encode())
+        digest.update(file_sha256(path).encode())
+    return digest.hexdigest()
+
+
+def resume(root):
+    target = root / REPORT_ROOT / "scope_preflight.json"
+    require(not target.exists(), "Scope resumption already recorded")
+    frozen = read(root, REPORT_ROOT / "preflight.json")
+    for name, digest in frozen["frozen_files"].items():
+        require(file_sha256(root / name) == digest, f"Frozen asset changed: {name}")
+    amendment = read(root, REPORT_ROOT / "scope_amendment.json")
+    require(amendment["dense_strengths"] == [i / 20 for i in range(12, 20)],
+            "Unexpected amended strength grid")
+    records(root)
+    for item in amendment["completed_runs"]:
+        folder = root / IMAGE_ROOT / item["run"]
+        require(file_sha256(folder / "manifest.json") == item["manifest_sha256"]
+                and png_fingerprint(folder) == item["png_set_sha256"],
+                "Completed baseline changed during scope adjustment")
+    names = [str(REPORT_ROOT / "scope_amendment.json"),
+             "configs/eval/joint_controlnet_val_dense_band.yaml",
+             "configs/eval/quality_controlnet_val_dense_band.yaml"]
+    write_json(target, dict(status="frozen", resumed_at=now(),
+                            commit=subprocess.check_output(["git", "rev-parse", "HEAD"],
+                                                           cwd=root, text=True).strip(),
+                            frozen_files={n: file_sha256(root / n) for n in names},
+                            preserved_complete_runs=len(amendment["completed_runs"])))
+    print("CONTROLNET_VAL_SCOPE_RESUME_OK", flush=True)
+
+
 def records(root):
     manifest = root / "data/processed/pins/splits.csv"
     selected = read_manifest(manifest, "val")
@@ -90,7 +124,8 @@ def preflight(root):
                   commit=subprocess.check_output(["git", "rev-parse", "HEAD"],
                                                  cwd=root, text=True).strip(),
                   frozen_files={p: file_sha256(root / p) for p in sorted(names)},
-                  strengths=[i / 20 for i in range(21)],
+                  baseline_strengths=[0, .25, .5, .75, 1],
+                  strengths=[i / 20 for i in range(12, 20)],
                   generation_seed=42, generation_batch_size=8,
                   checkpoint_epoch_zero_based=11, checkpoint_epoch_display=12)
     write_json(target, report)
@@ -103,8 +138,14 @@ def complete(root, phase):
     frozen = read(root, REPORT_ROOT / "preflight.json")
     for name, digest in frozen["frozen_files"].items():
         require(file_sha256(root / name) == digest, f"Frozen asset changed: {name}")
+    scope_path = root / REPORT_ROOT / "scope_preflight.json"
+    if scope_path.exists():
+        for name, digest in json.loads(scope_path.read_text())["frozen_files"].items():
+            require(file_sha256(root / name) == digest, f"Amended scope changed: {name}")
     paths = [r.path for r in records(root)]
-    strengths = [0, .25, .5, .75, 1] if phase == "baseline" else [i / 20 for i in range(21)]
+    strengths = ([0, .25, .5, .75, 1] if phase == "baseline" else
+                 [i / 20 for i in range(12, 20)] if phase == "dense_band" else
+                 [i / 20 for i in range(21)])
     joint = read(root, REPORT_ROOT / phase / "joint.json")
     quality = read(root, REPORT_ROOT / phase / "quality.json")
     au = read(root, REPORT_ROOT / phase / "au.json")
@@ -187,7 +228,12 @@ def complete(root, phase):
                          face_detection_rate=q["face_detection_rate"]))
         evidence.append(dict(run=name, images=len(paths), png_set_sha256=image_hashes.hexdigest(),
                              manifest_sha256=file_sha256(folder / "manifest.json")))
-    three = np.stack([predictions[strength_run_name(s) + "_cosine"] for s in (0, .5, 1)])
+    three_predictions = predictions
+    if phase == "dense_band":
+        with np.load(root / REPORT_ROOT / "baseline/joint.npz", allow_pickle=False) as loaded:
+            three_predictions = dict(loaded)
+        require(list(three_predictions["paths"]) == paths, "Baseline array paths differ")
+    three = np.stack([three_predictions[strength_run_name(s) + "_cosine"] for s in (0, .5, 1)])
     report = dict(status="completed", finished_at=now(), split="val", samples=len(paths),
                   strengths=strengths, total_images=len(paths)*len(strengths),
                   frozen_files_unchanged=len(frozen["frozen_files"]),
@@ -195,6 +241,7 @@ def complete(root, phase):
                   evaluated_on_calibration_set=True, rows=rows, evidence=evidence,
                   three_point_monotonicity=monotonic_decrease_summary(np.asarray([0, .5, 1]),
                                                                     three),
+                  three_point_monotonicity_source="baseline_strengths_0_0.5_1",
                   all_point_monotonicity=joint["strength_monotonicity"]["controlnet"],
                   cgan_v6_best=read(root, "outputs/reports/val/cgan_completion.json")
                   ["results"]["v6_best"],
@@ -202,26 +249,39 @@ def complete(root, phase):
                                "AU is teacher consistency, not expression ground truth",
                                "strength and cGAN alpha are different controls",
                                "Single training and generation seed"])
-    if phase == "dense":
+    if phase in ("dense", "dense_band"):
         baseline = read(root, REPORT_ROOT / "baseline/completion.json")
         for base in baseline["evidence"]:
-            require(base in evidence, "Baseline PNGs/manifests changed during dense scan")
+            folder = root / IMAGE_ROOT / base["run"]
+            require(file_sha256(folder / "manifest.json") == base["manifest_sha256"]
+                    and png_fingerprint(folder) == base["png_set_sha256"],
+                    "Baseline PNGs/manifests changed during dense scan")
         for base in baseline["rows"]:
+            if base["strength"] not in strengths:
+                continue
             current = next(r for r in rows if r["strength"] == base["strength"])
             require(all(math.isclose(current[key], value, rel_tol=0, abs_tol=1e-6)
                         for key, value in base.items()),
                     "Baseline metrics changed during dense scan")
+        report["unique_generated_images_including_baseline"] = len(paths) * len(
+            set(strengths).union(baseline["strengths"]))
     write_json(target, report)
     print(f"CONTROLNET_VAL_{phase.upper()}_VERIFIED", json.dumps(rows), flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("preflight", "baseline", "dense"))
+    parser.add_argument("phase", choices=("preflight", "resume", "baseline",
+                                          "dense", "dense_band"))
     parser.add_argument("--project-root", default=".")
     args = parser.parse_args()
     root = Path(args.project_root).resolve()
-    preflight(root) if args.phase == "preflight" else complete(root, args.phase)
+    if args.phase == "preflight":
+        preflight(root)
+    elif args.phase == "resume":
+        resume(root)
+    else:
+        complete(root, args.phase)
 
 
 if __name__ == "__main__":
