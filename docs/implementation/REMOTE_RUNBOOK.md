@@ -365,3 +365,20 @@ python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_structure
 产物前缀为 `outputs/anonymized_cgan_structure_rgb_bottleneck_paired/` 和 `outputs/reports/validation/cgan_structure_rgb_bottleneck_paired/`；联合报告使用 `m2_core1_cgan_{label}_structure_rgb_comparison`。这些是复现入口，是否已运行以结果文档为准。
 
 本次结构/RGB 分离训练于 2026-12-10 21:29:58 +08:00 完成，配对评测于 21:42:27 完成；screen 已退出。训练提交 `e1d0b3f`，评测提交 `ed2d7a0`；远端执行脚本为 `/root/autodl-tmp/tmp/run_cgan_structure_rgb_eval.sh`，最终验收脚本为 `summarize_cgan_structure_rgb.py`。已存在的配对输出不可覆盖；复跑必须另选目录及对应配置。
+
+## cGAN Val 补齐
+
+用户已结束 cGAN 迭代；此入口只评测冻结的 v6 与结构/RGB 模型 best/last，不训练。先运行独立 GPU 冒烟，再冻结资产和启动正式生成：
+
+```bash
+python scripts/eval/audit_cgan_val.py preflight
+python scripts/eval/compare_cgan_structure_rgb.py --split val --output-root outputs/val/anonymized/cgan_paired --report-root outputs/reports/val/cgan_paired
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_val_v6_best.yaml
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_val_v6_last.yaml
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_val_structure_rgb_best.yaml
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_val_structure_rgb_last.yaml
+python -m facial_recog.cli.eval_quality --config configs/eval/quality_cgan_val.yaml
+python scripts/eval/audit_cgan_val.py complete
+```
+
+新结果仅在 `outputs/val/` / `outputs/reports/val/`；Val 参考缓存和再检测缓存与 Test 隔离。既有 preflight/completion 或生成目录会阻止覆盖；复跑需明确另设目录。当前执行状态见 [Val 结果](results/M2_CGAN_VAL_RESULTS.md)。

@@ -8,6 +8,8 @@
 
 ## 实验结果
 
+- [cGAN Val 补齐结果](results/M2_CGAN_VAL_RESULTS.md)：v6 与结构/RGB 分离模型 best/last 的独立 Val 联合、AU 和质量报告。
+
 - [结构跳接与 RGB 深层分离结果](results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)：完成连续 push、非对抗选模和三轮门禁；自重建改善，中间档隐私退步，强匿名 ECR 基本持平。
 
 - [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验：强匿名隐私更强，但表情退步、中间档仍泄露。
@@ -26,6 +28,8 @@
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
+
+- [cGAN Val 评测口径](decisions/M2_CGAN_VAL_PROTOCOL.md)：两类 Val、冻结资产与集合隔离。
 
 - [结构跳接与 RGB 深层分离方案](decisions/M2_CORE1_STRUCTURE_RGB_BOTTLENECK.md)：结构跳接不门控，完整 RGB 仅进入 bottleneck。
 

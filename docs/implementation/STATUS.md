@@ -6,6 +6,7 @@
 
 | 工作项 | 状态 | 当前结论 |
 |---|---|---|
+| M2 cGAN Val 补齐 | 单测通过，待 GPU 冒烟 | 用户已结束 cGAN 迭代；仅补齐 v6 与结构/RGB best/last 的 Val，不启动新训练 |
 | M2-Core-1 结构/RGB 分离 | 训练与配对评测完成 | best/last=30；alpha=0 Top-1 53.77%，alpha=0.5 TAR 73.38%（v6 53.31%），alpha=1 ECR 47.93%；自重建改善但中间档隐私退步，不替换 v6 |
 | M2-Core-1 完整 RGB 输入 | 训练与配对评测完成 | alpha=0 Top-1 84.80%；alpha=1 ECR 54.12%、TAR 41.04%，身份泄露增加；保留实验，不替换 v6 |
 | M2-Core-1 内脸跳接门控 | 训练与配对评测完成 | best 15 / last 30；alpha=1 TAR 10.56%、ECR 32.57%，alpha=0.5 TAR 100%；隐私更强但表情退步，不默认替换 |
