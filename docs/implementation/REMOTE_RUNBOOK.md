@@ -325,3 +325,19 @@ fr-eval-joint --config configs/eval/joint_cgan_v8_last_paired_v6_v8.yaml
 远端启动/验收脚本为 `/root/autodl-tmp/tmp/run_cgan_v6_v8_eval.sh`、`run_cgan_v6_v8_acceptance.sh`，汇总为 `summarize_cgan_v6_v8.py`。图片在 `outputs/anonymized_cgan_v6_v8_paired/{v6_best,v6_last,v8_best,v8_last}/`；训练审计、配对 hash、AU 数组及最终验收在 `outputs/reports/validation/cgan_v6_v8_paired/`，联合报告为 `outputs/reports/joint/m2_core1_cgan_{v6_best,v6_last,v8_best,v8_last}_paired_v6_v8.{json,csv,png}`。全部原始产物只保存在远端。
 
 2026-12-10 15:20:37–15:32:57 +08:00 完成正式生成、四份联合报告与最终验收，screen `m2_cgan_v6_v8_paired_eval` / `m2_cgan_v6_v8_acceptance` 已结束。v6 的 15,510 张图片、AU 数组和全部指标精确复现；最终结果见 [v8 记录](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。
+
+## 完整 RGB 输入实验
+
+配置 `configs/anonymizer/cgan_full_rgb_input.yaml`，基线为 v6，唯一变化是完整 RGB 输入。使用独立目录从头训练，不能将旧遮挡输入 checkpoint 直接用于完整 RGB 推理；合同会拒绝此操作。
+
+```bash
+python -m facial_recog.cli.train_cgan --config configs/anonymizer/cgan_full_rgb_input.yaml
+python scripts/eval/compare_cgan_inputs.py --audit-only
+python scripts/eval/compare_cgan_inputs.py
+fr-eval-joint --config configs/eval/joint_cgan_masked_rgb_best_input_comparison.yaml
+fr-eval-joint --config configs/eval/joint_cgan_masked_rgb_last_input_comparison.yaml
+fr-eval-joint --config configs/eval/joint_cgan_full_rgb_best_input_comparison.yaml
+fr-eval-joint --config configs/eval/joint_cgan_full_rgb_last_input_comparison.yaml
+```
+
+正式训练必须在 `screen` 内启动并记录提交，日志为 `outputs/logs/m2_cgan_full_rgb_input.log`；运行状态及原始产物路径见 [结果](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)。上述命令是复现入口，不表示已经运行；重复评测须更换独立输出与报告目录。
