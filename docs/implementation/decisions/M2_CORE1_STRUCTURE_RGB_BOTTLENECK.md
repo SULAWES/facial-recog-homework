@@ -28,3 +28,11 @@
 单元测试必须逐层验证 alpha=1 的 contour 梯度非零、内脸 RGB 梯度为零，bottleneck 的内脸 RGB 梯度非零；alpha=0.5 复制原图的 push 严格为正。另测非对抗选模不受 D 漂移影响、合同不兼容拒绝、未知 YAML 字段/非法值拒绝、第三轮无条件暂停及失败禁止续训。远端目标测试、完整 pytest、batch 96 GPU 冒烟和验证/原生生成像素一致性通过后才正式训练。
 
 独立产物前缀为 `checkpoints/anonymizer/cgan_structure_rgb_bottleneck`、`outputs/reports/validation/cgan_structure_rgb_bottleneck*`、`outputs/anonymized_cgan_structure_rgb_bottleneck*`；原始产物仅留算力远端。只有门禁通过且完成 30 轮，才运行与 v6 best/last 同口径的 Pins Test 配对评测。未完成的阶段不得记为已验证。
+
+## 实测结论
+
+第三轮门禁通过且已实际暂停汇报，随后完成 30 轮与 v6 best/last 的固定 Pins 配对评测。新 best/last 均 epoch 30；如果用动态 total 则会选 epoch 23。参数增加 11.70%，完整 263 项测试和 batch 96 冒烟通过。
+
+alpha=0 Top-1 从 v6 best 的 41.90% 提升到 53.77%；中间档 ECR +4.49 pp，但 TAR +20.08 pp；强匿名 ECR 基本持平（48.12%→47.93%），AU 增加 2.78%。新实现切断了指定像素路径并修复损失/选模定义，没有证明整体隐私与表情性能升级。低分辨率 RGB 仍可携带身份，辅助编码器的相似度上界不保证外部 M1 的 TAR；这些是解释候选，未作单因素归因。
+
+保留该实验和完整证据，不替换 v6，不再继续 full_rgb/gated_skips 超参微调。详见 [结果与限制](../results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)。

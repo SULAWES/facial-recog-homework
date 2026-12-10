@@ -8,7 +8,7 @@
 
 ## 实验结果
 
-- [结构跳接与 RGB 深层分离结果](results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)：连续身份 push、非对抗选模与第三轮硬门禁。
+- [结构跳接与 RGB 深层分离结果](results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)：完成连续 push、非对抗选模和三轮门禁；自重建改善，中间档隐私退步，强匿名 ECR 基本持平。
 
 - [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验：强匿名隐私更强，但表情退步、中间档仍泄露。
 
