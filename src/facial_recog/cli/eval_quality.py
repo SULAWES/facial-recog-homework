@@ -44,6 +44,11 @@ def _materialize_reference(
     destination_root: Path,
     canvas_size: tuple[int, int],
 ) -> None:
+    expected = {Path(record.path).with_suffix(".png").as_posix() for record in records}
+    existing = {p.relative_to(destination_root).as_posix()
+                for p in destination_root.rglob("*.png")}
+    if existing - expected:
+        raise ValueError("Reference cache contains images outside the evaluation subset")
     for record in records:
         relative = Path(record.path)
         destination = destination_root / relative.with_suffix(".png")
@@ -62,6 +67,7 @@ def _materialize_reference(
         destination_root / "manifest.json",
         {
             "schema_version": 1,
+            "split": records[0].split,
             "coordinate_space": "geometry_canvas",
             "canvas_size": list(canvas_size),
             "count": len(records),
@@ -79,6 +85,13 @@ def _validate_run(
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing anonymization manifest: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected_splits = {record.split for record in records}
+    if len(expected_splits) != 1:
+        raise ValueError("Evaluation records must belong to one split")
+    expected_split = next(iter(expected_splits))
+    if (manifest.get("split") not in (None, expected_split)
+            or (expected_split == "val" and manifest.get("split") != "val")):
+        raise ValueError("Anonymization manifest split differs from evaluation split")
     if manifest.get("coordinate_space") != "geometry_canvas":
         raise ValueError(f"Run is not on the geometry canvas: {run_root}")
     if tuple(manifest.get("canvas_size", ())) != canvas_size:
@@ -280,6 +293,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     _write_table(table_path, run_results)
     report: dict[str, Any] = {
         "experiment": config["experiment"],
+        "split": str(data["split"]),
         "samples": len(records),
         "missing_geometry": missing_geometry,
         "coordinate_space": "geometry_canvas",

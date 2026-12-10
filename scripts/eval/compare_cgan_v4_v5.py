@@ -427,7 +427,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
     dataset = AnonymizationDataset(
         root / pins["root"],
         root / pins["manifest"],
-        "test",
+        args.split,
         geometry_root=root / "data/processed/pins/geometry",
         canvas_size=tuple(config["data"]["canvas_size"]),
         auxiliary_input_size=aux["input_size"][0],
@@ -442,8 +442,9 @@ def generate(args, root, configs, teacher, audit_report, runs):
     )
     if args.limit is None:
         require(
-            len(dataset) == 2585 and dataset.missing_geometry_count == 6,
-            "Pins common Test subset changed",
+            len(dataset) == {"test": 2585, "val": 2604}[args.split]
+            and dataset.missing_geometry_count == {"test": 6, "val": 12}[args.split],
+            f"Pins common {args.split} subset changed",
         )
     loader = DataLoader(
         dataset,
@@ -573,6 +574,8 @@ def generate(args, root, configs, teacher, audit_report, runs):
         "maximum_similarity": calibration["proxy_maximum_similarity"],
         "items": [{"input": p, "proxy_index": i} for p, i in zip(paths, assignments, strict=True)],
     }
+    if args.split == "val":
+        pairing["split"] = "val"
     pairing_path = report_root / "proxy_pairing.json"
     write_json(pairing_path, pairing)
     arrays = {
@@ -583,6 +586,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
         "target_au": target,
     }
     summary = {
+        "split": args.split,
         "scope": "same-teacher raw AU consistency on reloaded PNGs; not AU ground truth",
         "verification_commit": git_commit(root),
         "samples": len(paths),
@@ -622,7 +626,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
             "au_condition_teacher": teacher.metadata if models[version].au_dim else None,
             "coordinate_space": "geometry_canvas",
             "canvas_size": [256, 256],
-            "split": "test",
+            "split": args.split,
             "selected_count": len(dataset),
             "count": len(run_items),
             "skipped_missing_geometry": dataset.missing_geometry_count,
@@ -655,6 +659,7 @@ def main(argv=None):
         ),
         default="v4-v5",
     )
+    parser.add_argument("--split", choices=("val", "test"), default="test")
     parser.add_argument("--output-root")
     parser.add_argument("--report-root")
     parser.add_argument("--batch-size", type=int, default=96)
@@ -696,6 +701,8 @@ def main(argv=None):
             for name in ("best", "last")
         }
         directory = "cgan_" + args.comparison.replace("-", "_") + "_paired"
+    if args.split == "val":
+        directory += "_val"
     args.output_root = args.output_root or f"outputs/anonymized_{directory}"
     args.report_root = args.report_root or f"outputs/reports/validation/{directory}"
     root = Path(args.project_root).resolve()

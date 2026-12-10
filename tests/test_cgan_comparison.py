@@ -233,3 +233,41 @@ def test_completion_audit_requires_actual_gate_pause_and_preserved_checkpoint(tm
                                            {"training_commit": "training-commit"}, run_root)
             assert result["process_exit"]["status"] == "completed"
             assert result["diagnostic_gate"]["passed"] is True
+
+
+@pytest.mark.parametrize("split", ["val", "test"])
+def test_pair_generation_selects_requested_manifest_split(tmp_path, monkeypatch, split):
+    from argparse import Namespace
+
+    import torch
+
+    config = load_runtime_config(ROOT / PAIRED.CONFIGS["v6"], "cgan")
+
+    class SelectedSplit(Exception):
+        pass
+
+    def dataset(root, manifest, selected_split, **kwargs):
+        assert selected_split == split
+        assert kwargs["canvas_size"] == (256, 256)
+        assert kwargs["missing_geometry"] == "skip"
+        raise SelectedSplit
+
+    monkeypatch.setattr(PAIRED, "AnonymizationDataset", dataset)
+    args = Namespace(output_root=str(tmp_path / "images"), report_root=str(tmp_path / "reports"),
+                     split=split, device="cpu", limit=None)
+    with pytest.raises(SelectedSplit):
+        PAIRED.generate(args, ROOT, {"v6": config}, torch.nn.Identity(), None, {})
+
+
+@pytest.mark.parametrize("split,suffix", [("test", ""), ("val", "_val")])
+def test_val_default_outputs_are_isolated_from_historical_test(monkeypatch, split, suffix):
+    monkeypatch.setattr(PAIRED.torch, "set_num_threads", lambda value: None)
+    monkeypatch.setattr(PAIRED, "LibreFaceAUTeacher", lambda *args: object())
+    monkeypatch.setattr(PAIRED, "audit", lambda *args: {})
+    observed = []
+    monkeypatch.setattr(PAIRED, "generate", lambda args, *rest: observed.append(args))
+    PAIRED.main(["--comparison", "structure-rgb", "--split", split, "--project-root", str(ROOT)])
+    assert observed[0].split == split
+    expected = "outputs/anonymized_cgan_structure_rgb_bottleneck_paired" + suffix
+    assert observed[0].output_root == expected
+    assert observed[0].report_root.endswith("cgan_structure_rgb_bottleneck_paired" + suffix)

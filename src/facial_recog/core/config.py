@@ -387,6 +387,7 @@ def _validate_joint_eval(config: dict[str, Any]) -> None:
         },
         "joint_eval.data",
     )
+    _choice(data["split"], {"val", "test"}, "joint_eval.data.split")
     _choice(data["missing_geometry"], {"error", "skip"}, "joint_eval.data.missing_geometry")
     _choice(data["coordinate_space"], {"geometry_canvas"}, "joint_eval.data.coordinate_space")
     _size_pair(data["canvas_size"], "joint_eval.data.canvas_size")
@@ -473,6 +474,7 @@ def _validate_quality_eval(config: dict[str, Any]) -> None:
         },
         "quality_eval.data",
     )
+    _choice(data["split"], {"val", "test"}, "quality_eval.data.split")
     _choice(data["missing_geometry"], {"error", "skip"}, "quality_eval.data.missing_geometry")
     _choice(
         data["coordinate_space"], {"geometry_canvas"}, "quality_eval.data.coordinate_space"
