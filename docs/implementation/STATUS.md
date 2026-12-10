@@ -1,4 +1,4 @@
-# 实施状态（更新至 2026-12-10）
+# 实施状态（更新至 2026-12-11）
 
 本页是技术方案 v2 的当前执行快照。精确实验数字以远端 JSON 报告为准；Git 只保存源码、配置和文档，不保存数据、匿名图或 checkpoint。
 
@@ -188,6 +188,8 @@ best→best 的 AU MAE 三档增加 5.76%/4.03%/1.82%，ECR 下降 2.17/2.28/1.0
 v8 last 比自身 best 的 AU 又差 1.62%/0.73%/1.76%，但整体 ECR 和强匿名隐私较好，是取舍而非误选。当前不默认替换 v6，将 v8 保留为类别平均表情一致性改善的扩容对照；不能据此把瓶颈归因于数据集。评测与验收均已结束，GPU 已释放。详见 [v8 结果](results/M2_CORE1_V8_CAPACITY_RESULTS.md)。
 
 ## M2-Core-2 ControlNet
+
+2026-12-11 正在准备 Pins Val 基线与 0.05 步长扫描：同一 2,604 张上补齐联合、AU、FID 与再检测，先五档再 21 档，不训练。正式新结果尚未完成，见[Val 结果](results/M2_CONTROLNET_VAL_RESULTS.md)与[协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)。下表继续表示历史 Test。
 
 冻结 Stable Diffusion v1.5 主干，只训练 ControlNet 分支；CelebA-HQ Train 内部使用 25,441/1,500 张训练/验证划分，batch 32 训练 12 epochs，共 9,540 updates。第 12 轮固定验证 loss 0.143592，为最佳检查点。Pins Test 五档共生成 12,925 张 PNG，样本集合、256×256 画布和内脸掩码口径均与其他方法一致。
 

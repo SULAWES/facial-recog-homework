@@ -11,6 +11,8 @@
 
 ## 实验结果
 
+- [ControlNet Pins Val 与稠密扫描](results/M2_CONTROLNET_VAL_RESULTS.md)：补齐与 cGAN v6 同口径的联合、AU、FID 与再检测，按 0.05 步长扫描；状态以结果页为准。
+
 - [cGAN Val 补齐结果](results/M2_CGAN_VAL_RESULTS.md)：已完成 v6 与结构/RGB best/last 的内部 Val、Pins Val 联合、AU、FID 和再检测；无新训练，冻结资产审计通过。
 
 - [结构跳接与 RGB 深层分离结果](results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)：完成连续 push、非对抗选模和三轮门禁；自重建改善，中间档隐私退步，强匿名 ECR 基本持平。
@@ -31,6 +33,8 @@
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
+
+- [ControlNet Val 与扫描协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)：先五档基线验收，再追加至 21 档，冻结资产与同口径比较边界。
 
 - [cGAN Val 评测口径](decisions/M2_CGAN_VAL_PROTOCOL.md)：两类 Val、冻结资产与集合隔离。
 
