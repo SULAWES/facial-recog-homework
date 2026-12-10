@@ -135,3 +135,101 @@ def test_capacity_comparison_rejects_additional_training_changes(section, key, v
     configs["v8"][section][key] = value
     with pytest.raises(ValueError, match="change|differs"):
         PAIRED.verify_training_setup(configs)
+
+
+def test_structure_comparison_checks_all_authorized_changes():
+    configs = {
+        v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "structure_rgb")
+    }
+    PAIRED.verify_training_setup(configs)
+    contract = PAIRED.model_contract(configs["structure_rgb"])
+    assert contract["version"] == 6
+    assert contract["training_objective"]["selection_metric"] == "non_adv_total"
+    configs["structure_rgb"]["training"]["diagnostic_gate"]["max_high_au_ratio"] = 1.2
+    with pytest.raises(ValueError, match="Uncontrolled training"):
+        PAIRED.verify_training_setup(configs)
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("model", "rgb_semantic_channels", 32),
+    ("losses", "push_mode", "endpoint"),
+    ("losses", "au_weight", 9.),
+    ("training", "selection_metric", "total"),
+    ("output", "alphas", [0., 1.]),
+    ("evaluation", "proxy_seed", 123),
+])
+def test_structure_comparison_rejects_uncontrolled_changes(section, key, value):
+    configs = {
+        v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "structure_rgb")
+    }
+    configs["structure_rgb"][section][key] = value
+    with pytest.raises(ValueError, match="change|differs"):
+        PAIRED.verify_training_setup(configs)
+
+
+def test_completion_audit_selects_non_adversarial_minimum_and_first_tie():
+    config = {"training": {"selection_metric": "non_adv_total"}}
+    history = [
+        dict(epoch=i, validation=dict(total=total, non_adv_total=non_adv),
+             best_validation_loss=non_adv, selection_metric="non_adv_total",
+             selection_value=non_adv)
+        for i, total, non_adv in ((1, 1., 5.), (2, 100., 3.), (3, 200., 3.))
+    ]
+    metric, best = PAIRED.selected_history_row(config, history)
+    assert metric == "non_adv_total" and best["epoch"] == 2
+    history[1]["best_validation_loss"] = 1.
+    with pytest.raises(ValueError, match="History best"):
+        PAIRED.selected_history_row(config, history)
+
+
+@pytest.mark.parametrize("tamper", [None, "history", "reported", "checkpoint", "pause", "exit"])
+def test_completion_audit_requires_actual_gate_pause_and_preserved_checkpoint(tmp_path, tamper):
+    import json
+
+    from test_cgan_diagnostics import gate, validation
+
+    from facial_recog.core.utils import write_json
+
+    diagnostic = gate()
+    history = [dict(epoch=3, validation=validation())]
+    config = {"output": {"checkpoint_dir": "checkpoints/test"}}
+    directory = tmp_path / config["output"]["checkpoint_dir"]
+    directory.mkdir(parents=True)
+    run_root = tmp_path / "run"
+    run_root.mkdir()
+    checkpoint = directory / "diagnostic_epoch_003.pt"
+    checkpoint.write_bytes(b"fixed diagnostic checkpoint")
+    digest = PAIRED.sha256(checkpoint)
+    saved = {**diagnostic.evaluate(history), "checkpoints": {checkpoint.name: digest}}
+    write_json(directory / "diagnostic_gate.json", saved)
+    write_json(run_root / "diagnostic_gate.json", saved)
+    write_json(run_root / "process_exit.json", dict(exit_code=0, status="paused_gate_pass"))
+    write_json(run_root / "continuation_start.json", dict(
+        resume_checkpoint=str(checkpoint.relative_to(tmp_path)), resume_sha256=digest,
+        resume_epoch=3, target_epoch=30, scheduler_T_max=30,
+        gate_reported_to_user_before_continuing=True, training_commit="training-commit",
+    ))
+    write_json(run_root / "continuation_exit.json", dict(exit_code=0, status="completed"))
+    if tamper == "history":
+        history[0]["validation"]["by_alpha"]["0.5"]["source_cosine"] = .9
+    elif tamper == "checkpoint":
+        checkpoint.write_bytes(b"changed")
+    elif tamper in {"reported", "pause", "exit"}:
+        filename = {"reported": "diagnostic_gate.json", "pause": "process_exit.json",
+                    "exit": "continuation_exit.json"}[tamper]
+        record = json.loads((run_root / filename).read_text())
+        record["status"] = "changed"
+        write_json(run_root / filename, record)
+    # The gate math is real; only the file-loading factory is substituted for this tiny fixture.
+    from unittest.mock import patch
+
+    with patch.object(PAIRED.EpochDiagnosticGate, "from_config", return_value=diagnostic):
+        if tamper:
+            with pytest.raises(ValueError):
+                PAIRED.audit_staged_run(tmp_path, config, history,
+                                        {"training_commit": "training-commit"}, run_root)
+        else:
+            result = PAIRED.audit_staged_run(tmp_path, config, history,
+                                           {"training_commit": "training-commit"}, run_root)
+            assert result["process_exit"]["status"] == "completed"
+            assert result["diagnostic_gate"]["passed"] is True

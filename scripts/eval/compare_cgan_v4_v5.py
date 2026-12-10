@@ -44,6 +44,7 @@ from facial_recog.models.anonymizer.protocol import (
     uses_spatial_au,
 )
 from facial_recog.trainers.cgan import ADA_STATE_VERSION, ADA_STATISTIC_DEFINITION
+from facial_recog.trainers.cgan_diagnostics import EpochDiagnosticGate
 
 CONFIGS = {
     "v4": "configs/anonymizer/cgan_alpha_v4_au.yaml",
@@ -53,6 +54,7 @@ CONFIGS = {
     "v8": "configs/anonymizer/cgan_alpha_v8_capacity64.yaml",
     "full_rgb": "configs/anonymizer/cgan_full_rgb_input.yaml",
     "gated_skips": "configs/anonymizer/cgan_full_rgb_gated_skips.yaml",
+    "structure_rgb": "configs/anonymizer/cgan_structure_rgb_bottleneck.yaml",
 }
 
 
@@ -99,6 +101,30 @@ def model_contract(config):
 
 
 def verify_training_setup(configs):
+    if "v6" in configs and "structure_rgb" in configs:
+        base, candidate = configs["v6"], configs["structure_rgb"]
+        require(base.keys() == candidate.keys(), "Structure comparison fields differ")
+        for key in base:
+            if key not in {"experiment", "model", "training", "losses", "output"}:
+                require(base[key] == candidate[key], f"Structure comparison setup differs: {key}")
+        require(candidate["model"] == {
+            **base["model"], "generator": "conditional_unet_structure_rgb_au",
+            "rgb_input": "full_rgb", "rgb_semantic_channels": 16,
+        }, "Uncontrolled model change in structure comparison")
+        require(candidate["training"] == {
+            **base["training"], "selection_metric": "non_adv_total",
+            "diagnostic_gate": {
+                "epoch": 3, "baseline_config": CONFIGS["v6"],
+                "max_mid_source_cosine": .85, "max_high_au_ratio": 1.10,
+            },
+        }, "Uncontrolled training change in structure comparison")
+        expected_losses = {k: v for k, v in base["losses"].items() if k != "expression_decay"}
+        expected_losses.update(expression_scope="alpha_zero", push_mode="continuous_linear")
+        require(candidate["losses"] == expected_losses, "Uncontrolled loss change")
+        require(base["output"].keys() == candidate["output"].keys(), "Output fields differ")
+        for key, value in base["output"].items():
+            if key not in {"checkpoint_dir", "inference_root"}:
+                require(value == candidate["output"][key], f"Uncontrolled output change: {key}")
     for base_key, candidate_key, change in (
         ("v6", "full_rgb", {"rgb_input": "full_rgb"}),
         ("full_rgb", "gated_skips", {"skip_gate": "alpha_inner_face"}),
@@ -153,6 +179,55 @@ def verify_training_setup(configs):
                 require(value == candidate["output"][key], f"Uncontrolled output change: {key}")
 
 
+
+def selected_history_row(config, history):
+    """Verify the running selector, including ties, without consulting dynamic D loss."""
+    metric = config["training"].get("selection_metric", "total")
+    require(metric in {"total", "non_adv_total"}, "Unsupported selection metric")
+    running_best = float("inf")
+    for row in history:
+        value = row["validation"][metric]
+        require(math.isfinite(value), "Nonfinite selection metric")
+        running_best = min(running_best, value)
+        require(row["best_validation_loss"] == running_best, "History best mismatch")
+        if metric != "total":
+            require(row.get("selection_metric") == metric, "History selection metric mismatch")
+            require(row.get("selection_value") == value, "History selection value mismatch")
+    return metric, min(history, key=lambda row: row["validation"][metric])
+
+
+def audit_staged_run(root, config, history, start, run_root):
+    """Prove epoch 3 was paused, passed, reported and resumed from its preserved state."""
+    gate = EpochDiagnosticGate.from_config(root, config)
+    expected = gate.evaluate(history)
+    require(expected["passed"], "Diagnostic gate did not pass")
+    directory = root / config["output"]["checkpoint_dir"]
+    saved = json.loads((directory / "diagnostic_gate.json").read_text())
+    require({k: saved[k] for k in expected} == expected, "Saved diagnostic evidence differs")
+    require(json.loads((run_root / "diagnostic_gate.json").read_text()) == saved,
+            "Reported diagnostic evidence differs")
+    paused = json.loads((run_root / "process_exit.json").read_text())
+    require(paused["exit_code"] == 0 and paused["status"] == "paused_gate_pass",
+            "Missing successful diagnostic pause")
+    resumed = json.loads((run_root / "continuation_start.json").read_text())
+    checkpoint = directory / f"diagnostic_epoch_{gate.epoch:03d}.pt"
+    require(resumed["resume_checkpoint"] == str(checkpoint.relative_to(root)),
+            "Unexpected resume checkpoint")
+    require(resumed["resume_sha256"] == saved["checkpoints"][checkpoint.name] == sha256(checkpoint),
+            "Diagnostic checkpoint changed before continuation")
+    require(resumed["resume_epoch"] == gate.epoch and resumed["target_epoch"] == 30
+            and resumed["scheduler_T_max"] == 30, "Continuation budget mismatch")
+    require(resumed["gate_reported_to_user_before_continuing"] is True,
+            "Missing gate reporting record")
+    require(resumed["training_commit"] == start["training_commit"],
+            "Continuation training commit changed")
+    ended = json.loads((run_root / "continuation_exit.json").read_text())
+    require(ended["exit_code"] == 0 and ended["status"] == "completed",
+            "Continuation did not complete")
+    return {"diagnostic_gate": saved, "diagnostic_pause": paused,
+            "continuation_start": resumed, "process_exit": ended}
+
+
 def audit(root, configs, teacher, report_root):
     report = {"verification_commit": git_commit(root), "versions": {}}
     verify_training_setup(configs)
@@ -161,11 +236,10 @@ def audit(root, configs, teacher, report_root):
         history = json.loads((directory / "history.json").read_text())
         require([h["epoch"] for h in history] == list(range(1, 31)), "Incomplete history")
         finite_tree(history)
-        best = min(history, key=lambda h: h["validation"]["total"])
-        running_best = float("inf")
+        selection_metric, best = selected_history_row(config, history)
+        gate = (EpochDiagnosticGate.from_config(root, config)
+                if config["training"].get("diagnostic_gate") else None)
         for row in history:
-            running_best = min(running_best, row["validation"]["total"])
-            require(row["best_validation_loss"] == running_best, "History best mismatch")
             require(row["train"]["samples"] == 25440, "Train sample mismatch")
             val = row["validation"]
             if config.get("evaluation") is not None:
@@ -214,7 +288,17 @@ def audit(root, configs, teacher, report_root):
                     require(
                         math.isclose(total, metrics["total"], abs_tol=1e-5), "Loss total mismatch"
                     )
-                for key in ("total", "au", "au_weighted", "target_cosine"):
+                    if selection_metric == "non_adv_total":
+                        non_adv = sum(
+                            metrics[k] * weights[k + "_weight"]
+                            for k in ("identity", "reconstruction", "push", "au")
+                        ) + metrics["expression_weighted"]
+                        require(math.isclose(non_adv, metrics["non_adv_total"], abs_tol=1e-5),
+                                "Non-adversarial loss mismatch")
+                mean_keys = ["total", "au", "au_weighted", "target_cosine"]
+                if selection_metric == "non_adv_total":
+                    mean_keys.append("non_adv_total")
+                for key in mean_keys:
                     expected = sum(v[key] for v in val["by_alpha"].values()) / 3
                     require(math.isclose(val[key], expected, abs_tol=1e-9), "Val mean mismatch")
             else:
@@ -229,13 +313,17 @@ def audit(root, configs, teacher, report_root):
                 "Checkpoint epoch/step mismatch",
             )
             require(
-                state["best_validation_loss"] == best["validation"]["total"],
+                state["best_validation_loss"] == best["validation"][selection_metric],
                 "Checkpoint best mismatch",
             )
             require(
                 state.get("conditioning_contract") == model_contract(config),
                 "Condition contract mismatch",
             )
+            require(state.get("selection_metric", "total") == selection_metric,
+                    "Checkpoint selection metric mismatch")
+            require(state.get("diagnostic_gate") == (gate.contract if gate else None),
+                    "Checkpoint diagnostic gate mismatch")
             expected_au = {**teacher.metadata, "weight": float(config["losses"]["au_weight"])}
             require(state["au_supervision"] == expected_au, "AU contract mismatch")
             require(state["ada_state_version"] == ADA_STATE_VERSION, "ADA version mismatch")
@@ -262,20 +350,28 @@ def audit(root, configs, teacher, report_root):
             "config_sha256": sha256(root / CONFIGS[version]),
             "history_sha256": sha256(directory / "history.json"),
             "epochs": len(history),
+            "selection_metric": selection_metric,
             "best": best,
             "last": history[-1],
             "train_seconds": sum(h["train"]["seconds"] for h in history),
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
-        if version in {"v6", "v7", "v8", "full_rgb", "gated_skips"}:
-            run_name = {"full_rgb": "full_rgb_input", "gated_skips": "full_rgb_gated_skips"}.get(
-                version, version
-            )
+        if version in {"v6", "v7", "v8", "full_rgb", "gated_skips", "structure_rgb"}:
+            run_name = {
+                "full_rgb": "full_rgb_input", "gated_skips": "full_rgb_gated_skips",
+                "structure_rgb": "structure_rgb_bottleneck",
+            }.get(version, version)
             run_root = root / f"outputs/reports/validation/cgan_{run_name}_training"
             start = json.loads((run_root / "training_start.json").read_text())
-            ended = json.loads((run_root / "process_exit.json").read_text())
-            require(ended["exit_code"] == 0 and ended["status"] == "completed", "Training failed")
+            if gate:
+                staged = audit_staged_run(root, config, history, start, run_root)
+                report["versions"][version].update(staged)
+                ended = staged["process_exit"]
+            else:
+                ended = json.loads((run_root / "process_exit.json").read_text())
+                require(ended["exit_code"] == 0 and ended["status"] == "completed",
+                        "Training failed")
             require(
                 start["config_sha256"] == sha256(root / CONFIGS[version]), "Training config changed"
             )
@@ -555,6 +651,7 @@ def main(argv=None):
         "--comparison",
         choices=(
             "v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8", "full-rgb-input", "gated-skips",
+            "structure-rgb",
         ),
         default="v4-v5",
     )
@@ -566,7 +663,13 @@ def main(argv=None):
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--audit-only", action="store_true")
     args = parser.parse_args(argv)
-    if args.comparison == "gated-skips":
+    if args.comparison == "structure-rgb":
+        runs = {
+            f"{version}_{name}": (version, name)
+            for version in ("v6", "structure_rgb") for name in ("best", "last")
+        }
+        directory = "cgan_structure_rgb_bottleneck_paired"
+    elif args.comparison == "gated-skips":
         runs = {
             f"{version}_{name}": (version, name)
             for version in ("full_rgb", "gated_skips")
