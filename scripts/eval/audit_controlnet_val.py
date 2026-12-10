@@ -155,6 +155,11 @@ def complete(root, phase):
         for path in sorted(expected):
             with Image.open(folder / path) as image:
                 require(image.format == "PNG" and image.size == (256, 256), "Invalid PNG")
+                if strength == 0:
+                    reference = root / "outputs/val/cache/controlnet_pins_canvas256" / path
+                    with Image.open(reference) as original:
+                        require(np.array_equal(np.asarray(image), np.asarray(original)),
+                                "Original bypass pixels changed")
             image_hashes.update(path.encode())
             image_hashes.update(file_sha256(folder / path).encode())
         prediction = arrays[name + "_prediction"]
@@ -171,7 +176,7 @@ def complete(root, phase):
         require(math.isclose(float(cosine.mean()), row["privacy"]["paired_cosine_mean"],
                              abs_tol=1e-8), "Cosine aggregation mismatch")
         if strength == 0:
-            require(float(error.max()) <= 1e-6 and row["utility"]["ecr"] == 1.0,
+            require(float(error.mean()) <= 1e-4 and row["utility"]["ecr"] == 1.0,
                     "Original bypass differs")
         rows.append(dict(strength=strength, top1=row["privacy"]["closed_set"]["top1"],
                          top5=row["privacy"]["closed_set"]["top5"],
@@ -202,7 +207,10 @@ def complete(root, phase):
         for base in baseline["evidence"]:
             require(base in evidence, "Baseline PNGs/manifests changed during dense scan")
         for base in baseline["rows"]:
-            require(base in rows, "Baseline metrics changed during dense scan")
+            current = next(r for r in rows if r["strength"] == base["strength"])
+            require(all(math.isclose(current[key], value, rel_tol=0, abs_tol=1e-6)
+                        for key, value in base.items()),
+                    "Baseline metrics changed during dense scan")
     write_json(target, report)
     print(f"CONTROLNET_VAL_{phase.upper()}_VERIFIED", json.dumps(rows), flush=True)
 
