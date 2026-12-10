@@ -3,7 +3,7 @@
 Both models consume the exact same identity condition tensor. v4's historical
 random proxy policy is explicitly overridden only for this controlled evaluation.
 Also supports v5 best/last with identical inputs and separate checkpoint hashes.
-The v5-v6 and v6-v7 comparisons include both best and last from each training run.
+The v5-v6, v6-v7 and v6-v8 comparisons include best and last from each training run.
 AU is measured on PNG pixels with the training teacher, not independent labels.
 """
 
@@ -50,6 +50,7 @@ CONFIGS = {
     "v5": "configs/anonymizer/cgan_alpha_v5_au_conditioned.yaml",
     "v6": "configs/anonymizer/cgan_alpha_v6_contour_decay.yaml",
     "v7": "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml",
+    "v8": "configs/anonymizer/cgan_alpha_v8_capacity64.yaml",
 }
 
 
@@ -109,6 +110,21 @@ def verify_training_setup(configs):
         for key, value in base["model"].items():
             if key != "generator":
                 require(value == candidate["model"][key], f"Uncontrolled model change: {key}")
+    if "v6" in configs and "v8" in configs:
+        base, candidate = configs["v6"], configs["v8"]
+        require(base.keys() == candidate.keys(), "v6/v8 configuration fields differ")
+        for key in base:
+            if key not in {"experiment", "model", "output"}:
+                require(base[key] == candidate[key], f"v6/v8 training setup differs: {key}")
+        require(base["model"].keys() == candidate["model"].keys(), "Model fields differ")
+        require(base["model"]["generator_base_channels"] == 32, "Baseline width differs")
+        for key, value in base["model"].items():
+            expected = 64 if key == "generator_base_channels" else value
+            require(candidate["model"][key] == expected, f"Uncontrolled model change: {key}")
+        require(base["output"].keys() == candidate["output"].keys(), "Output fields differ")
+        for key, value in base["output"].items():
+            if key not in {"checkpoint_dir", "inference_root"}:
+                require(value == candidate["output"][key], f"Uncontrolled output change: {key}")
 
 
 def audit(root, configs, teacher, report_root):
@@ -226,7 +242,7 @@ def audit(root, configs, teacher, report_root):
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
-        if version in {"v6", "v7"}:
+        if version in {"v6", "v7", "v8"}:
             run_root = root / f"outputs/reports/validation/cgan_{version}_training"
             start = json.loads((run_root / "training_start.json").read_text())
             ended = json.loads((run_root / "process_exit.json").read_text())
@@ -507,7 +523,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", default=".")
     parser.add_argument(
-        "--comparison", choices=("v4-v5", "v5-best-last", "v5-v6", "v6-v7"), default="v4-v5"
+        "--comparison",
+        choices=("v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8"),
+        default="v4-v5",
     )
     parser.add_argument("--output-root")
     parser.add_argument("--report-root")

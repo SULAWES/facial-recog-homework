@@ -83,3 +83,25 @@ def test_spatial_comparison_rejects_uncontrolled_changes(section, key, value):
     configs["v7"][section][key] = value
     with pytest.raises(ValueError, match="change|differs"):
         PAIRED.verify_training_setup(configs)
+
+
+def test_capacity_comparison_keeps_v6_conditioning_and_losses():
+    configs = {v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "v8")}
+    PAIRED.verify_training_setup(configs)
+    assert PAIRED.model_contract(configs["v6"]) == PAIRED.model_contract(configs["v8"])
+    assert PAIRED.model_contract(configs["v8"])["version"] == 2
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("model", "generator_base_channels", 48),
+    ("model", "generator", "conditional_unet_adain_au_spatial"),
+    ("model", "discriminator_base_channels", 128),
+    ("training", "batch_size", 48),
+    ("losses", "au_weight", 9.0),
+    ("output", "alphas", [0.0, 1.0]),
+])
+def test_capacity_comparison_rejects_additional_training_changes(section, key, value):
+    configs = {v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan") for v in ("v6", "v8")}
+    configs["v8"][section][key] = value
+    with pytest.raises(ValueError, match="change|differs"):
+        PAIRED.verify_training_setup(configs)
