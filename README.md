@@ -17,7 +17,7 @@
 - 模块一 ArcFace、模块三 ResNet-18+CBAM 及 ImageNet 对照的训练和独立 Test 评测。
 - cGAN 的冻结 AU 教师、AU 条件、固定路径代理、严格 checkpoint 合同、共享训练/Val/生成入口、非对抗选模与阶段诊断能力。
 - v6 与结构/RGB 模型各 best/last 的完整 Pins Val：联合隐私/表情指标、AU、Clean-FID、再检测率和冻结资产审计。
-- SD v1.5 + ControlNet 的训练、五档 Pins Test、质量与独立延迟评测。
+- SD v1.5 + ControlNet 的训练、五档 Pins Test、质量与独立延迟；Pins Val 五档基线、AU 与 0.60～0.95、步长 0.05 的八档扫描。
 - 带 AMP/BF16、有效 optimizer-step 检查、Val 选模和远端 checkpoint 的训练入口。
 - 运行时 YAML 采用严格 schema 校验；未知字段和当前不支持的组件名称会立即报错，不再静默忽略。
 
@@ -43,6 +43,8 @@
 [完整 cGAN Val](docs/implementation/results/M2_CGAN_VAL_RESULTS.md)覆盖 Pins Val 2,604 张、四检查点×三档共 31,248 张。v6 best 三档 FID 为 28.989/35.316/45.167，再检测率为 99.92%/99.88%/99.39%；这些是 **Val** 指标，不与上表 Test 混成一套结果。结构/RGB 的 FID 更低，但中间档身份泄露更多、强匿名表情未改善，不替换 v6。
 
 [ControlNet](docs/implementation/results/M2_CORE2_RESULTS.md)已完成五档 Test、FID、再检测和延迟，strength=0.75 暂作均衡展示点。旧 v1/v2 ADA 及原始变尺寸结果只作历史材料；本项目不宣称完全匿名、无损表情或所有样本连续单调。
+
+[ControlNet Val 与八档扫描](docs/implementation/results/M2_CONTROLNET_VAL_RESULTS.md)也已完成：同一 2,604 张，0.80 档与 v6 alpha=0.5 的 TAR 接近（51.96% / 52.76%），FID 较低（15.755 / 35.316），但 ECR 较低（50.81% / 53.15%）、AU 误差高 45.00%。八点平均身份相似度严格下降、逐样本完全单调率仅 35.56%，不将扫描结果表述为模型升级。
 
 ## 环境
 

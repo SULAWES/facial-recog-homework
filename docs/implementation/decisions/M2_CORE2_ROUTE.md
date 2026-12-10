@@ -33,3 +33,5 @@
 正式训练已完成 12 epochs / 9,540 updates，最佳固定验证 loss 为 0.143592。最佳检查点在 Pins Test 共同子集生成五档共 12,925 张 PNG，并完成联合隐私—表情、Clean-FID、人脸再检测和独立延迟评测。
 
 聚合身份相似度随 strength 严格单调下降；`strength=0.75` 暂为较均衡工作点（Top-1 23.71%、ECR 54.24%、FID 14.79），`strength=1` 隐私更强但出现明显质量代价（Top-1 9.13%、ECR 39.34%、FID 36.46、再检测率 92.30%）。完整数字、conditioning scale 消融和限制见 [`M2_CORE2_RESULTS.md`](../results/M2_CORE2_RESULTS.md)。
+
+2026-12-11 补齐同一 2,604 张 Pins Val 的五档基线、AU 和 0.60～0.95 八档扫描，没有重训。0.80 档与 cGAN v6 alpha=0.5 的 TAR 接近（51.96% / 52.76%），但 ECR 较低（50.81% / 53.15%）、AU 误差较高（0.041747 / 0.028790），FID 较低（15.755 / 35.316）。八点平均身份相似度严格下降、逐样本完全单调率为 35.56%，不能替代三点统计。下一步若迭代，优先检验条件编码、表情保持和个体可控性，固定隐私约束后比较；扫描本身不构成模型升级。见 [Val 结果](../results/M2_CONTROLNET_VAL_RESULTS.md)与[评测协议](M2_CONTROLNET_VAL_PROTOCOL.md)。

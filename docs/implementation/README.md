@@ -11,7 +11,7 @@
 
 ## 实验结果
 
-- [ControlNet Pins Val 与稠密扫描](results/M2_CONTROLNET_VAL_RESULTS.md)：补齐与 cGAN v6 同口径的联合、AU、FID 与再检测，按 0.05 步长扫描；状态以结果页为准。
+- [ControlNet Pins Val 与稠密扫描](results/M2_CONTROLNET_VAL_RESULTS.md)：已完成五档基线及 0.60～0.95、步长 0.05 的八档联合、AU、FID、再检测；包含与 cGAN v6 的近似隐私对照和逐 AU 差异。
 
 - [cGAN Val 补齐结果](results/M2_CGAN_VAL_RESULTS.md)：已完成 v6 与结构/RGB best/last 的内部 Val、Pins Val 联合、AU、FID 和再检测；无新训练，冻结资产审计通过。
 

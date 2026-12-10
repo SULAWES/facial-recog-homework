@@ -1,6 +1,6 @@
 # 模型与评测索引
 
-更新至 2026-12-10。主分支保存实现、配置、测试和实验摘要；数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint。
+更新至 2026-12-11。仓库保存实现、配置、测试和实验摘要；数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint；新增 ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
 
 ## 当前模型与用途
 
@@ -11,7 +11,7 @@
 | M3 scratch | `configs/fer/scratch_r18_cbam.yaml` | `checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt` | 49 | 正式联合表情评测器 |
 | M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照；不更换既有联合口径 |
 | M2 cGAN v6 | `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml` | `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt` | 21 | 当前 AU/表情主结果，保留隐私代价说明 |
-| M2 ControlNet | `configs/anonymizer/controlnet_v1.yaml` | `checkpoints/anonymizer/controlnet_v1/best/` | 12 | 扩散路线，strength=0.75 暂作展示点 |
+| M2 ControlNet | `configs/anonymizer/controlnet_v1.yaml` | `checkpoints/anonymizer/controlnet_v1/best/` | 12 | 扩散路线；0.75 展示点，0.80 为 Val 近似 TAR 对照点 |
 
 M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径在 [STATUS](../STATUS.md#当前冻结基线)。本次 cGAN Val 补齐没有新增 M1/M3 独立 Val 报告。
 
@@ -55,8 +55,11 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
 | ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
 | ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |
+| ControlNet Pins Val 五档基线 | `configs/eval/{joint,quality}_controlnet_val_baseline.yaml` | `outputs/reports/val/controlnet_v1/baseline/` |
+| ControlNet Pins Val 0.60～0.95 八档 | `configs/eval/{joint,quality}_controlnet_val_dense_band.yaml` | `outputs/reports/val/controlnet_v1/dense_band/` |
+| ControlNet Val AU / 完成审计 | `python -m facial_recog.cli.eval_au`、`scripts/eval/audit_controlnet_val.py` | 上述两个目录的 `au.{json,npz}`、`completion.json` |
 
-尖括号和花括号用于列举路径变体，不是要求原样传给 CLI。具体数值见 [v6 训练与 Test](../results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)、[结构/RGB Test 对照](../results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)、[完整 Val](../results/M2_CGAN_VAL_RESULTS.md)与 [ControlNet](../results/M2_CORE2_RESULTS.md)。cGAN 的 FID/再检测本轮只补齐 v6 和结构/RGB 的 Pins Val；不能据此标记其他实验或其 Test 质量已完成。
+尖括号和花括号用于列举路径变体，不是要求原样传给 CLI。具体数值见 [v6 训练与 Test](../results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)、[结构/RGB Test 对照](../results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)、[完整 cGAN Val](../results/M2_CGAN_VAL_RESULTS.md)、[ControlNet Test](../results/M2_CORE2_RESULTS.md)与 [ControlNet Val / 稠密扫描](../results/M2_CONTROLNET_VAL_RESULTS.md)。ControlNet 八档质量、逐 AU 和审计均已完成；没有新增稠密 Test。cGAN 的 FID/再检测本轮只补齐 v6 和结构/RGB 的 Pins Val，不能据此标记其他实验或其 Test 质量已完成。
 
 ## 复现与保留规则
 

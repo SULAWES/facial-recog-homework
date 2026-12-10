@@ -51,3 +51,9 @@ outputs/logs/controlnet_val_dense_band.log
 2026-12-11 运行中用户明确仅需 0.60～0.95。原 0～1 全区间计划取消，旧 `*_controlnet_val_dense.yaml` 保留作初始冻结配置追溯，未执行对应稠密生成。当前使用 `*_controlnet_val_dense_band.yaml`。
 
 切换时 0/0.25/0.5 三档共 7,812 张完整 PNG 及 manifest 先记录 hash；未完成的 0.75 目录保留到 `outputs/smoke/controlnet_scope_change_partial/`。恢复入口为 `bash scripts/eval/run_controlnet_val.sh --resume-baseline`，先验证旧冻结资产和三档内容，再仅补缺失基线。变更证据 `scope_amendment.json`，恢复冻结证据 `scope_preflight.json`，均位于原报告根目录。
+
+## 完成后的比较解释
+
+2026-12-11 已完成基线和八档全部评测与审计，退出码 0。按同一 Val TAR 选取扫描后最近的离散档位作描述性比较：v6 alpha=0/0.5 对应 ControlNet strength=0.60/0.80，TAR 差分别为 +1.11/−0.81 pp；这不是严格等隐私实验，也没有新增插值生成。v6 alpha=1 的 TAR 低于本轮扫描及既有 1.00 基线，不能补写等隐私强端结论。
+
+中档 AU 差距与八点个体非单调性支持把下一轮诊断重点放在条件编码和表情保持；本轮只补全评测依据，没有训练或替换当前模型。原有三点、五点结果继续保留，八点统计只在本区间解释。完整数值及限制见[结果记录](../results/M2_CONTROLNET_VAL_RESULTS.md)。
