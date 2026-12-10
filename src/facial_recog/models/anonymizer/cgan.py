@@ -248,11 +248,17 @@ class ConditionalUNetGenerator(nn.Module):
         au_dim: int = 0,
         spatial_au: bool = False,
         rgb_input: str = "masked_rgb",
+        skip_gate: str = "none",
     ) -> None:
         super().__init__()
         if rgb_input not in {"masked_rgb", "full_rgb"}:
             raise ValueError("Unsupported generator RGB input mode")
         self.rgb_input = rgb_input
+        if skip_gate not in {"none", "alpha_inner_face"}:
+            raise ValueError("Unsupported generator skip gate")
+        if skip_gate != "none" and rgb_input != "full_rgb":
+            raise ValueError("Inner-face skip gating requires full RGB input")
+        self.skip_gate = skip_gate
         c = base_channels
         if au_dim not in (0, 12):
             raise ValueError("Generator AU condition must have 12 dimensions or be disabled")
@@ -325,6 +331,8 @@ class ConditionalUNetGenerator(nn.Module):
         identity_condition: Tensor,
         au_condition: Tensor | None = None,
         au_regions: Tensor | None = None,
+        *,
+        alpha: Tensor | None = None,
     ) -> Tensor:
         if rgb.ndim != 4 or rgb.shape[1] != 3:
             raise ValueError("rgb must have shape [B, 3, H, W]")
@@ -332,6 +340,11 @@ class ConditionalUNetGenerator(nn.Module):
             raise ValueError("inner_face_mask must have shape [B, 1, H, W]")
         if expression_contour.shape != inner_face_mask.shape:
             raise ValueError("expression_contour must match inner_face_mask")
+        if self.skip_gate != "none":
+            if alpha is None or alpha.shape != (rgb.shape[0],):
+                raise ValueError("Skip gating requires alpha with shape [B]")
+            if not torch.isfinite(alpha).all() or ((alpha < 0) | (alpha > 1)).any():
+                raise ValueError("Skip gating requires finite alpha in [0, 1]")
         style = self.condition(identity_condition)
         if self.spatial_au:
             expected = (rgb.shape[0], len(AU_REGION_UNITS), *rgb.shape[-2:])
@@ -362,6 +375,12 @@ class ConditionalUNetGenerator(nn.Module):
             0.2,
             inplace=True,
         )
+        # Gate decoder shortcuts only: the deep encoder always sees the full RGB.
+        if self.skip_gate == "alpha_inner_face":
+            encoded1, encoded2, encoded3, encoded4 = (
+                self.gate_skip(skip, inner_face_mask, alpha)
+                for skip in (encoded1, encoded2, encoded3, encoded4)
+            )
         output = self.up1(bottleneck, style, encoded4, expression_style, au_regions)
         output = self.up2(output, style, encoded3, expression_style, au_regions)
         output = self.up3(output, style, encoded2, expression_style, au_regions)
@@ -370,6 +389,15 @@ class ConditionalUNetGenerator(nn.Module):
             output, style, expression_condition=expression_style, expression_regions=au_regions,
         )
         return torch.sigmoid(self.output(output))
+
+    @staticmethod
+    def gate_skip(skip: Tensor, mask: Tensor, alpha: Tensor) -> Tensor:
+        region = F.interpolate(
+            mask.float(), size=skip.shape[-2:], mode="bilinear",
+            align_corners=False, antialias=True,
+        )
+        gain = 1.0 - alpha.float()[:, None, None, None] * region
+        return skip * gain.to(skip.dtype)
 
 
 class PatchDiscriminator(nn.Module):

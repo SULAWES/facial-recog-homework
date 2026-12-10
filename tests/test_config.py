@@ -11,6 +11,10 @@ RUNTIME_CONFIGS = {
     "configs/eval/joint_cgan_masked_rgb_best_input_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_masked_rgb_last_input_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_full_rgb_best_input_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_full_rgb_best_skip_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_full_rgb_last_skip_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_gated_skips_best_skip_comparison.yaml": "joint_eval",
+    "configs/eval/joint_cgan_gated_skips_last_skip_comparison.yaml": "joint_eval",
     "configs/eval/joint_cgan_full_rgb_last_input_comparison.yaml": "joint_eval",
 
     "configs/data.yaml": "data",
@@ -31,6 +35,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v8_capacity64.yaml": "cgan",
     "configs/anonymizer/cgan_full_rgb_input.yaml": "cgan",
+    "configs/anonymizer/cgan_full_rgb_gated_skips.yaml": "cgan",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",

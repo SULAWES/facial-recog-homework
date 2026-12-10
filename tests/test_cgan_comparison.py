@@ -106,6 +106,22 @@ def test_full_rgb_comparison_changes_only_input_visibility():
         PAIRED.verify_training_setup(configs)
 
 
+def test_skip_comparison_changes_only_gate_and_contract():
+    configs = {
+        v: load_runtime_config(ROOT / PAIRED.CONFIGS[v], "cgan")
+        for v in ("full_rgb", "gated_skips")
+    }
+    PAIRED.verify_training_setup(configs)
+    old = PAIRED.model_contract(configs["full_rgb"])
+    new = PAIRED.model_contract(configs["gated_skips"])
+    assert new["version"] == 5 and "skip_gate" not in old
+    assert new["skip_gate"]["deep_encoder"] == "ungated_full_rgb"
+    assert {k: v for k, v in new.items() if k != "skip_gate"} == {**old, "version": 5}
+    configs["gated_skips"]["losses"]["au_weight"] = 9.
+    with pytest.raises(ValueError, match="differs"):
+        PAIRED.verify_training_setup(configs)
+
+
 @pytest.mark.parametrize("section,key,value", [
     ("model", "generator_base_channels", 48),
     ("model", "generator", "conditional_unet_adain_au_spatial"),

@@ -38,6 +38,7 @@ def trainer_for_test(tmp_path, **overrides):
         embedding_dim=3, condition_dim=8, base_channels=4, au_dim=12,
         spatial_au=overrides.pop("spatial_au", False),
         rgb_input=overrides.pop("rgb_input", "masked_rgb"),
+        skip_gate=overrides.pop("skip_gate", "none"),
     )
     d = nn.Conv2d(3, 1, 1)
     go, do = torch.optim.Adam(g.parameters()), torch.optim.Adam(d.parameters())

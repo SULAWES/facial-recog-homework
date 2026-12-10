@@ -52,6 +52,7 @@ CONFIGS = {
     "v7": "configs/anonymizer/cgan_alpha_v7_spatial_au.yaml",
     "v8": "configs/anonymizer/cgan_alpha_v8_capacity64.yaml",
     "full_rgb": "configs/anonymizer/cgan_full_rgb_input.yaml",
+    "gated_skips": "configs/anonymizer/cgan_full_rgb_gated_skips.yaml",
 }
 
 
@@ -90,18 +91,24 @@ def model_contract(config):
         expression_decay=config["losses"].get("expression_decay"),
         spatial_au=uses_spatial_au(config),
         rgb_input=config["model"].get("rgb_input", "masked_rgb"),
+        skip_gate=config["model"].get("skip_gate", "none"),
     )
 
 
 def verify_training_setup(configs):
-    if "full_rgb" in configs:
-        base, candidate = configs["v6"], configs["full_rgb"]
+    for base_key, candidate_key, change in (
+        ("v6", "full_rgb", {"rgb_input": "full_rgb"}),
+        ("full_rgb", "gated_skips", {"skip_gate": "alpha_inner_face"}),
+    ):
+        if base_key not in configs or candidate_key not in configs:
+            continue
+        base, candidate = configs[base_key], configs[candidate_key]
         require(base.keys() == candidate.keys(), "Input comparison configuration fields differ")
         for key in base:
             if key not in {"experiment", "model", "output"}:
                 require(base[key] == candidate[key], f"Input comparison setup differs: {key}")
         require(
-            candidate["model"] == {**base["model"], "rgb_input": "full_rgb"},
+            candidate["model"] == {**base["model"], **change},
             "Uncontrolled model change in RGB input comparison",
         )
         require(base["output"].keys() == candidate["output"].keys(), "Output fields differ")
@@ -258,8 +265,10 @@ def audit(root, configs, teacher, report_root):
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
-        if version in {"v6", "v7", "v8", "full_rgb"}:
-            run_name = "full_rgb_input" if version == "full_rgb" else version
+        if version in {"v6", "v7", "v8", "full_rgb", "gated_skips"}:
+            run_name = {"full_rgb": "full_rgb_input", "gated_skips": "full_rgb_gated_skips"}.get(
+                version, version
+            )
             run_root = root / f"outputs/reports/validation/cgan_{run_name}_training"
             start = json.loads((run_root / "training_start.json").read_text())
             ended = json.loads((run_root / "process_exit.json").read_text())
@@ -401,9 +410,8 @@ def generate(args, root, configs, teacher, audit_report, runs):
             with torch.amp.autocast(
                 device_type=device.type, dtype=dtype, enabled=device.type == "cuda"
             ):
-                condition = spherical_interpolate(
-                    source, proxy, batch["image"].new_full((len(source),), alpha)
-                )
+                alpha_tensor = batch["image"].new_full((len(source),), alpha)
+                condition = spherical_interpolate(source, proxy, alpha_tensor)
             # One condition tensor, reused unmodified by every G at this alpha.
             for version, model in models.items():
                 if device.type == "cuda":
@@ -418,6 +426,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
                         condition,
                         align_color=composition["align_color"],
                         au_condition=target if model.au_dim else None,
+                        alpha=alpha_tensor,
                     )
                 finite_tree(final, "generated_pixels")
                 if device.type == "cuda":
@@ -541,7 +550,9 @@ def main(argv=None):
     parser.add_argument("--project-root", default=".")
     parser.add_argument(
         "--comparison",
-        choices=("v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8", "full-rgb-input"),
+        choices=(
+            "v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8", "full-rgb-input", "gated-skips",
+        ),
         default="v4-v5",
     )
     parser.add_argument("--output-root")
@@ -552,7 +563,14 @@ def main(argv=None):
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--audit-only", action="store_true")
     args = parser.parse_args(argv)
-    if args.comparison == "full-rgb-input":
+    if args.comparison == "gated-skips":
+        runs = {
+            f"{version}_{name}": (version, name)
+            for version in ("full_rgb", "gated_skips")
+            for name in ("best", "last")
+        }
+        directory = "cgan_full_rgb_gated_skips_paired"
+    elif args.comparison == "full-rgb-input":
         runs = {
             f"{label}_{name}": (version, name)
             for label, version in (("masked_rgb", "v6"), ("full_rgb", "full_rgb"))

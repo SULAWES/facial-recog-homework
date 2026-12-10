@@ -148,6 +148,7 @@ class ConditionalGANTrainer:
             expression_decay=self.expression_decay,
             spatial_au=getattr(generator, "spatial_au", False),
             rgb_input=getattr(generator, "rgb_input", "masked_rgb"),
+            skip_gate=getattr(generator, "skip_gate", "none"),
         )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)
@@ -405,6 +406,7 @@ class ConditionalGANTrainer:
                     condition,
                     align_color=self.align_color,
                     au_condition=au_target,
+                    alpha=alpha,
                 )
 
             self._set_requires_grad(self.discriminator, True)
@@ -581,6 +583,7 @@ class ConditionalGANTrainer:
                         condition,
                         align_color=self.align_color,
                         au_condition=au_target,
+                        alpha=alpha,
                     )
                     losses = self._generator_losses(
                         final,
@@ -706,9 +709,8 @@ class ConditionalGANTrainer:
             )
             au_target = self._au_target(batch)
             for level in self.evaluation["alphas"]:
-                condition = spherical_interpolate(
-                    source, proxy, original.new_full((len(original),), level)
-                )
+                alpha = original.new_full((len(original),), level)
+                condition = spherical_interpolate(source, proxy, alpha)
                 rows.append(
                     render_cgan(
                         self.generator,
@@ -716,6 +718,7 @@ class ConditionalGANTrainer:
                         condition,
                         align_color=self.align_color,
                         au_condition=au_target,
+                        alpha=alpha,
                     )
                 )
         directory = self.checkpoint_dir / "previews"

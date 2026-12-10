@@ -33,6 +33,7 @@ def build_cgan_generator(config: dict[str, Any]) -> ConditionalUNetGenerator:
         au_dim=12 if uses_au_condition(config) else 0,
         spatial_au=uses_spatial_au(config),
         rgb_input=model.get("rgb_input", "masked_rgb"),
+        skip_gate=model.get("skip_gate", "none"),
     )
 
 
@@ -55,9 +56,14 @@ def conditioning_contract(
     expression_decay: dict[str, float] | None = None,
     spatial_au: bool = False,
     rgb_input: str = "masked_rgb",
+    skip_gate: str = "none",
 ) -> dict[str, Any] | None:
     if rgb_input not in {"masked_rgb", "full_rgb"}:
         raise ValueError("Unsupported generator RGB input mode")
+    if skip_gate not in {"none", "alpha_inner_face"}:
+        raise ValueError("Unsupported generator skip gate")
+    if skip_gate != "none" and rgb_input != "full_rgb":
+        raise ValueError("Inner-face skip gating requires full RGB input")
     if expression_scope == "alpha_decay":
         if expression_weight is None or expression_decay is None:
             raise ValueError("alpha_decay requires its weight and decay settings")
@@ -104,6 +110,15 @@ def conditioning_contract(
     if rgb_input == "full_rgb":
         contract["version"] = 4
         contract["rgb_input"] = "full_rgb"
+    if skip_gate == "alpha_inner_face":
+        contract["version"] = 5
+        contract["skip_gate"] = {
+            "mode": skip_gate,
+            "gain": "one_minus_alpha_times_resized_inner_face_mask",
+            "layers": "all_four_encoder_decoder_skips",
+            "resize": "bilinear_antialias_align_corners_false",
+            "deep_encoder": "ungated_full_rgb",
+        }
     return contract
 
 
@@ -114,6 +129,7 @@ def render_cgan(
     *,
     align_color: bool,
     au_condition: Tensor | None = None,
+    alpha: Tensor | None = None,
 ) -> Tensor:
     """The same conditional forward and final composition in train/Val/inference."""
     mode = getattr(generator, "rgb_input", "masked_rgb")
@@ -121,14 +137,15 @@ def render_cgan(
         raise ValueError("Unsupported generator RGB input mode")
     rgb = batch["image"] if mode == "full_rgb" else batch["image"] * (1.0 - batch["mask"])
     arguments = (rgb, batch["mask"], batch["contour"], condition)
+    keywords = {"alpha": alpha} if getattr(generator, "skip_gate", "none") != "none" else {}
     if getattr(generator, "spatial_au", False):
         if "au_regions" not in batch:
             raise ValueError("Spatial AU rendering requires cached-geometry regions")
-        prediction = generator(*arguments, au_condition, batch["au_regions"])
+        prediction = generator(*arguments, au_condition, batch["au_regions"], **keywords)
     elif getattr(generator, "au_dim", 0):
-        prediction = generator(*arguments, au_condition)
+        prediction = generator(*arguments, au_condition, **keywords)
     else:
-        prediction = generator(*arguments)
+        prediction = generator(*arguments, **keywords)
     return compose_inner_face(
         prediction, batch["image"], batch["soft_mask"], align_color=align_color
     )

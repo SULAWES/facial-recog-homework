@@ -696,11 +696,15 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "discriminator",
             "discriminator_base_channels",
             "discriminator_layers",
-        } | ({"rgb_input"} if "rgb_input" in config["model"] else set()),
+        } | ({"rgb_input", "skip_gate"} & config["model"].keys()),
         "cgan.model",
     )
     if "rgb_input" in model:
         _choice(model["rgb_input"], {"masked_rgb", "full_rgb"}, "cgan.model.rgb_input")
+    if "skip_gate" in model:
+        _choice(model["skip_gate"], {"none", "alpha_inner_face"}, "cgan.model.skip_gate")
+    if model.get("skip_gate", "none") != "none" and model.get("rgb_input") != "full_rgb":
+        raise ValueError("Inner-face skip gating requires full RGB input")
     if model.get("rgb_input") == "full_rgb" and "evaluation" not in config:
         raise ValueError("Full RGB input requires the shared evaluation protocol")
     _choice(

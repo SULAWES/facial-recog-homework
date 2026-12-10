@@ -233,6 +233,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         expression_decay=cgan_config["losses"].get("expression_decay"),
         spatial_au=generator.spatial_au,
         rgb_input=generator.rgb_input,
+        skip_gate=generator.skip_gate,
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")
@@ -309,6 +310,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
                 condition,
                 align_color=bool(composition["align_color"]),
                 au_condition=au_target,
+                alpha=alpha,
             )
         _synchronize(device)
         return final

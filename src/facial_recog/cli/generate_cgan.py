@@ -93,6 +93,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         expression_decay=config["losses"].get("expression_decay"),
         spatial_au=generator.spatial_au,
         rgb_input=generator.rgb_input,
+        skip_gate=generator.skip_gate,
     )
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")
@@ -188,6 +189,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
                     condition,
                     align_color=bool(composition["align_color"]),
                     au_condition=au_target,
+                    alpha=alpha,
                 )
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
