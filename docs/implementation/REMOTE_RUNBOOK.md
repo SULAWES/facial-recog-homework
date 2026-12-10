@@ -341,3 +341,7 @@ fr-eval-joint --config configs/eval/joint_cgan_full_rgb_last_input_comparison.ya
 ```
 
 正式训练必须在 `screen` 内启动并记录提交，日志为 `outputs/logs/m2_cgan_full_rgb_input.log`；运行状态及原始产物路径见 [结果](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)。上述命令是复现入口，不表示已经运行；重复评测须更换独立输出与报告目录。
+
+### 内脸跳接门控实验
+
+配置 `configs/anonymizer/cgan_full_rgb_gated_skips.yaml`；配对入口 `python scripts/eval/compare_cgan_skips.py`，比较完整 RGB 与门控各 best/last。联合评测配置为 `configs/eval/joint_cgan_{full_rgb_best,full_rgb_last,gated_skips_best,gated_skips_last}_skip_comparison.yaml`，逐项调用 `python -m facial_recog.cli.eval_joint --config ...`。产物使用独立 `cgan_full_rgb_gated_skips` 路径，详见结果文档。

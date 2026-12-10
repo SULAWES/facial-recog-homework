@@ -8,6 +8,8 @@
 
 ## 实验结果
 
+- [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验。
+
 - [`results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md`](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)：完整 RGB 输入单变量实验及与遮挡输入基线的比较。
 
 - [`results/M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)：M2-Core-1 v1 的收敛、端点偏差、表情类别偏差与初次验收。
@@ -22,6 +24,8 @@
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。
 
 ## 设计与修复决策
+
+- [完整 RGB 与内脸跳接门控设计](decisions/M2_CORE1_GATED_SKIPS.md)：保留完整深层输入，按 alpha 衰减内脸跳接。
 
 - [`decisions/M2_CORE1_FULL_RGB_INPUT.md`](decisions/M2_CORE1_FULL_RGB_INPUT.md)：恢复原始内脸输入、checkpoint 输入合同及单变量评测边界。
 
