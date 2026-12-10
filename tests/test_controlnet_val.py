@@ -1,3 +1,5 @@
+import hashlib
+import importlib.util
 from pathlib import Path
 
 import numpy as np
@@ -45,3 +47,20 @@ def test_au_reference_rejects_reordered_samples_and_changed_teacher_outputs():
         validate_reference(["a", "b"], target, ["a", "b"], target + .01)
     with pytest.raises(ValueError, match="shape/values"):
         validate_reference(["a", "b"], target, ["a", "b"], np.full((2, 12), np.nan))
+
+
+def test_baseline_png_fingerprint_uses_manifest_string_order(tmp_path):
+    # Path component order differs from POSIX manifest string order for prefix directories.
+    spec = importlib.util.spec_from_file_location(
+        "audit_controlnet_val", ROOT / "scripts/eval/audit_controlnet_val.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    expected = hashlib.sha256()
+    for relative, pixels in (("person extra/image.png", b"first"),
+                             ("person/image.png", b"second")):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(pixels)
+        expected.update(relative.encode())
+        expected.update(hashlib.sha256(pixels).hexdigest().encode())
+    assert module.png_fingerprint(tmp_path) == expected.hexdigest()

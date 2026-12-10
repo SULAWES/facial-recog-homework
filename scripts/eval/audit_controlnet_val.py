@@ -39,7 +39,7 @@ def now():
 
 def png_fingerprint(folder):
     digest = hashlib.sha256()
-    for path in sorted(folder.rglob("*.png")):
+    for path in sorted(folder.rglob("*.png"), key=lambda p: p.relative_to(folder).as_posix()):
         digest.update(path.relative_to(folder).as_posix().encode())
         digest.update(file_sha256(path).encode())
     return digest.hexdigest()
@@ -235,6 +235,8 @@ def complete(root, phase):
         require(list(three_predictions["paths"]) == paths, "Baseline array paths differ")
     three = np.stack([three_predictions[strength_run_name(s) + "_cosine"] for s in (0, .5, 1)])
     report = dict(status="completed", finished_at=now(), split="val", samples=len(paths),
+                  audit_commit=subprocess.check_output(["git", "rev-parse", "HEAD"],
+                                                       cwd=root, text=True).strip(),
                   strengths=strengths, total_images=len(paths)*len(strengths),
                   frozen_files_unchanged=len(frozen["frozen_files"]),
                   far_threshold=joint["far_calibration"]["threshold"],
