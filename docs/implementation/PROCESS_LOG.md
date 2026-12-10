@@ -312,3 +312,6 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 2026-12-10，用户结束 cGAN 迭代并明确仅补齐 M2 cGAN Val。范围取 v6 与结构/RGB 分离模型各 best/last，三档 alpha；M1/M3 只作冻结评测器，不补其他模块独立报告。
 - 新增显式 Val 选择、独立配置、报告 split 标记、原始 Val 阈值标定声明和质量参考缓存集合检查。保留历史 Test 路径与指标语义；正式运行前进行完整测试和 GPU 冒烟。
 - 本地静态/严格配置检查与远端 Ruff、155 项目标测试、完整 282 项测试通过，仅既有 AnyIO 提醒。计划以 batch 96/256/64 分别验收生成、联合评测和 FID；正式 Val 尚未启动。
+- 代码/测试 `5ca799f`、配置 `5a1b150`、正式运行提交 `4cfa737`；三端同步后，独立 GPU 冒烟通过：3,456 张配对/原生 PNG 逐像素一致，batch 96/256/64 均通过，峰值 allocated 分别 3.101/1.307/0.953 GiB。
+- 23:11:06–23:26:43 +08:00 在 `m2_cgan_val` screen 完成正式 Val。共同 Pins Val 2,604 张 / 105 身份、12 张缺失几何，四检查点×三档共 31,248 PNG；四份联合、十二组 AU/FID/再检测齐全。最终验收通过，168 份冻结文件 hash 不变，退出码 0，screen 已结束。
+- 内部 CelebA-HQ Val 按实际 checkpoint epoch 汇总，不与 Pins Val 混用。Pins Val 上结构/RGB 的 alpha=0.5 ECR 56.14%（v6 best 53.15%），但 TAR 71.39%（52.76%）；alpha=1 ECR 46.85%（48.20%），AU 0.036094（0.035025）。FID 三档较低，但隐私/表情未全面改善，保留 v6 主结果。完整结果与限制见 [Val 结果](results/M2_CGAN_VAL_RESULTS.md)。

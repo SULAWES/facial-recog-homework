@@ -17,10 +17,12 @@
 - 质量：Clean-FID 对照同一 Val canvas 参考集，及冻结 MediaPipe 的人脸再检测率。参考缓存如混入其他集合图片必须报错。
 - 延迟只保留生成日志的诊断值，不把它当成独立端到端基准；三点评测不替代稠密扫描。
 
-Val 已用于训练选模及 FAR 标定；历史 Test 已被分析。本次补齐报告不会恢复任何集合的“未触碰”属性，也不会形成新的训练种子证据。
+CelebA-HQ 内部 Val 已用于训练选模，Pins Val 已用于 FAR 标定；两者是不同数据集。历史 Pins Test 已被分析。本次补齐报告不会恢复任何集合的“未触碰”属性，也不会形成新的训练种子证据。
 
 ## 验收顺序
 
 本地静态与严格配置 → 远端 Ruff、目标测试、完整 pytest → batch 96 配对推理及原生 CLI 像素一致性、batch 256 联合入口、batch 64 FID 特征冒烟 → 冻结资产 → screen 正式运行 → 逐图集合/尺寸/hash、四份联合报告、十二组质量和 AU 交叉验收。
 
 入口 `scripts/eval/compare_cgan_structure_rgb.py --split val`，四份 `configs/eval/joint_val_*.yaml`，质量配置 `configs/eval/quality_cgan_val.yaml`；最终审计入口 `scripts/eval/audit_cgan_val.py`。所有原始产物仅保存在算力远端。
+
+2026-12-10 按上述协议全部完成：282 项测试、正式 batch 冒烟、3,456 张原生像素一致性与完整 Val 审计通过，168 份冻结文件未变。结果表见 [Val 结果](../results/M2_CGAN_VAL_RESULTS.md)。结构/RGB 的部分质量和中间档 ECR 收益伴随隐私代价，强匿名 ECR/AU 未改善；不重选权重、不启动后续 cGAN 训练。

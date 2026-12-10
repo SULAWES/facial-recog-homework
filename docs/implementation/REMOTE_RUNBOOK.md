@@ -382,3 +382,5 @@ python scripts/eval/audit_cgan_val.py complete
 ```
 
 新结果仅在 `outputs/val/` / `outputs/reports/val/`；Val 参考缓存和再检测缓存与 Test 隔离。既有 preflight/completion 或生成目录会阻止覆盖；复跑需明确另设目录。当前执行状态见 [Val 结果](results/M2_CGAN_VAL_RESULTS.md)。
+
+已于 2026-12-10 23:11:06–23:26:43 +08:00 按提交 `4cfa737` 完成，退出码 0、screen `m2_cgan_val` 已结束。远端启动脚本 `/root/autodl-tmp/tmp/run_cgan_val.sh`、冒烟脚本 `/root/autodl-tmp/tmp/cgan_val_smoke.py`；主日志 `outputs/logs/complete_cgan_val.log`。`outputs/reports/val/cgan_completion.json` 为完整审计摘要，含四检查点每档指标及对应内部 Val history；`cgan_preflight.json` 记录 168 份冻结文件 hash。临时测试工作树已核验无占用、与正式代码一致后清理，数据及全部评测产物保留。
