@@ -298,3 +298,8 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 2026-12-10，按用户指令停止 full RGB / gated skips 微调，另建 `cgan_structure_rgb_bottleneck`。结构分支保留四层无门控 skip，完整 RGB 只在 8×8 融合；连续 push 覆盖所有 alpha>0，Sobel 仅零端点，best 使用非对抗 Val 指标。
 - 必须第 3 轮实际暂停并与 v6 同轮内部 Val 比较，source_cosine>0.85 或强匿名 AU 高出同轮 v6 10% 即停；失败禁止续训和 Pins Test。178 项目标测试已通过，完整测试和 batch 96 GPU 冒烟在验证流程中。
 - 代码 `14c4551`、配置 `0e30b8d`；完整 245 项测试与 batch 96 GPU 冒烟通过，G 5,102,579（+11.70%），D 不变。峰值 allocated/reserved 7.758/9.689 GiB，144 张内部 Val/原生推理 PNG 相同。准备同步提交后只启动前三轮诊断阶段。
+- 20:23:43 +08:00 在三端一致提交 `e1d0b3f` 上启动前三轮诊断，scheduler 保留 30 轮周期。用户明确确认 AU 高出同轮 v6 10% 即停，与已冻结门禁配置一致；未启动续训或 Pins Test。
+- 20:30:09 +08:00 第三轮实际退出并完成审计，795 updates、scheduler T_max=30。alpha=0.5 source_cosine=0.451073<0.85；alpha=1 raw AU=0.031392<0.038070，同轮 v6 为 0.034609。已先向用户汇报三档 source/target/AU 对比与局限；门禁通过后准备恢复，不提前运行 Pins Test。
+
+- 20:32:30 +08:00 以同一训练提交从保留的第三轮状态恢复，scheduler 周期仍为 30；续训启动/退出记录独立保存。评测代码在隔离工作树验收，训练主目录保持原提交。
+- 续训期间在独立远端工作树补齐配对评测：新模型按 non_adv_total 选模，并校验第三轮暂停、通过、已汇报及保留 checkpoint 的续训证据。Ruff、140 项目标测试及完整 263 项测试通过；新增四份严格 joint_eval 配置，正式 Test 尚未启动。

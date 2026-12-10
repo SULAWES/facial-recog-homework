@@ -351,3 +351,15 @@ fr-eval-joint --config configs/eval/joint_cgan_full_rgb_last_input_comparison.ya
 新配置 `configs/anonymizer/cgan_structure_rgb_bottleneck.yaml` 保持 30 轮 scheduler 预算，但 trainer 第 3 轮无条件保存并退出。首次运行 `python -m facial_recog.cli.train_cgan --config configs/anonymizer/cgan_structure_rgb_bottleneck.yaml`，不能用 `--epochs 3` 替代门禁，以免把 cosine 周期缩短为三轮。
 
 先检查独立 checkpoint 目录中的 `diagnostic_gate.json`、`diagnostic_epoch_003.pt`、history 和 scheduler。只有门禁通过且已汇报后，才可使用同配置加 `--resume checkpoints/anonymizer/cgan_structure_rgb_bottleneck/diagnostic_epoch_003.pt` 继续；失败 history 会在首个训练 step 前拒绝续训。详见结构/RGB 分离方案和结果记录。
+
+完成 30 轮并核验 `continuation_exit.json` 后，运行 `python scripts/eval/compare_cgan_structure_rgb.py --audit-only`。审计分别使用 v6 的 total 和新模型的 non_adv_total 选模，核验三轮暂停、门禁和续训状态的完整证据，再生成配对结果。
+
+```bash
+python scripts/eval/compare_cgan_structure_rgb.py
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_v6_best_structure_rgb_comparison.yaml
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_v6_last_structure_rgb_comparison.yaml
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_structure_rgb_best_structure_rgb_comparison.yaml
+python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_structure_rgb_last_structure_rgb_comparison.yaml
+```
+
+产物前缀为 `outputs/anonymized_cgan_structure_rgb_bottleneck_paired/` 和 `outputs/reports/validation/cgan_structure_rgb_bottleneck_paired/`；联合报告使用 `m2_core1_cgan_{label}_structure_rgb_comparison`。这些是复现入口，是否已运行以结果文档为准。
