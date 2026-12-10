@@ -433,13 +433,15 @@ python scripts/eval/audit_cgan_val.py complete
 
 ## ControlNet Pins Val 与 0.05 扫描
 
-按[协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)先验收五档，再追加至 21 档，所有输出留在远端。验证与正式运行均使用持久盘缓存；以下入口拒绝覆盖已存在的正式产物，不用于直接重启已完成运行。
+按[协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)先验收五档，再扫描 0.60～0.95 八档，所有输出留在远端。验证与正式运行均使用持久盘缓存；以下入口拒绝覆盖已存在的正式产物，不用于直接重启已完成运行。
 
 ```bash
 cd /root/autodl-tmp/facial-recog-homework
-bash scripts/eval/run_controlnet_val.sh > outputs/logs/controlnet_val_dense.log 2>&1
+bash scripts/eval/run_controlnet_val.sh > outputs/logs/controlnet_val_dense_band.log 2>&1
 ```
 
 正式执行应放入独立 `screen`。生成 batch=8、联合 batch=256、AU batch=96、FID batch=64；固定 seed=42，每图种子为几何有效 manifest 顺序索引加 seed。AU 入口 `python -m facial_recog.cli.eval_au` 使用严格联合配置、v6 的 AU 教师定义以及既有原图 AU 数组。`scripts/eval/smoke_controlnet_val.py` 在独立目录检查这些正式 batch 和原图旁路像素。
 
-结果与完成审计：`outputs/reports/val/controlnet_v1/{baseline,dense}/completion.json`；逐图联合/AU NPZ 和完整 JSON 同目录。原始 PNG 为 `outputs/val/anonymized/controlnet_v1/`。本轮进度见[结果记录](results/M2_CONTROLNET_VAL_RESULTS.md)。
+结果与完成审计：`outputs/reports/val/controlnet_v1/{baseline,dense_band}/completion.json`；逐图联合/AU NPZ 和完整 JSON 同目录。原始 PNG 为 `outputs/val/anonymized/controlnet_v1/`。本轮进度见[结果记录](results/M2_CONTROLNET_VAL_RESULTS.md)。
+
+本轮按用户范围补充保留已完成三档后恢复：`bash scripts/eval/run_controlnet_val.sh --resume-baseline`。该入口要求 `scope_amendment.json` 并校验旧资产与已完成 PNG；新日志为 `controlnet_val_dense_band.log`，新 screen 为 `m2_controlnet_val_band`。旧全区间队列日志保留作追溯，未执行原 21 档扫描。

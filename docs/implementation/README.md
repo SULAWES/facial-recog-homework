@@ -34,7 +34,7 @@
 
 ## 设计与修复决策
 
-- [ControlNet Val 与扫描协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)：先五档基线验收，再追加至 21 档，冻结资产与同口径比较边界。
+- [ControlNet Val 与扫描协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)：先五档基线验收，再扫描 0.60～0.95 八档，冻结资产与同口径比较边界。
 
 - [cGAN Val 评测口径](decisions/M2_CGAN_VAL_PROTOCOL.md)：两类 Val、冻结资产与集合隔离。
 

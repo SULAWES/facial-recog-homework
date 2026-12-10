@@ -1,6 +1,6 @@
 # M2 ControlNet Pins Val 基线与稠密扫描协议
 
-按用户要求，先补齐 ControlNet v1 的 Pins Val 基线和 AU，与 cGAN v6 同口径对齐，再按 0.05 步长扫描完整 strength 区间。不训练、不调整权重或采样超参数；cGAN 保持已冻结结果。
+按用户要求，先补齐 ControlNet v1 的 Pins Val 基线和 AU，与 cGAN v6 同口径对齐，再按 0.05 步长扫描 strength=0.60～0.95 区间。不训练、不调整权重或采样超参数；cGAN 保持已冻结结果。
 
 ## 集合与冻结资产
 
@@ -13,9 +13,9 @@
 ## 执行顺序
 
 1. 五档基线：strength=0/0.25/0.5/0.75/1；联合、AU、FID、再检测和完整性验收全部通过后，才进入稠密生成。
-2. 追加其余 16 档，合为 0～1、步长 0.05 的 21 档；总计 54,684 张 PNG。原五档不重生成，结束时逐文件 hash 核验。
+2. 新增 0.60/0.65/0.70/0.80/0.85/0.90/0.95 七档，复用基线 0.75，形成八档扫描。基线与扫描共 12 个唯一强度、31,248 张 PNG；八档扫描覆盖 20,832 张。原五档不重生成，结束时逐文件 hash 核验。
 3. 所有档位保持 DDIM 20 步、trailing 时间步、CFG=3、conditioning scale=1、eta=0、BF16、生成 batch=8、seed=42。每张图使用 seed 加几何有效 manifest 序号，各档共享随机种子。
-4. strength 同时改变去噪起点和实际步数；正强度 0.05～1 对应 1～20 步，manifest 记录实际步数。strength=0 是原图旁路。
+4. strength 同时改变去噪起点和实际步数；扫描区间 0.60～0.95 对应 12～19 步，manifest 记录实际步数。strength=0 是原图旁路。
 
 ## 同口径指标
 
@@ -25,7 +25,7 @@
 - 保留 cGAN 的 CPU 原图归一化 / GPU PNG 归一化路径。冒烟确认同像素下最大输入差约 5.96e-8，可形成约 7e-6 的 AU L1 底噪；零强度报告实际值，不强制改零，旁路另外要求 PNG 像素完全一致。
 - FID：Clean-FID clean 模式，同一批原图 canvas。为避免修改 cGAN 缓存 manifest，使用独立但同内容的参考缓存。
 - 再检测：同一 MediaPipe 模型、阈值与配置。失败样本仍在联合和 AU 评测分母中，不按再检测结果筛选。
-- 同时保留 ControlNet 的 0/0.5/1 三点、五点基线及 21 点单调性；只有三点统计可与 cGAN 三点并列，强度参数不视作同等隐私水平。
+- 同时保留 ControlNet 的 0/0.5/1 三点、五点基线及 0.60～0.95 八点单调性；只有三点统计可与 cGAN 三点并列，强度参数不视作同等隐私水平。
 
 AU 是教师一致性诊断，不是人工表情真值；对 cGAN 还是训练教师口径。ECR 是冻结 FER 预测一致率。沿用单训练 seed、单生成 seed，历史 Test 已分析，Val 已参与 FAR 标定。本轮不恢复任何数据集的“未触碰”属性。
 
@@ -33,15 +33,21 @@ AU 是教师一致性诊断，不是人工表情真值；对 cGAN 还是训练�
 
 本地 compileall、严格配置、diff 检查 → 远端 Ruff、目标测试、完整 pytest → 正式 batch 的独立生成/联合/AU/FID 冒烟 → screen 正式运行 → 基线验收 → 稠密扫描与冻结资产验收。
 
-入口：`scripts/eval/run_controlnet_val.sh`；审计：`scripts/eval/audit_controlnet_val.py`。配置为 `configs/eval/{joint,quality}_controlnet_val_{baseline,dense}.yaml`。
+入口：`scripts/eval/run_controlnet_val.sh`；审计：`scripts/eval/audit_controlnet_val.py`。配置为 `configs/eval/{joint,quality}_controlnet_val_{baseline,dense_band}.yaml`。
 
 ```text
 outputs/val/anonymized/controlnet_v1/
 outputs/val/cache/controlnet_pins_canvas256/
 outputs/reports/val/controlnet_v1/preflight.json
-outputs/reports/val/controlnet_v1/{baseline,dense}/{joint.json,joint.npz,au.json,au.npz,quality.json,completion.json}
+outputs/reports/val/controlnet_v1/{baseline,dense_band}/{joint.json,joint.npz,au.json,au.npz,quality.json,completion.json}
 outputs/reports/val/controlnet_v1/detection_geometry/
-outputs/logs/controlnet_val_dense.log
+outputs/logs/controlnet_val_dense_band.log
 ```
 
 全部原始产物留在算力远端。当前实施进度与最终数字见[结果记录](../results/M2_CONTROLNET_VAL_RESULTS.md)。
+
+## 用户范围补充
+
+2026-12-11 运行中用户明确仅需 0.60～0.95。原 0～1 全区间计划取消，旧 `*_controlnet_val_dense.yaml` 保留作初始冻结配置追溯，未执行对应稠密生成。当前使用 `*_controlnet_val_dense_band.yaml`。
+
+切换时 0/0.25/0.5 三档共 7,812 张完整 PNG 及 manifest 先记录 hash；未完成的 0.75 目录保留到 `outputs/smoke/controlnet_scope_change_partial/`。恢复入口为 `bash scripts/eval/run_controlnet_val.sh --resume-baseline`，先验证旧冻结资产和三档内容，再仅补缺失基线。变更证据 `scope_amendment.json`，恢复冻结证据 `scope_preflight.json`，均位于原报告根目录。
