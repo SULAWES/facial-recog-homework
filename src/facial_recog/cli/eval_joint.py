@@ -420,6 +420,12 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     )
     details = [original_details]
     rows = [original_row]
+    predictions = {
+        "paths": np.asarray([record.path for record in records]),
+        "labels": labels,
+        "original_features": original_features,
+        "original_probabilities": original_probabilities,
+    }
     generated_strengths: dict[str, list[float]] = {"cgan": [], "controlnet": []}
     generated_cosines: dict[str, list[np.ndarray]] = {"cgan": [], "controlnet": []}
     anonymized_root = project_path(config["anonymized"]["root"], root)
@@ -466,6 +472,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         )
         details.append(run_details)
         rows.append(run_row)
+        if getattr(args, "predictions", None):
+            predictions[run_name + "_cosine"] = run_cosines
+            predictions[run_name + "_probabilities"] = probabilities
         method = str(manifest["method"])
         if method in generated_strengths:
             generated_strengths[method].append(float(manifest["strength"]))
@@ -485,6 +494,12 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     }
     alpha_monotonicity = strength_monotonicity.get("cgan")
     output = config["output"]
+    if getattr(args, "predictions", None):
+        prediction_path = project_path(args.predictions, root)
+        if prediction_path.exists():
+            raise FileExistsError(f"Prediction arrays already exist: {prediction_path}")
+        prediction_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(prediction_path, **predictions)
     write_joint_table(project_path(output["table"], root), rows)
     plot_privacy_utility(project_path(output["plot"], root), rows)
     report: dict[str, Any] = {
@@ -527,6 +542,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--predictions", default=None, help="Save per-image evaluation arrays")
     return parser.parse_args()
 
 
