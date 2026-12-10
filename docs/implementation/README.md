@@ -8,7 +8,7 @@
 
 ## 实验结果
 
-- [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验。
+- [内脸跳接门控验证与结果](results/M2_CORE1_GATED_SKIPS_RESULTS.md)：完整 RGB 基础上的跳接门控单变量实验：强匿名隐私更强，但表情退步、中间档仍泄露。
 
 - [`results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md`](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)：完整 RGB 输入单变量实验及与遮挡输入基线的比较。
 

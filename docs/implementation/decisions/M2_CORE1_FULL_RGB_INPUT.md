@@ -24,4 +24,6 @@ alpha=0 关注身份恢复；匿名档同时检查 AU、ECR、Macro-ECR、Top-1�
 
 ## 已验证结论
 
-完整配对实验确认重建恢复与身份泄露同时发生。alpha=0 Top-1 达 84.80%，但 alpha=1 TAR 从 21.62% 升到 41.04%，不能作为整体模型升级。继续以描述性名称 `cgan_full_rgb_gated_skips` 独立检验内脸跳接衰减，深层路径保留全部原始 RGB；详见结果记录。
+完整配对实验确认重建恢复与身份泄露同时发生。alpha=0 Top-1 达 84.80%，但 alpha=1 TAR 从 21.62% 升到 41.04%，不能作为整体模型升级。后续以描述性名称 `cgan_full_rgb_gated_skips` 完成独立检验内脸跳接衰减，深层路径保留全部原始 RGB；详见结果记录。
+
+后续跳接门控实验现已完成：强匿名隐私改善但表情显著退步，中间档仍保留原身份，不默认替换。详见[门控决策](M2_CORE1_GATED_SKIPS.md)与[配对结果](../results/M2_CORE1_GATED_SKIPS_RESULTS.md)。
