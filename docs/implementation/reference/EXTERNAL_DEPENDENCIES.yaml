@@ -27,7 +27,7 @@ models:
     status: cached_remote
   module2_aux_identity:
     name: inception_resnet_v1_casia_webface
-    role: training_only_identity_supervision
+    role: cgan_training_supervision_and_inference_identity_condition
     pretrained: true
     architecture: Inception-ResNet-v1
     training_data: CASIA-WebFace
@@ -35,7 +35,7 @@ models:
     isolation: Uses a different architecture, training dataset and objective from the module-1 Pins ArcFace evaluator.
     source: https://github.com/timesler/facenet-pytorch/releases/download/v2.2.9/20180408-102900-casia-webface.pt
     model_sha256: 7a67afdbbc995fce5e10128675e318799a70698c2f433ba75dd7eb9a2f096e7d
-    remote_path: /root/.cache/torch/checkpoints/20180408-102900-casia-webface.pt
+    remote_path: /root/autodl-tmp/.cache/torch/checkpoints/20180408-102900-casia-webface.pt
     status: cached_remote
   module2_aux_au:
     name: libreface_2_repvgg_a0_disfa_all
@@ -43,6 +43,11 @@ models:
     usage:
       cgan_v4: training_loss_only
       cgan_v5: training_loss_and_original_image_au_condition_at_inference
+      cgan_v6_v7_v8: training_loss_and_original_image_au_condition_at_inference
+      cgan_full_rgb_input: training_loss_and_original_image_au_condition_at_inference
+      cgan_full_rgb_gated_skips: training_loss_and_original_image_au_condition_at_inference
+      cgan_structure_rgb_bottleneck: training_loss_and_original_image_au_condition_at_inference
+      cgan_paired_evaluation: raw_au_consistency_from_saved_png_not_independent_ground_truth
     pretrained: true
     architecture: RepVGG-A0_with_1000_to_512_projection_and_12_AU_head
     training_data: DISFA

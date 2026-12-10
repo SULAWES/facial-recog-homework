@@ -1,0 +1,65 @@
+# 模型与评测索引
+
+更新至 2026-12-10。主分支保存实现、配置、测试和实验摘要；数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint。
+
+## 当前模型与用途
+
+| 用途 | 配置 | 冻结权重 | best epoch | 定位 |
+|---|---|---|---:|---|
+| M1 scratch | `configs/face_id/scratch_r50.yaml` | `checkpoints/face_id/scratch_r50_antialias_v2/best.pt` | 69 | 正式联合隐私评测器 |
+| M1 ImageNet | `configs/face_id/pretrained_r50_imagenet.yaml` | `checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/best.pt` | 23 | 预训练对照；不替换联合评测器 |
+| M3 scratch | `configs/fer/scratch_r18_cbam.yaml` | `checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt` | 49 | 正式联合表情评测器 |
+| M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照；不更换既有联合口径 |
+| M2 cGAN v6 | `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml` | `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt` | 21 | 当前 AU/表情主结果，保留隐私代价说明 |
+| M2 ControlNet | `configs/anonymizer/controlnet_v1.yaml` | `checkpoints/anonymizer/controlnet_v1/best/` | 12 | 扩散路线，strength=0.75 暂作展示点 |
+
+M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径在 [STATUS](../STATUS.md#当前冻结基线)。本次 cGAN Val 补齐没有新增 M1/M3 独立 Val 报告。
+
+## cGAN 实验登记
+
+下表“目录名”同时用于 `configs/anonymizer/<目录名>.yaml` 和远端 `checkpoints/anonymizer/<目录名>/`。各目录保留 `best.pt`、`last.pt`、`history.json`；v4 之后列出的实验均完成 30 轮，last 为 epoch 30。训练总损失随实验定义不同，不能直接跨行比较。
+
+| 实验 | 目录名 | best epoch | 保留理由与结论 |
+|---|---|---:|---|
+| v3 | `cgan_alpha_v3_ada_statfix` | 26 | 修复 ADA 统计，性能基本持平；CLI 历史默认 |
+| v4 | `cgan_alpha_v4_au` | 26 | AU 监督有效，但身份泄露增加 |
+| v5 | `cgan_alpha_v5_au_conditioned` | 21 | AU 条件与统一验证，效用/隐私仍有取舍 |
+| **v6** | `cgan_alpha_v6_contour_decay` | **21** | **当前主结果**；轮廓衰减改善 AU/整体 ECR |
+| v7 | `cgan_alpha_v7_spatial_au` | 20 | 空间 AU 消融，未改善 AU/整体 ECR |
+| v8 | `cgan_alpha_v8_capacity64` | 22 | 扩容改善部分 Macro-ECR，未全面提升 |
+| 完整 RGB | `cgan_full_rgb_input` | 21 | 自重建改善，匿名档身份泄露明显 |
+| 内脸跳接门控 | `cgan_full_rgb_gated_skips` | 15 | 强匿名隐私改善但表情损失，中间档仍复制身份 |
+| 结构/RGB 分离 | `cgan_structure_rgb_bottleneck` | 30 | 路径、损失、选模定义修复；性能仍未全面优于 v6 |
+
+结构/RGB 采用 `non_adv_total` 选 best，其余上表模型沿用各自原始 `total` 规则。结构/RGB 的 best/last 同为 epoch 30，文件状态各自保留。v1/v2 与旧 P0–P3 使用错误 ADA 统计，属于 legacy；历史实测数据和修复分析见[结果索引](../README.md#实验结果)，不复用其策略排序作为当前推荐。
+
+## 三种验证边界
+
+| 集合 / 口径 | 数量 | 用途 | 不能替代的结论 |
+|---|---:|---|---|
+| CelebA-HQ 内部 Val | 1,500 张×三档 | cGAN 原选模、source/target cosine、训练教师 AU | Pins 的隐私与独立 FER 一致性 |
+| Pins Val 共同子集 | 2,604 / 2,616 张，105 身份 | 本轮联合、AU、FID、再检测；12 张无几何 | 独立 Test；FAR 阈值也由该 Val 标定 |
+| Pins Test 共同子集 | 2,585 / 2,591 张，105 身份 | 冻结 M1/M3 的正式外部比较；6 张无几何 | 未触碰测试集或训练种子稳健性；历史 Test 已多次分析 |
+
+Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应坐标。内部 source/target cosine 来自 CASIA 辅助编码器；Pins 配对 cosine/TAR 来自 scratch M1。AU 是冻结 LibreFace 一致性，ECR/Macro-ECR 是冻结 M3 预测一致性；没有 Pins 人工表情真值。
+
+## 当前正式报告入口
+
+| 结果 | 配置 / 入口 | 远端报告 |
+|---|---|---|
+| 传统 8 档 Test | `configs/eval/joint_pareto.yaml` | `outputs/reports/joint/m2_core0_scratch_canvas256_v2.json` |
+| v6 best Test 主结果 | `configs/eval/joint_cgan_v6_best_structure_rgb_comparison.yaml` | `outputs/reports/joint/m2_core1_cgan_v6_best_structure_rgb_comparison.json` |
+| 四检查点配对 Test | `scripts/eval/compare_cgan_structure_rgb.py` | `outputs/reports/validation/cgan_structure_rgb_bottleneck_paired/` |
+| 四检查点 Pins Val 联合 | `configs/eval/joint_val_{v6_best,v6_last,structure_rgb_best,structure_rgb_last}.yaml` | `outputs/reports/val/joint/<label>.json` |
+| 十二组 Val 质量 | `configs/eval/quality_cgan_val.yaml` | `outputs/reports/val/quality/cgan.json` |
+| 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
+| ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
+| ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |
+
+尖括号和花括号用于列举路径变体，不是要求原样传给 CLI。具体数值见 [v6 训练与 Test](../results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)、[结构/RGB Test 对照](../results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)、[完整 Val](../results/M2_CGAN_VAL_RESULTS.md)与 [ControlNet](../results/M2_CORE2_RESULTS.md)。cGAN 的 FID/再检测本轮只补齐 v6 和结构/RGB 的 Pins Val；不能据此标记其他实验或其 Test 质量已完成。
+
+## 复现与保留规则
+
+主结果推理必须显式传 v6 配置和对应 checkpoint；CLI 默认 v3 仅为历史兼容，不表示当前推荐。完整 RGB、门控、空间 AU 与结构分离具有不同条件合同，不能只替换权重文件而沿用另一份 YAML。v6 引用的 `cgan_alpha_v1/auxiliary_calibration.pt` 是共享的冻结身份校准资产，不能误换成另一组代理中心。
+
+只查看已完成结果时读取上述 JSON。重新生成或评测使用新目录及相应严格配置，见[当前 v6 复现流程](../REMOTE_RUNBOOK.md#当前-v6-冻结权重复现)。cGAN 新训练已停止；历史训练命令用于追溯，不是自动执行计划。提案 PDF / TeX 保持未提交；源代码合并不包含任何训练数据、权重或原始评测产物。

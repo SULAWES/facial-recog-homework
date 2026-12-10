@@ -1,10 +1,13 @@
 # 实施文档索引
 
+`main` 已整合 cGAN 的已验证实现、各实验配置与结果记录。当前 cGAN 主结果为 v6 best；后续模型保留为显式选择的实验，cGAN 迭代已结束。旧文档中的后续建议属于当时的研究背景，不代表正在运行的任务。
+
 ## 当前工作入口
 
 - [`STATUS.md`](STATUS.md)：当前实现范围、已验证结果、限制和后续顺序。
 - [`PROCESS_LOG.md`](PROCESS_LOG.md)：按阶段追加的实施过程与处理结论。
 - [`REMOTE_RUNBOOK.md`](REMOTE_RUNBOOK.md)：远端环境、常用命令和产物位置。
+- [模型与评测索引](reference/MODEL_AND_EVALUATION_INDEX.md)：推荐模型、实验对照、配置/权重/报告映射，以及内部 Val、Pins Val/Test 的边界。
 
 ## 实验结果
 
@@ -16,13 +19,13 @@
 
 - [`results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md`](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)：完整 RGB 输入单变量实验及与遮挡输入基线的比较。
 
-- [`results/M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)：M2-Core-1 v1 的收敛、端点偏差、表情类别偏差与初次验收。
-- [`results/M2_CORE1_P0_P3_RESULTS.md`](results/M2_CORE1_P0_P3_RESULTS.md)：质量/延迟、掩码重建、稠密 alpha 扫描和旧 ADA 消融。
+- [`results/M2_CORE1_V1_ANALYSIS.md`](results/M2_CORE1_V1_ANALYSIS.md)：legacy v1 的收敛、端点偏差与初次验收；含错误 ADA 统计，不作当前主结果。
+- [`results/M2_CORE1_P0_P3_RESULTS.md`](results/M2_CORE1_P0_P3_RESULTS.md)：历史质量/延迟、稠密 alpha 和旧 ADA 消融；P3 策略排序已失效。
 - [`results/M2_CORE1_V3_ADA_RESULTS.md`](results/M2_CORE1_V3_ADA_RESULTS.md)：修复 ADA 后的 v3 重训、三档评测及 v2 对比。
 - [`results/M2_CORE1_V4_AU_RESULTS.md`](results/M2_CORE1_V4_AU_RESULTS.md)：v4 连续 AU 保持损失的训练、三档联合评测及 AU 改善与隐私代价。
 - [`results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md`](results/M2_CORE1_V5_AU_CONDITIONING_RESULTS.md)：v5 训练验收，以及同代理配对的 v4/v5 三点 AU 保持、隐私与表情评测。
 - [`results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md`](results/M2_CORE1_V5_CHECKPOINT_COMPARISON.md)：v5 best/last 的选模分解、同代理三点比较与 best 重放核验。
-- [`results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md`](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)：v6 训练与 best/last 核验、v5/v6 四检查点同代理三点结果，以及 AU/表情收益与隐私代价。
+- [`results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md`](results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)：当前主结果的训练、best/last 核验、同代理 Test 与新增 Val 结果入口。
 - [`results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md`](results/M2_CORE1_V7_SPATIAL_AU_RESULTS.md)：v7 空间 AU 调制、零区域边界修复及 v6/v7 四检查点评测；AU/整体 ECR 未改善，last 有部分隐私收益。
 - [`results/M2_CORE1_V8_CAPACITY_RESULTS.md`](results/M2_CORE1_V8_CAPACITY_RESULTS.md)：v8 扩容及 v6/v8 四检查点评测：AU 基本持平，Macro-ECR 改善，隐私未同步提升。
 - [`results/M2_CORE2_RESULTS.md`](results/M2_CORE2_RESULTS.md)：ControlNet 的训练、五档联合指标、质量、延迟与失败模式。

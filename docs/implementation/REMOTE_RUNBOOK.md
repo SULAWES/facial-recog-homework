@@ -4,7 +4,7 @@
 
 - SSH：`ssh -F ~/.ssh/config autodl-face-homework-4080s`；旧 `autodl-face-homework` 别名保留
 - 项目：`/root/autodl-tmp/facial-recog-homework`
-- Python：`/root/miniconda3/bin/python`
+- Python：`/root/miniconda3/bin/python`，当前已验证版本 3.12.3
 - 当前 GPU：RTX 4080 SUPER，驱动报告显存 32 GiB
 - 数据盘：`/root/autodl-tmp`，当前项目运行产物均放在该盘
 
@@ -46,6 +46,8 @@ data/processed/
 ```
 
 ## 常用命令
+
+下列训练命令保留用于历史复现；已有正式目录不得覆盖，重新训练时需改为独立目录。cGAN 迭代已按用户要求结束，日常查看模型与结果请用[模型索引](reference/MODEL_AND_EVALUATION_INDEX.md)，推理主结果使用后文[当前 v6 入口](#当前-v6-冻结权重复现)。CLI 的历史默认 v3 不作为主结果推荐。
 
 ```bash
 # 固定数据划分
@@ -111,7 +113,7 @@ fr-generate-baseline
 # 冻结 scratch 评测器，汇总 8 档结果并生成 JSON/CSV/Pareto PNG
 fr-eval-joint --config configs/eval/joint_pareto.yaml
 
-# M2-Core-1：按修复后的 ADA 符号统计从头训练，并生成、评测 11 档结果
+# M2-Core-1 v3 历史复现：配置支持 11 档；实际只完成三点验收，质量尚未补跑
 fr-train-cgan --config configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml
 fr-generate-cgan \
   --config configs/anonymizer/cgan_alpha_v3_ada_statfix.yaml \
@@ -366,6 +368,44 @@ python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_structure
 
 本次结构/RGB 分离训练于 2026-12-10 21:29:58 +08:00 完成，配对评测于 21:42:27 完成；screen 已退出。训练提交 `e1d0b3f`，评测提交 `ed2d7a0`；远端执行脚本为 `/root/autodl-tmp/tmp/run_cgan_structure_rgb_eval.sh`，最终验收脚本为 `summarize_cgan_structure_rgb.py`。已存在的配对输出不可覆盖；复跑必须另选目录及对应配置。
 
+## 当前 v6 冻结权重复现
+
+当前主结果使用 `cgan_alpha_v6_contour_decay/best.pt`（epoch 21），对应配置必须显式指定。辅助身份校准仍来自配置中的 `cgan_alpha_v1/auxiliary_calibration.pt`，AU 教师和 M1/M3 权重保持冻结。以下示例在同一仓库根目录运行，在新目录完成三档 Test 生成及联合评测；已存在的目录会使子 shell 停止。
+
+```bash
+(
+  set -e
+  test ! -e outputs/reproductions/cgan_v6_best_test
+  fr-generate-cgan \
+    --config configs/anonymizer/cgan_alpha_v6_contour_decay.yaml \
+    --checkpoint checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt \
+    --split test --batch-size 96 --workers 8 \
+    --output outputs/reproductions/cgan_v6_best_test
+
+  python - <<'PY'
+from pathlib import Path
+import yaml
+
+root = Path("outputs/reproductions/cgan_v6_best_test")
+report_root = root / "reports"
+report_root.mkdir(exist_ok=False)
+source = Path("configs/eval/joint_cgan_v6_best_structure_rgb_comparison.yaml")
+config = yaml.safe_load(source.read_text())
+config["experiment"] = "M2-cGAN-v6-best-test-reproduction"
+config["anonymized"]["root"] = str(root)
+config["output"] = {
+    key: str(report_root / f"joint.{extension}")
+    for key, extension in (("report", "json"), ("table", "csv"), ("plot", "png"))
+}
+(report_root / "joint.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+PY
+
+  fr-eval-joint --config outputs/reproductions/cgan_v6_best_test/reports/joint.yaml
+)
+```
+
+此流程只复现 v6 best 的三点 Test，不产生新的质量或训练证据。完整四检查点 Test 用 `compare_cgan_structure_rgb.py`；Val 用下一节的独立配置。换 split 时同时修改生成、联合配置、质量配置及参考缓存，不能仅改目录名。
+
 ## cGAN Val 补齐
 
 用户已结束 cGAN 迭代；此入口只评测冻结的 v6 与结构/RGB 模型 best/last，不训练。先运行独立 GPU 冒烟，再冻结资产和启动正式生成：
@@ -384,3 +424,9 @@ python scripts/eval/audit_cgan_val.py complete
 新结果仅在 `outputs/val/` / `outputs/reports/val/`；Val 参考缓存和再检测缓存与 Test 隔离。既有 preflight/completion 或生成目录会阻止覆盖；复跑需明确另设目录。当前执行状态见 [Val 结果](results/M2_CGAN_VAL_RESULTS.md)。
 
 已于 2026-12-10 23:11:06–23:26:43 +08:00 按提交 `4cfa737` 完成，退出码 0、screen `m2_cgan_val` 已结束。远端启动脚本 `/root/autodl-tmp/tmp/run_cgan_val.sh`、冒烟脚本 `/root/autodl-tmp/tmp/cgan_val_smoke.py`；主日志 `outputs/logs/complete_cgan_val.log`。`outputs/reports/val/cgan_completion.json` 为完整审计摘要，含四检查点每档指标及对应内部 Val history；`cgan_preflight.json` 记录 168 份冻结文件 hash。临时测试工作树已核验无占用、与正式代码一致后清理，数据及全部评测产物保留。
+
+## 主分支与同步
+
+`codex/cgan-val-completion` 的全部 51 个增量提交已通过 merge commit `3e68e55` 合入 `main`，实验分支与原始提交继续保留。新增文档在 main 维护；原训练/评测记录中的提交号表示当时实际运行版本，不替换成后来的文档或合并提交。
+
+同步时先核对本地与远端工作树，只同步源码、配置、测试、文档和必要的 Git 元数据；禁止覆盖 `data/`、`checkpoints/`、`outputs/`。两份 `docs/proposals/project_proposal.{pdf,tex}` 按用户要求保持未提交，不进入 bundle 或暂存列表。主分支验收包含代码与已验证分支的差异检查、严格配置、Markdown 链接及文档命令检查；代码未变化时沿用已完成的 282 项测试和 GPU 验收记录。
