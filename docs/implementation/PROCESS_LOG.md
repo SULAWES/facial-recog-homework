@@ -280,3 +280,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 本地静态检查已通过；远端验证与正式实验结果完成后追加。详见 [设计](decisions/M2_CORE1_FULL_RGB_INPUT.md) 与 [结果](results/M2_CORE1_FULL_RGB_INPUT_RESULTS.md)。
 
 - 完整 RGB 实验远端 Ruff、132 项目标测试与全部 197 项测试通过；batch 96 GPU 冒烟峰值 allocated/reserved 7.682/9.119 GiB，教师冻结、输入可见性、AU 分支更新、checkpoint 状态及 144 张 Val/生成像素一致性通过。正式训练尚未启动。
+
+- 17:22:35 +08:00 在三端一致的 `178c644` 上启动 30 轮正式训练；首轮数据数目、best/last、有限状态、Adam step/scheduler 和三档实际损失均通过后台审计。配对评测在独立 screen 等待训练正常结束，失败会停止。
+
+- 完整 RGB 训练提交 `178c644`，30 epochs / 7,950 updates 正常完成，best/last 为 epoch 21/30。四检查点×三档×2,585 图全部评测通过；v6 输出和指标完全复现。alpha=0 Top-1 41.90%→84.80%，alpha=1 ECR 48.12%→54.12%，但 TAR 21.62%→41.04%；信息瓶颈解除，隐私退步。详见完整 RGB 结果文档，下一步独立验证内脸跳接门控。
