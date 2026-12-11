@@ -531,8 +531,15 @@ py=/root/autodl-tmp/geoanon/env/bin/python
 "$py" -m facial_recog.cli.generate_geoanon select --output outputs/reports/val/geoanon_v1/selections
 bash scripts/geoanon/run_stage.sh pilot
 bash scripts/geoanon/run_stage.sh paired
-# 在确认小样本结果后将 mode 设为选定的 null 或 donor
-screen -dmS geoanon_full bash -c "bash scripts/geoanon/run_stage.sh full $mode > outputs/logs/geoanon_full.log 2>&1"
+# 首版 50 张配对验收选定 null
+screen -dmS geoanon_full bash -c 'bash scripts/geoanon/run_stage.sh full null > outputs/logs/geoanon_full.log 2>&1'
 ```
 
 阶段使用新目录。每个生成目录含 `attempts.jsonl`、`manifest.json` 和按输入路径命名的 PNG。代表图的原图、控制图、融合权重和最终图在 `outputs/val/anonymized/geoanon_v1/pilot/review/null/`。小样本对照图在 `outputs/reports/val/geoanon_v1/paired/comparison.jpg`，联合、AU 和重检测报告位于同目录。全量结论见[GeoAnon 结果](results/M2_GEOANON_RESULTS.md)。
+
+全量运行以 `outputs/reports/val/geoanon_v1/full/completion.json` 落盘作为审计完成标志。另存的 `redetection_failures.json` 列出这一轮 GeoAnon 重检测失败的五张图，在远端可重绘其对照图。
+
+```bash
+report=outputs/reports/val/geoanon_v1/full
+/root/miniconda3/bin/python scripts/geoanon/compare_samples.py --report "$report" --pilot "$report/redetection_failures.json"
+```

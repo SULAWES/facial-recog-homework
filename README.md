@@ -48,6 +48,10 @@
 
 [六组轻量采样消融](docs/implementation/results/M2_CONTROLNET_SAMPLING_RESULTS.md)已完成。固定 0.80 时，P1+N1/CFG=4.5 将 ECR 提高至 56.37%、AU 降至 0.037786、FID 降至 13.337，TAR 为 52.46%；Macro-ECR 降至 30.66%，fear/surprise 保持变差，因此只作候选，不自动替换默认。提前结束控制不佳，颜色对齐收益较小。
 
+## All New M2 · GeoAnon
+
+GeoAnon（Geometry-guided Face Anonymization）使用 32 个 StyleGAN2-FFHQ 合成代理。Face-Adapter 将代理身份形状与原图表情、姿态和视线重组，单次生成 512 图像，再融合至 256×256 画布。批量入口为独立推理环境中的 `python -m facial_recog.cli.generate_geoanon`。冻结资产、分阶段命令及与 cGAN／ControlNet 的同图对照见[运行手册](docs/implementation/REMOTE_RUNBOOK.md#geoanon-冻结推理)和[首版结果](docs/implementation/results/M2_GEOANON_RESULTS.md)。
+
 ## 环境
 
 项目支持 Python 3.10–3.12；当前算力远端验证环境为 Python 3.12.3。环境与缓存配置详见[远端运行备忘](docs/implementation/REMOTE_RUNBOOK.md#环境)。首次安装：
