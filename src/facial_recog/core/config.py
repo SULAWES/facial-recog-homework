@@ -1118,16 +1118,19 @@ def _validate_external_eval(config: dict[str, Any]) -> None:
     if not models:
         raise ValueError("At least one evaluator is required")
     for name, spec in models.items():
-        _choice(name, {"scratch", "pretrained", "emotieff", "pyfeat"}, "evaluator")
+        _choice(name, {"scratch", "pretrained", "emotieff", "poster", "pyfeat"}, "evaluator")
         required = {"checkpoint", "sha256"}
         if name in {"scratch", "pretrained"}:
             required.add("config")
+        if name == "poster":
+            required.update({"ir50", "landmarks", "ir50_sha256", "landmarks_sha256"})
         spec = _exact_keys(spec, required | {"batch_size"}, name)
         _positive_integer(spec["batch_size"], name + ".batch_size")
         for key in required:
             if not isinstance(spec[key], str) or not spec[key].strip():
                 raise ValueError(f"{name}.{key} must be a nonempty string")
-        if not re.fullmatch(r"[a-f0-9]{64}", spec["sha256"]):
+        checksums = [spec[k] for k in required if k.endswith("sha256")]
+        if any(not re.fullmatch(r"[a-f0-9]{64}", value) for value in checksums):
             raise ValueError(f"Invalid {name} checkpoint SHA256")
     sources = config["joint_configs"]
     if (not isinstance(sources, list) or not sources

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
@@ -10,6 +11,8 @@ from unittest.mock import patch
 
 import numpy as np
 import torch
+from PIL import Image
+from torchvision import transforms
 
 from facial_recog.core.config import load_runtime_config
 from facial_recog.datasets.transforms import clahe_gray
@@ -98,6 +101,50 @@ class EmotiEff:
         return {"fer": canonical(p, self.names, len(batch))}
 
 
+class Poster:
+    # Mao et al., Appendix Fig. 7(b), AffectNet-7 axes; audited against labelled Train probes.
+    names = ("Neutral", "Happy", "Sad", "Surprise", "Fear", "Disgust", "Anger")
+
+    def __init__(self, spec, device):
+        from poster_v2.PosterV2_7cls import pyramid_trans_expr2
+        from poster_v2.recorders import RecorderMeter, RecorderMeter1
+
+        for key in ("ir50", "landmarks"):
+            if digest(spec[key]) != spec[key + "_sha256"]:
+                raise ValueError(f"Wrong POSTER auxiliary weights: {key}")
+        self.model = pyramid_trans_expr2(
+            img_size=224, num_classes=7, ir50_path=spec["ir50"], landmark_path=spec["landmarks"]
+        )
+        # The verified official file pickles both meters under its training entry point.
+        with (
+            patch.object(sys.modules["__main__"], "RecorderMeter", RecorderMeter, create=True),
+            patch.object(sys.modules["__main__"], "RecorderMeter1", RecorderMeter1, create=True),
+        ):
+            state = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
+        weights = {k.removeprefix("module."): v for k, v in state["state_dict"].items()}
+        if weights.keys() != self.model.state_dict().keys():
+            raise ValueError("POSTER head/backbone state is incomplete")
+        self.model.load_state_dict(weights, strict=True)
+        self.device = device
+        self.model.to(device).eval().requires_grad_(False)
+        self.preprocess = transforms.Compose(
+            [
+                transforms.Resize((224, 224)),
+                transforms.ToTensor(),
+                transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
+            ]
+        )
+
+    @torch.inference_mode()
+    def predict(self, batch):
+        x = torch.stack([self.preprocess(Image.fromarray(img)) for img in crops(batch)])
+        return {
+            "fer": canonical(
+                self.model(x.to(self.device)).softmax(1).cpu().numpy(), self.names, len(batch)
+            )
+        }
+
+
 class PyFeat:
     def __init__(self, spec, device):
         from feat.multitask.inference import MultitaskModel
@@ -140,5 +187,6 @@ def build_evaluator(name, spec, device="cuda") -> Evaluator:
         "pretrained": Internal,
         "emotieff": EmotiEff,
         "pyfeat": PyFeat,
+        "poster": Poster,
     }
     return constructors[name](spec, device)

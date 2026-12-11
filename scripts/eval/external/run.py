@@ -26,6 +26,7 @@ from facial_recog.evaluation.classification import classification_report
 from facial_recog.evaluation.external_models import (
     CLASSES,
     EmotiEff,
+    Poster,
     PyFeat,
     build_evaluator,
     crops,
@@ -143,6 +144,8 @@ def inventory(cfg, fer, pins, configs, missing):
     paths.update(Path("src/facial_recog").rglob("*.py"))
     for spec in cfg["evaluators"].values():
         paths.add(Path(spec["checkpoint"]))
+        if "ir50" in spec:
+            paths.update(Path(spec[k]) for k in ("ir50", "landmarks"))
         if "config" in spec:
             paths.add(Path(spec["config"]))
     data = load_runtime_config("configs/data.yaml", "data")
@@ -153,7 +156,9 @@ def inventory(cfg, fer, pins, configs, missing):
     paths.update(DUAL.glob("*.npz"))
     for name in ("scratch_r18_cbam_regularized_v2", "pretrained_r34_imagenet_v1"):
         paths.add(Path(f"outputs/reports/fer/{name}_test.json"))
-    for p in ("emotiefflib", "feat"):
+    for p in ("emotiefflib", "feat", "poster_v2"):
+        if p == "poster_v2" and "poster" not in cfg["evaluators"]:
+            continue
         if p == "feat" and "pyfeat" not in cfg["evaluators"]:
             continue
         if p == "emotiefflib" and "emotieff" not in cfg["evaluators"]:
@@ -188,7 +193,14 @@ def inventory(cfg, fer, pins, configs, missing):
             paths.add(folder / "manifest.json")
             paths.update(folder / i["output"] for i in items)
             if manifest.get("checkpoint"):
-                paths.add(Path(manifest["checkpoint"]))
+                checkpoint = Path(manifest["checkpoint"])
+                if checkpoint.is_dir():
+                    files = [p for p in checkpoint.rglob("*") if p.is_file()]
+                    if not files:
+                        raise ValueError(f"Empty checkpoint at {checkpoint}")
+                    paths.update(files)
+                else:
+                    paths.add(checkpoint)
             (row,) = [r for r in history["runs"] if r["run"] == name]
             key = root.name + "__" + name
             entry = dict(
@@ -208,9 +220,13 @@ def inventory(cfg, fer, pins, configs, missing):
         classes=CLASSES,
         commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         versions=dict(
-            torch=str(torch.__version__), cuda=torch.version.cuda, gpu=torch.cuda.get_device_name(),
-            packages={p: version(p) for p in ("timm", "numpy", "torchvision", "safetensors",
-                                               "pillow", "matplotlib")},
+            torch=str(torch.__version__),
+            cuda=torch.version.cuda,
+            gpu=torch.cuda.get_device_name(),
+            packages={
+                p: version(p)
+                for p in ("timm", "numpy", "torchvision", "safetensors", "pillow", "matplotlib")
+            },
         ),
     )
 
@@ -238,6 +254,21 @@ def smoke(models, pins, cfg):
         if isinstance(model, EmotiEff):
             _, raw = model.engine.predict_emotions(crops(batch), logits=False)
             np.testing.assert_allclose(raw, p["fer"], atol=2e-6)
+        if isinstance(model, Poster):
+            from torchvision import transforms as T
+
+            # The official main.py ImageFolder test transform and forward.
+            transform = T.Compose(
+                [
+                    T.Resize((224, 224)),
+                    T.ToTensor(),
+                    T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+                ]
+            )
+            tensor = torch.stack([transform(Image.fromarray(x)) for x in crops(batch)])
+            with torch.inference_mode():
+                raw = model.model(tensor.to(model.device)).softmax(1).cpu().numpy()
+            np.testing.assert_allclose(raw[:, [6, 5, 4, 1, 0, 2, 3]], p["fer"], atol=2e-6)
         if isinstance(model, PyFeat):
             out = model.engine(model.chips(batch))
             np.testing.assert_allclose(out.emotion[:, [6, 5, 4, 1, 0, 2, 3]], p["fer"], atol=2e-6)
@@ -322,12 +353,15 @@ def phase_one(models, cfg, fer, pins, lock):
                 np.testing.assert_array_equal(
                     old["original_probabilities"].argmax(1), p[name + "_fer"].argmax(1)
                 )
-    for name, ckpt in (("scratch", "scratch_r18_cbam_regularized_v2"),
-                       ("pretrained", "pretrained_r34_imagenet_v1")):
+    for name, ckpt in (
+        ("scratch", "scratch_r18_cbam_regularized_v2"),
+        ("pretrained", "pretrained_r34_imagenet_v1"),
+    ):
         if name in models:
             historical = read(Path(f"outputs/reports/fer/{ckpt}_test.json"))
-            np.testing.assert_array_equal(historical["confusion_matrix"],
-                                          scores[name]["confusion_matrix"])
+            np.testing.assert_array_equal(
+                historical["confusion_matrix"], scores[name]["confusion_matrix"]
+            )
     return dict(lock=lock, fer=scores, pins=original_report(p, list(models), REPORT))
 
 
