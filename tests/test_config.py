@@ -73,6 +73,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_full_rgb_input.yaml": "cgan",
     "configs/anonymizer/cgan_full_rgb_gated_skips.yaml": "cgan",
     "configs/anonymizer/controlnet_organs512.yaml": "controlnet",
+    "configs/eval/joint_controlnet_organs512_subset384.yaml": "joint_eval",
     "configs/eval/joint_controlnet_organs512.yaml": "joint_eval",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
