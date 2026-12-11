@@ -15,6 +15,7 @@ RuntimeConfigKind = Literal[
     "face_geometry",
     "joint_eval",
     "quality_eval",
+    "external_eval",
     "latency_benchmark",
     "cgan",
     "controlnet",
@@ -1110,6 +1111,31 @@ def _validate_controlnet(config: dict[str, Any]) -> None:
         raise ValueError("controlnet.output.png_compress_level must be within [0, 9]")
 
 
+def _validate_external_eval(config: dict[str, Any]) -> None:
+    _exact_keys(config, {"workers", "evaluators", "joint_configs"}, "external_eval")
+    _positive_integer(config["workers"], "workers", allow_zero=True)
+    models = _mapping(config["evaluators"], "evaluators")
+    if not models:
+        raise ValueError("At least one evaluator is required")
+    for name, spec in models.items():
+        _choice(name, {"scratch", "pretrained", "emotieff", "pyfeat"}, "evaluator")
+        required = {"checkpoint", "sha256"}
+        if name in {"scratch", "pretrained"}:
+            required.add("config")
+        spec = _exact_keys(spec, required | {"batch_size"}, name)
+        _positive_integer(spec["batch_size"], name + ".batch_size")
+        for key in required:
+            if not isinstance(spec[key], str) or not spec[key].strip():
+                raise ValueError(f"{name}.{key} must be a nonempty string")
+        if not re.fullmatch(r"[a-f0-9]{64}", spec["sha256"]):
+            raise ValueError(f"Invalid {name} checkpoint SHA256")
+    sources = config["joint_configs"]
+    if (not isinstance(sources, list) or not sources
+            or not all(isinstance(p, str) and p.endswith(".yaml") for p in sources)
+            or len(set(sources)) != len(sources)):
+        raise ValueError("joint_configs must list unique YAML paths")
+
+
 _VALIDATORS = {
     "data": _validate_data,
     "face_id": _validate_face_id,
@@ -1117,6 +1143,7 @@ _VALIDATORS = {
     "baseline": _validate_baseline,
     "face_geometry": _validate_face_geometry,
     "joint_eval": _validate_joint_eval,
+    "external_eval": _validate_external_eval,
     "quality_eval": _validate_quality_eval,
     "latency_benchmark": _validate_latency_benchmark,
     "cgan": _validate_cgan,
