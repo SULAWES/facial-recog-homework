@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
-from facial_recog.datasets.manifest import ImageRecord, read_manifest
+from facial_recog.datasets.manifest import ImageRecord, read_manifest, selected_indices
 from facial_recog.datasets.transforms import align_five_points, as_rgb_array, clahe_gray, clip_box
 from facial_recog.evaluation.classification import verification_scores
 from facial_recog.evaluation.joint import (
@@ -299,6 +299,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         str(data_config["missing_geometry"]),  # type: ignore[arg-type]
         args.limit,
     )
+    if selection := getattr(args, "selection", None):
+        indices = selected_indices(project_path(selection, root), records)
+        records = [records[i] for i in indices]
     canvas_size = tuple(int(value) for value in data_config["canvas_size"])
     models_config = config["models"]
     identity_runtime = models_config["identity"]
@@ -541,7 +544,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", default="configs/eval/joint_pareto.yaml")
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    parser.add_argument("--limit", type=int, default=None)
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--limit", type=int, default=None)
+    subset.add_argument("--selection", help="Ordered JSON subset with full_index and input paths")
     parser.add_argument("--predictions", default=None, help="Save per-image evaluation arrays")
     return parser.parse_args()
 

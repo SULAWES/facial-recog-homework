@@ -54,3 +54,33 @@ def test_organs512_refuses_reordered_seed_pair(monkeypatch):
     new["seed"] += 1
     with pytest.raises(ValueError, match="setting: seed"):
         check_pair(old, new, paths)
+
+
+def test_subset384_uses_population_weights_inside_each_original_class(monkeypatch):
+    folder = Path(__file__).resolve().parents[1] / "scripts/eval/external"
+    monkeypatch.syspath_prepend(str(folder))
+    metrics = runpy.run_path(str(folder / "controlnet_subset384.py"))["metrics"]
+    y = np.array([0, 0, 1, 2, 3, 4, 5, 6])
+    pred = np.eye(7)[[0, 1, 1, 2, 3, 4, 5, 6]]
+    weights = np.array([3, 1, 1, 1, 1, 1, 1, 1])
+    cosines = np.array([0.5, 0, 0, 0, 0, 0, 0, 0])
+    row = metrics({"m": y}, {"m_fer": pred}, cosines, 0.5, weights)
+    np.testing.assert_allclose([row["tar"], row["m"]], [0.3, (6 + .75)/7])
+
+
+def test_selected_indices_use_full_geometry_valid_order(tmp_path):
+    import json
+
+    import pytest
+
+    from facial_recog.datasets.manifest import ImageRecord, selected_indices
+
+    records = [ImageRecord(f"{i}.jpg", "val", i, str(i)) for i in range(10)]
+    path = tmp_path / "selection.json"
+    items = [dict(input=records[i].path, full_index=i) for i in (3, 7)]
+    path.write_text(json.dumps({"items": items}))
+    assert selected_indices(path, records) == [3, 7]
+    items[1]["full_index"] = 5
+    path.write_text(json.dumps({"items": items}))
+    with pytest.raises(ValueError, match="paths"):
+        selected_indices(path, records)

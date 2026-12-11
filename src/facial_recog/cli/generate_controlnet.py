@@ -14,6 +14,7 @@ from tqdm import tqdm
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import seed_everything, write_json
 from facial_recog.datasets.anonymizer import AnonymizationDataset
+from facial_recog.datasets.manifest import selected_indices
 from facial_recog.datasets.transforms import save_png
 from facial_recog.models.anonymizer.cgan import compose_inner_face
 from facial_recog.models.anonymizer.controlnet import (
@@ -50,10 +51,15 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         ),
         limit=args.limit,
     )
+    selection = getattr(args, "selection", None)
+    indices = (
+        selected_indices(project_path(selection, root), dataset.records)
+        if selection else range(len(dataset))
+    )
     loader = DataLoader(
         dataset,
         batch_size=args.batch_size,
-        shuffle=False,
+        sampler=indices,
         num_workers=args.workers,
         pin_memory=device.type == "cuda",
         persistent_workers=args.workers > 0,
@@ -110,9 +116,10 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             soft_mask = batch["soft_mask"].to(device, non_blocking=True)
             contour = batch["contour"].to(device, non_blocking=True)
             paths = list(batch["path"])
+            full_indices = indices[sample_offset : sample_offset + len(original)]
             generators = [
-                torch.Generator(device=device.type).manual_seed(seed + sample_offset + index)
-                for index in range(len(original))
+                torch.Generator(device=device.type).manual_seed(seed + full_index)
+                for full_index in full_indices
             ]
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
@@ -135,7 +142,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             latency_ms = (time.perf_counter() - started) * 1000.0 / len(original)
             images = final.clamp(0.0, 1.0).mul(255).round().byte().cpu()
             images = images.permute(0, 2, 3, 1).numpy()
-            for path_value, image in zip(paths, images, strict=True):
+            for path_value, image, full_index in zip(paths, images, full_indices, strict=True):
                 relative = Path(path_value).with_suffix(".png")
                 save_png(
                     image,
@@ -145,6 +152,8 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
                 items.append(
                     {
                         "input": path_value,
+                        "full_index": full_index,
+                        "seed": seed + full_index,
                         "output": relative.as_posix(),
                         "status": "ok",
                         "latency_ms": latency_ms,
@@ -166,7 +175,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             "canvas_size": [int(value) for value in data["canvas_size"]],
             "condition_mode": data.get("condition_mode", "contour"),
             "diffusion_size": [int(value) for value in data["diffusion_size"]],
-            "selected_count": len(dataset),
+            "selected_count": len(indices),
             "count": len(items),
             "skipped_missing_geometry": dataset.missing_geometry_count,
             "mean_latency_ms": sum(latencies) / len(latencies),
@@ -217,7 +226,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--conditioning-scale", type=float, default=None)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--limit", type=int, default=None)
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--limit", type=int, default=None)
+    subset.add_argument("--selection", help="Ordered JSON subset with full_index and input paths")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args()

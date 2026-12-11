@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,3 +45,15 @@ def read_manifest(path: str | Path, split: str | None = None) -> list[ImageRecor
     if split is not None:
         records = [record for record in records if record.split == split]
     return records
+
+def selected_indices(path: Path, records: list[ImageRecord]) -> list[int]:
+    """Resolve an ordered subset against its full geometry-valid manifest."""
+    items = json.loads(path.read_text())["items"]
+    indices = [item["full_index"] for item in items]
+    if not indices or any(type(i) is not int or not 0 <= i < len(records) for i in indices):
+        raise ValueError("Invalid full-manifest indices")
+    if indices != sorted(set(indices)):
+        raise ValueError("Selection must use unique indices in full-manifest order")
+    if any(records[i].path != item["input"] for i, item in zip(indices, items, strict=True)):
+        raise ValueError("Selection paths no longer match full-manifest indices")
+    return indices
