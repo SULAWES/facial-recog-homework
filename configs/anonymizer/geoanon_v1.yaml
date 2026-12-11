@@ -1,0 +1,11 @@
+backend: geoanon
+asset_root: /root/autodl-tmp/geoanon
+base_model: checkpoints/external/sd-v1-5
+proxy_bank: data/processed/geoanon_v1/proxies
+geometry_cache: data/processed/geoanon_v1/d3dfr
+proxy_count: 32
+seed: 42
+steps: 25
+guidance_scale: 5.0
+dilation_px: 8
+feather_px: 8
