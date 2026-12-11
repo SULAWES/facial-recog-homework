@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
+from facial_recog.datasets.generation_manifest import successful_paths
 from facial_recog.datasets.manifest import ImageRecord, read_manifest, selected_indices
 from facial_recog.datasets.transforms import align_five_points, as_rgb_array, clahe_gray, clip_box
 from facial_recog.evaluation.classification import verification_scores
@@ -170,12 +171,11 @@ def _validate_run(
             f"Run {run_root.name} canvas {manifest.get('canvas_size')} does not match "
             f"{canvas_size}"
         )
-    successful = {
-        item["input"]
-        for item in manifest["items"]
-        if item["status"] == "ok" and item["mask_source"] == "cached_inner_face_mask"
-    }
+    successful = successful_paths(manifest, run_root)
     expected = {record.path for record in records}
+    if manifest.get("method") == "geoanon" and require_exact_subset:
+        if [i["input"] for i in manifest["items"]] != [r.path for r in records]:
+            raise ValueError("GeoAnon sample order differs from expected records")
     subset_mismatch = successful != expected if require_exact_subset else not expected <= successful
     if subset_mismatch:
         missing = sorted(expected - successful)[:5]

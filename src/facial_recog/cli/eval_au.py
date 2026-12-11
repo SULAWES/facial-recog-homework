@@ -15,6 +15,7 @@ from facial_recog.cli.eval_joint import _validate_run
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.anonymizer import AnonymizationDataset
+from facial_recog.datasets.manifest import selected_indices
 from facial_recog.models.anonymizer.au import AU_ORDER, LibreFaceAUTeacher
 
 
@@ -61,6 +62,9 @@ def evaluate(args: argparse.Namespace) -> dict:
         include_au_geometry=True,
         limit=args.limit,
     )
+    if selection := getattr(args, "selection", None):
+        indices = selected_indices(project_path(selection, root), dataset.records)
+        dataset.records = [dataset.records[i] for i in indices]
     runs = config["anonymized"]["runs"]
     image_root = project_path(config["anonymized"]["root"], root)
     for run in runs:
@@ -84,6 +88,8 @@ def evaluate(args: argparse.Namespace) -> dict:
             raise ValueError("AU reference arrays hash mismatch")
         with np.load(reference_path, allow_pickle=False) as source:
             reference = (source["paths"].copy(), source["target_au"].copy())
+            if selection:
+                reference = (reference[0][indices], reference[1][indices])
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False,
                         num_workers=args.workers, pin_memory=device.type == "cuda")
     paths, targets = [], []
@@ -147,7 +153,9 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--reference-report", default=None)
     parser.add_argument("--reference-arrays", default=None)
-    parser.add_argument("--limit", type=int, default=None)
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--limit", type=int, default=None)
+    subset.add_argument("--selection", help="Ordered subset of the geometry-valid split")
     parser.add_argument("--batch-size", type=int, default=96)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--device", default="cuda")

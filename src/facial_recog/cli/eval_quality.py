@@ -13,6 +13,7 @@ from PIL import Image
 from facial_recog.cli.cache_face_geometry import cache_geometry
 from facial_recog.core.config import load_runtime_config, project_path
 from facial_recog.core.utils import write_json
+from facial_recog.datasets.generation_manifest import successful_paths
 from facial_recog.datasets.manifest import ImageRecord, read_manifest
 from facial_recog.datasets.transforms import save_png
 from facial_recog.preprocessing.face_geometry import load_geometry, source_image_to_canvas
@@ -97,11 +98,7 @@ def _validate_run(
     if tuple(manifest.get("canvas_size", ())) != canvas_size:
         raise ValueError(f"Run canvas does not match {canvas_size}: {run_root}")
     expected = {record.path for record in records}
-    successful = {
-        str(item["input"])
-        for item in manifest["items"]
-        if item.get("status") == "ok" and item.get("mask_source") == "cached_inner_face_mask"
-    }
+    successful = successful_paths(manifest, run_root)
     if successful != expected:
         raise ValueError(
             f"Run sample set mismatch: {run_root}; "
@@ -243,7 +240,11 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     run_results: list[dict[str, Any]] = []
     for run_config in config["runs"]:
         run_root = project_path(run_config["root"], root)
-        _validate_run(run_root, records, canvas_size)
+        manifest = _validate_run(run_root, records, canvas_size)
+        if "geoanon" in (manifest.get("method"), run_config["method"]) and (
+            manifest.get("method"), manifest.get("strength")
+        ) != (run_config["method"], run_config["strength"]):
+            raise ValueError("Quality evaluation disagrees with GeoAnon manifest")
         print(f"quality run={run_config['name']}: Clean-FID")
         candidate_statistics = _fid_folder_statistics(
             run_root,

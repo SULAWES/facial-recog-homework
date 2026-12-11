@@ -1,0 +1,29 @@
+{
+  "adapter": {
+    "repo": "FaceAdapter/FaceAdapter",
+    "revision": "8b400d3774aec840910933255c28dc4e8eabdbcf",
+    "files": {
+      "controlnet/config.json": "6aa650b830099a72f022383f8704deb3ed23482d",
+      "controlnet/diffusion_pytorch_model.safetensors": "804a9ada677cac97f12eb2651fe226ab4c92ab6d025c893482e4a29a19d0f609",
+      "net_id2token.pth": "5167d894e592b94f518e4465da233397737047ee5cb8424a22bddec54029f9a7",
+      "net_image2token.pth": "07ffcd587de77a34924da6e3532d83ec5e96fc8af8735355fd25e3debb750e96",
+      "pretrained_unet/config.json": "5d2a0994cb83c43bbd69d8d25712794496353710",
+      "pretrained_unet/diffusion_pytorch_model.safetensors": "e9d196563bfa563d70eca3357e8df5ab6242178f8990510699e5b81f87700ed7",
+      "third_party/79999_iter.pth": "468e13ca13a9b43cc0881a9f99083a430e9c0a38abd935431d1c28ee94b26567",
+      "third_party/BFM_model_front.mat": "a9f127eb18c3d022acbdbfcf1b6b353d01a6e01785d675a67cc31a3826a5be0f",
+      "third_party/d3dfr_res50_nofc.pth": "52c54b90304a06c16b6813910c26faff1a907d4f8bd69a71ad4ecff43b41a090",
+      "third_party/insightface_glint360k.pth": "5f631718e783448b41631e15073bdc622eaeef56509bbad4e5085f23bd32db83",
+      "third_party/resnet18-5c106cde.pth": "5c106cde386e87d4033832f2996f5493238eda96ccf559d1d62760c4de0613f8",
+      "vision_encoder/config.json": "0f37235669ca5e443973e2f340877132a56e9150",
+      "vision_encoder/pytorch_model.bin": "6b7445201beeb55edb415ed542c3ddfebd020e5ad0cce31930239a92313b7771"
+    }
+  },
+  "vae": {
+    "repo": "stabilityai/sd-vae-ft-mse",
+    "revision": "31f26fdeee1355a5c34592e401dd41e45d25a493",
+    "files": {
+      "config.json": "0db26717579be63eb0ddbf15b43faa43700dfe5a",
+      "diffusion_pytorch_model.safetensors": "a1d993488569e928462932c8c38a0760b874d166399b14414135bd9c42df5815"
+    }
+  }
+}

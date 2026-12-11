@@ -1,0 +1,12 @@
+# Overlay on the frozen compute host's PyTorch and torchvision.
+diffusers==0.26.0
+transformers==4.37.1
+huggingface-hub==0.25.2
+accelerate==0.30.1
+tokenizers==0.15.2
+numpy==1.26.4
+ninja
+scipy==1.15.3
+opencv-python-headless==4.11.0.86
+pandas==2.2.3
+click==8.1.8

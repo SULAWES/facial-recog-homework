@@ -19,6 +19,7 @@ RuntimeConfigKind = Literal[
     "latency_benchmark",
     "cgan",
     "controlnet",
+    "geoanon",
 ]
 
 
@@ -527,12 +528,14 @@ def _validate_quality_eval(config: dict[str, Any]) -> None:
             raise ValueError(f"quality_eval.runs[{index}].name must be a non-empty string")
         names.append(run["name"])
         _choice(
-            run["method"], {"gaussian", "mosaic", "cgan", "controlnet"},
+            run["method"], {"gaussian", "mosaic", "cgan", "controlnet", "geoanon"},
             f"quality_eval.runs[{index}].method",
         )
-        _positive(
+        strength = _positive(
             run["strength"], f"quality_eval.runs[{index}].strength", allow_zero=True
         )
+        if run["method"] == "geoanon" and strength != 1:
+            raise ValueError("GeoAnon requires full replacement strength=1")
     if len(set(names)) != len(names):
         raise ValueError("quality_eval.runs names must not contain duplicates")
     _exact_keys(config["output"], {"report", "table"}, "quality_eval.output")
@@ -1121,6 +1124,23 @@ def _validate_controlnet(config: dict[str, Any]) -> None:
         raise ValueError("controlnet.output.png_compress_level must be within [0, 9]")
 
 
+def _validate_geoanon(config: dict[str, Any]) -> None:
+    paths = {"asset_root", "base_model", "proxy_bank", "geometry_cache"}
+    _exact_keys(config, paths | {"backend", "proxy_count", "seed", "steps", "guidance_scale",
+                                 "dilation_px", "feather_px"}, "geoanon")
+    _choice(config["backend"], {"geoanon"}, "geoanon.backend")
+    for key in paths:
+        if not isinstance(config[key], str) or not config[key].strip():
+            raise ValueError(f"geoanon.{key} must be a path")
+    for key in ("proxy_count", "steps", "dilation_px", "feather_px", "seed"):
+        _positive_integer(config[key], f"geoanon.{key}", allow_zero=key == "seed")
+    if not 32 <= config["proxy_count"] <= 64 or config["seed"] > 2**32 - 1024:
+        raise ValueError("Invalid GeoAnon proxy bank size or seed")
+    scale = _positive(config["guidance_scale"], "geoanon.guidance_scale")
+    if not math.isfinite(scale) or scale <= 1:
+        raise ValueError("GeoAnon requires classifier-free guidance > 1")
+
+
 def _validate_external_eval(config: dict[str, Any]) -> None:
     _exact_keys(config, {"workers", "evaluators", "joint_configs"}, "external_eval")
     _positive_integer(config["workers"], "workers", allow_zero=True)
@@ -1161,6 +1181,7 @@ _VALIDATORS = {
     "latency_benchmark": _validate_latency_benchmark,
     "cgan": _validate_cgan,
     "controlnet": _validate_controlnet,
+    "geoanon": _validate_geoanon,
 }
 
 
