@@ -354,3 +354,5 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 远端完整 314 项 pytest 通过（仅已有 AnyIO 弃用警告）。开始独立 batch=8 的七组 GPU 冒烟，检查默认路径像素复现及六个配置实际生效。
 
 - 七组冒烟通过，共 56 张 PNG：默认配置前八张与旧 0.80 逐像素一致，六组变体各 8/8 张发生变化。峰值 allocated/reserved 为 3.794/4.938 GiB，无 OOM。准备固定代码、配置和协议后启动独立正式队列。
+
+- 09:08:52 +08:00 以 `f9c591e` 在 `m2_controlnet_sampling` screen 启动正式六组实验。启动时本地/远端 HEAD 一致、远端工作树干净；独立日志 `outputs/logs/controlnet_sampling.log`，进程记录在 `outputs/reports/val/controlnet_sampling/`。先完成预检，再逐组生成/联合/AU，最后统一质量和完整性审计。
