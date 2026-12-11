@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -87,6 +88,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         guidance_scale=float(sampling["guidance_scale"]),
         conditioning_scale=conditioning_scale,
         eta=float(sampling["eta"]),
+        control_guidance_end=float(sampling.get("control_guidance_end", 1.0)),
     )
     strengths = args.strengths or [float(value) for value in sampling["strengths"]]
     if any(value < 0 or value > 1 for value in strengths):
@@ -173,6 +175,13 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             "precision": str(config["precision"]),
             "scheduler": str(sampling["scheduler"]),
             "guidance_scale": float(sampling["guidance_scale"]),
+            "prompt": str(model["prompt"]),
+            "negative_prompt": str(model["negative_prompt"]),
+            "control_guidance_start": 0.0,
+            "control_guidance_end": float(sampling.get("control_guidance_end", 1.0)),
+            "config_sha256": hashlib.sha256(
+                project_path(args.config, root).read_bytes()
+            ).hexdigest(),
             "eta": float(sampling["eta"]),
             "composition": composition,
             "controlnet_conditioning_scale": conditioning_scale,

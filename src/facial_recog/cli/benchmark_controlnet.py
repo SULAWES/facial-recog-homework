@@ -114,6 +114,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         guidance_scale=float(sampling["guidance_scale"]),
         conditioning_scale=conditioning_scale,
         eta=float(sampling["eta"]),
+        control_guidance_end=float(sampling.get("control_guidance_end", 1.0)),
     )
     compression = int(config["output"]["png_compress_level"])
 

@@ -107,7 +107,12 @@ class ControlNetInpainter:
         guidance_scale: float,
         conditioning_scale: float,
         eta: float,
+        control_guidance_end: float = 1.0,
     ) -> None:
+        if (isinstance(control_guidance_end, bool)
+                or not isinstance(control_guidance_end, (int, float))
+                or not 0 < control_guidance_end <= 1):
+            raise ValueError("control_guidance_end must be within (0, 1]")
         try:
             from diffusers import (
                 ControlNetModel,
@@ -148,6 +153,7 @@ class ControlNetInpainter:
         self.guidance_scale = guidance_scale
         self.conditioning_scale = conditioning_scale
         self.eta = eta
+        self.control_guidance_end = float(control_guidance_end)
 
     @torch.inference_mode()
     def generate(
@@ -178,6 +184,8 @@ class ControlNetInpainter:
             num_inference_steps=self.num_inference_steps,
             guidance_scale=self.guidance_scale,
             controlnet_conditioning_scale=self.conditioning_scale,
+            control_guidance_start=0.0,
+            control_guidance_end=self.control_guidance_end,
             eta=self.eta,
             generator=generators,
             output_type="pt",

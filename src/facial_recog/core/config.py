@@ -1054,9 +1054,13 @@ def _validate_controlnet(config: dict[str, Any]) -> None:
             "controlnet_conditioning_scale",
             "eta",
             "strengths",
-        },
+        } | ({"control_guidance_end"} if "control_guidance_end" in config["sampling"] else set()),
         "controlnet.sampling",
     )
+    control_end = sampling.get("control_guidance_end", 1.0)
+    if (isinstance(control_end, bool) or not isinstance(control_end, (int, float))
+            or not math.isfinite(control_end) or not 0 < control_end <= 1):
+        raise ValueError("controlnet.sampling.control_guidance_end must be within (0, 1]")
     _choice(sampling["scheduler"], {"ddim"}, "controlnet.sampling.scheduler")
     _positive_integer(
         sampling["num_inference_steps"], "controlnet.sampling.num_inference_steps"

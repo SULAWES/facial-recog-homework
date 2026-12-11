@@ -8,6 +8,20 @@ from facial_recog.core.config import load_runtime_config, load_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
+    "configs/anonymizer/controlnet_sampling_negative.yaml": "controlnet",
+    "configs/eval/joint_controlnet_sampling_negative.yaml": "joint_eval",
+    "configs/anonymizer/controlnet_sampling_prompt_negative.yaml": "controlnet",
+    "configs/eval/joint_controlnet_sampling_prompt_negative.yaml": "joint_eval",
+    "configs/anonymizer/controlnet_sampling_cfg2.yaml": "controlnet",
+    "configs/eval/joint_controlnet_sampling_cfg2.yaml": "joint_eval",
+    "configs/anonymizer/controlnet_sampling_cfg4p5.yaml": "controlnet",
+    "configs/eval/joint_controlnet_sampling_cfg4p5.yaml": "joint_eval",
+    "configs/anonymizer/controlnet_sampling_end0p75.yaml": "controlnet",
+    "configs/eval/joint_controlnet_sampling_end0p75.yaml": "joint_eval",
+    "configs/anonymizer/controlnet_sampling_align_color.yaml": "controlnet",
+    "configs/eval/joint_controlnet_sampling_align_color.yaml": "joint_eval",
+    "configs/eval/quality_controlnet_sampling.yaml": "quality_eval",
+
     "configs/eval/joint_controlnet_val_dense_band.yaml": "joint_eval",
     "configs/eval/quality_controlnet_val_dense_band.yaml": "quality_eval",
     "configs/eval/joint_controlnet_val_baseline.yaml": "joint_eval",
@@ -104,6 +118,42 @@ def test_runtime_configs_have_no_unknown_or_missing_fields(path: str, kind: str)
 def test_every_runtime_yaml_has_an_explicit_schema() -> None:
     discovered = {path.relative_to(ROOT).as_posix() for path in (ROOT / "configs").rglob("*.yaml")}
     assert discovered == set(RUNTIME_CONFIGS)
+
+
+@pytest.mark.parametrize("end", [0, -0.1, 1.1, float("nan"), float("inf"), True, "0.75"])
+def test_controlnet_rejects_invalid_control_guidance_end(tmp_path, end):
+    config = load_yaml(ROOT / "configs/anonymizer/controlnet_v1.yaml")
+    config["sampling"]["control_guidance_end"] = end
+    path = tmp_path / "invalid_control_end.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="control_guidance_end"):
+        load_runtime_config(path, "controlnet")
+
+
+def test_controlnet_sampling_ablation_changes_are_isolated():
+    prefix = ROOT / "configs/anonymizer"
+    base = load_runtime_config(prefix / "controlnet_v1.yaml", "controlnet")
+    variants = {name: load_runtime_config(prefix / f"controlnet_sampling_{name}.yaml",
+                                          "controlnet")
+                for name in ("negative", "prompt_negative", "cfg2", "cfg4p5",
+                             "end0p75", "align_color")}
+    for c in variants.values():
+        for section in ("data", "training", "optimizer"):
+            assert c[section] == base[section]
+        assert c["sampling"]["strengths"] == [.8]
+        assert c["seed"] == base["seed"]
+    assert variants["negative"]["model"]["prompt"] == base["model"]["prompt"]
+    assert variants["prompt_negative"]["model"]["negative_prompt"] == (
+        variants["negative"]["model"]["negative_prompt"])
+    for name, cfg in (("cfg2", 2), ("cfg4p5", 4.5)):
+        assert variants[name]["model"] == variants["prompt_negative"]["model"]
+        expected = dict(variants["prompt_negative"]["sampling"], guidance_scale=cfg)
+        assert variants[name]["sampling"] == expected
+    for name in ("end0p75", "align_color"):
+        assert variants[name]["model"] == base["model"]
+    assert variants["end0p75"]["composition"] == base["composition"]
+    assert variants["align_color"]["sampling"]["control_guidance_end"] == 1
+    assert variants["align_color"]["composition"] == dict(base["composition"], align_color=True)
 
 
 def test_runtime_config_rejects_unknown_fields(tmp_path: Path) -> None:

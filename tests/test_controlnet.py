@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
+import pytest
 import torch
 
 from facial_recog.models.anonymizer.controlnet import (
+    ControlNetInpainter,
     decode_vae_latents,
     encode_vae_latents,
     prepare_control_image,
@@ -82,3 +87,50 @@ def test_vae_helpers_apply_stable_diffusion_scaling_factor() -> None:
     assert vae.decoded is not None
     assert torch.all(vae.decoded == 1.0)
     assert torch.equal(decoded, vae.decoded)
+
+
+@pytest.mark.parametrize("end", [1.0, 0.75])
+def test_inpainter_forwards_prompt_cfg_and_control_window(monkeypatch, end):
+    calls = []
+
+    class Pipeline:
+        scheduler = SimpleNamespace(config={})
+
+        def to(self, device):
+            return self
+
+        def set_progress_bar_config(self, **kwargs):
+            pass
+
+        def __call__(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(images=kwargs["image"])
+
+    pipeline = Pipeline()
+    monkeypatch.setitem(sys.modules, "diffusers", SimpleNamespace(
+        ControlNetModel=SimpleNamespace(from_pretrained=lambda *a, **k: object()),
+        DDIMScheduler=SimpleNamespace(from_config=lambda *a, **k: object()),
+        StableDiffusionControlNetInpaintPipeline=SimpleNamespace(
+            from_pretrained=lambda *a, **k: pipeline),
+    ))
+    runtime = ControlNetInpainter(
+        "unused", "unused", device=torch.device("cpu"), dtype=torch.float32,
+        prompt="portrait", negative_prompt="artifacts", diffusion_size=(16, 16),
+        num_inference_steps=20, guidance_scale=4.5, conditioning_scale=1.0, eta=0,
+        **({"control_guidance_end": end} if end != 1 else {}),
+    )
+    original = torch.rand(2, 3, 16, 16)
+    mask = torch.ones(2, 1, 16, 16)
+    generators = [torch.Generator().manual_seed(42+i) for i in range(2)]
+    result = runtime.generate(original, mask, mask, strength=.8, generators=generators)
+    assert torch.equal(result, original)
+    call = calls[0]
+    assert call["prompt"] == ["portrait"]*2
+    assert call["negative_prompt"] == ["artifacts"]*2
+    assert call["guidance_scale"] == 4.5
+    assert call["control_guidance_start"] == 0
+    assert call["control_guidance_end"] == end
+    assert call["generator"] is generators
+    assert torch.equal(runtime.generate(original, mask, mask, strength=0,
+                                        generators=generators), original)
+    assert len(calls) == 1
