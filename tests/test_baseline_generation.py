@@ -116,3 +116,13 @@ def test_baseline_config_expands_all_declared_strengths() -> None:
     ]
     assert _run_name("gaussian", 11) == "gaussian_sigma11"
     assert _run_name("mosaic", 16) == "mosaic_block16"
+
+def test_independent_backend_is_excluded_from_signal_baselines(monkeypatch):
+    import sys
+
+    from facial_recog.cli.generate_baseline import parse_args
+
+    monkeypatch.setattr(sys, "argv", ["fr-generate-baseline", "--method", "geoanon"])
+    with pytest.raises(SystemExit) as error:
+        parse_args()
+    assert error.value.code == 2

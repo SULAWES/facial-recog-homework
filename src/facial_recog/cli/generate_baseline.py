@@ -15,6 +15,7 @@ from facial_recog.datasets.transforms import resize_rgb, save_png
 from facial_recog.models.anonymizer import baselines as _registered_baselines  # noqa: F401
 from facial_recog.preprocessing.face_geometry import load_geometry, source_image_to_canvas
 
+BASELINE_METHODS = ("gaussian", "mosaic")
 MissingGeometry = Literal["error", "skip", "fallback"]
 
 
@@ -89,6 +90,8 @@ def generate(
     canvas_width, canvas_height = canvas_size
     if canvas_width <= 0 or canvas_height <= 0:
         raise ValueError("canvas_size dimensions must be positive")
+    if method not in BASELINE_METHODS:
+        raise ValueError(f"Unsupported baseline method: {method}")
     anonymizer = ANONYMIZERS.build(
         method,
         feather_radius=feather_radius,
@@ -187,7 +190,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--input", default=None)
     parser.add_argument("--output", default=None)
-    parser.add_argument("--method", choices=ANONYMIZERS.names(), default=None)
+    parser.add_argument("--method", choices=BASELINE_METHODS, default=None)
     parser.add_argument("--strength", type=float, default=None)
     parser.add_argument("--manifest", default=None, help="Dataset splits.csv")
     parser.add_argument("--geometry-root", default=None, help="Per-image NPZ geometry root")
