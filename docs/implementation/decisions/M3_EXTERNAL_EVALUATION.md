@@ -17,6 +17,10 @@ POSTER++ 的 `main.py` 使用 `ImageFolder`，checkpoint 未内嵌类别名；�
 
 Py-Feat 模型卡写的是中心裁剪；所固定源码的 `Detectorv2` 调用 `extract_face_square_pad_torch`，`MultitaskModel.preprocess` 对全 chip 做 resize。评测遵循这两个官方函数，关闭 AMP 与 compile。通过 checkpoint 提供的 `emotion_names` 和 `au_names` 验证语义。模型卡对 DISFA+ 的 AU 出现判定使用预测阈值 0.5；本实验沿用该判定报告状态一致性。AU20 的外部验证很弱，AU06/15 也要谨慎。[模型卡及许可](https://huggingface.co/py-feat/face_multitask_v2/tree/d710b6f48edfed379ba422953ee2f123e250e698) · [推理源码](https://github.com/cosanlab/py-feat/blob/4ebb4ecade769d02e962d18c5e6704f01045d931/feat/multitask/inference.py) · [检测与裁块](https://github.com/cosanlab/py-feat/blob/4ebb4ecade769d02e962d18c5e6704f01045d931/feat/detector_v2.py)
 
+v28 来源登记把 MediaPipe/img2pose 列为几何蒸馏教师，LibreFace 出现在公开基准的比较列。本项目调用的是 v28 的 AU 概率头。两套 AU 输出可作独立模型交叉核验；共享 DISFA、人脸几何来源和相关人群仍会产生相关误差。[v28 来源登记](https://github.com/cosanlab/py-feat/blob/4ebb4ecade769d02e962d18c5e6704f01045d931/LICENSES/PYFEAT-V2.md)
+
+工具箱论文描述检测、AUs 和类别预测多来源验证的方法；v28 的具体实现和数据范围以该 checkpoint 的实现与模型卡为准。[Py-Feat 方法论文](https://doi.org/10.1007/s42761-023-00191-4)
+
 ## 配对、资产和统计量
 
 - 只取 `splits.csv` 的 Pins Val。缺几何的原图逐路径登记；成功 manifest 必须覆盖完全相同的路径集合，输出须是对应无损 PNG、缓存内脸 mask、256×256 几何画布。按划分清单重排，在原图上将缓存源坐标映射到画布并锁定框，所有强度和匿名方法重复使用相同框。Py-Feat 的扩框在两边固定使用。FER Test 已是小型脸部裁块，整图作输入框。该合同衡量固定几何的表情效用；端到端检测失败率是另一项实验。
@@ -27,3 +31,11 @@ Py-Feat 模型卡写的是中心裁剪；所固定源码的 `Detectorv2` 调用 
 - AU 按全部 20 个及逐 AU 报概率差的 MAE、RMSE、有符号均差、Pearson 与二值状态一致性；与 LibreFace 的 12 个交集只比较同图、同档方向。VA 单列 MAE、RMSE、Pearson 与 Lin CCC。常量导致的未定义系数保留空值。
 - 方法比较同时看历史 M1 Top-1 / TAR 和 ECR / Macro-ECR。同一配置内部考察强度；六个 0.80 消融是平行比较。接近隐私水平的锚点沿用既有文档的 v6 0.5 对 ControlNet 基线 0.80 及 CFG4.5，不能把相同数值的 alpha 与 strength 当成相同匿名程度。
 - 仅在上述验证完成后启用 Val 匿名图评分。Pins Test 另行决策。没有新增训练或生成步骤。
+
+## 验证中修正的两处实现
+
+POSTER++ 的作者主权重将训练记录器随模型存为 pickle，需要原类定义和绘图默认参数的导入。暂存脚本从固定版本的 `main.py` 取这两个类。FER Train 核查按现有清单顺序取各类前 100 张，七类对角正确数分别为 52、56、37、77、66、59、58，每行最多的预测均为对应类。这个探针仅核实映射，正式准确率另取完整 FER Test。
+
+第一版归一化在 GPU 上执行，Pins 原图出现 1/2,604 张 scratch Top-1 翻转。历史 posterior 在该图的 fear/surprise 为 0.340012/0.340418，初版为 0.340323/0.340131。直接对历史 Dataset 的首个 256 张 batch 核对，锁定框、灰度像素及 CPU 归一化张量一致；恢复 CPU 先除以 127.5 再减 1，两套自研 M3 在该 batch 对历史输出最大差均为 0。外部模型使用各自原生预处理，外部卷积关闭 TF32；自研模型保留历史 cuDNN TF32 与 batch 256。失败的 `m3_external_v1` 只含第一阶段诊断。
+
+宏平均区间在每个身份重采样内按原有支持类别重新计算，缺任一原有支持类别的抽样单列无效。额外脚本同时校验历史 12 AU NPZ 的 SHA256 和路径顺序，在各自单位内比较结构/RGB 相对 v6 的平均误差差值与身份区间。

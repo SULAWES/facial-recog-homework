@@ -11,6 +11,8 @@
 
 ## 实验结果
 
+- [Pins Val 五套表情评测器复评](results/M3_EXTERNAL_VAL_RESULTS.md)，含[模型与指标协议](decisions/M3_EXTERNAL_EVALUATION.md)及[后续人工标签数据选择](reference/M3_EXTERNAL_DATASETS.md)。
+
 - [cGAN 双 M3 评测器验证](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)：固定 v6 / 结构-RGB 的 Test、Val 三档 PNG，对照 scratch 与预训练 M3；保留旧口径，单列评测器敏感性。
 
 - [ControlNet Pins Val 与稠密扫描](results/M2_CONTROLNET_VAL_RESULTS.md)：已完成五档基线及 0.60～0.95、步长 0.05 的八档联合、AU、FID、再检测；包含与 cGAN v6 的近似隐私对照和逐 AU 差异。

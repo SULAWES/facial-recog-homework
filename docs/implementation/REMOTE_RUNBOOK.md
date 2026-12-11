@@ -505,3 +505,15 @@ bash scripts/eval/external/stage.sh report
 所有命令从工作树根运行。程序核对冻结指纹后按阶段继续；Val 中断时重复 `val`，已有完整 NPZ 以清单路径、身份和冻结协议校验，未完成的档位重新计算。对同一目录的并发执行受进程锁保护。整次独立复跑重新冻结数据，不覆盖历史报告。检查阶段记录中的 commit、CUDA、包版本、文件指纹，并保留 `outputs/logs/` 下的执行日志。
 
 `predictions/fer_test.npz` 和 `predictions/pins_val.npz` 含 paths、labels、锁定框、各模型七列后验以及 Py-Feat AU/VA；每个匿名档有同格式分片。顺序见[协议](decisions/M3_EXTERNAL_EVALUATION.md)。`phase_one.json`、`agreement.png`、`original_cases.csv` 给出原图诊断；`summary/results.json`、`utility.csv`、`paired_differences.csv`、`cases.csv`、`pareto.png`、`utility.png` 给出成对结果。AU 的第 1～20 列依次为 01/02/04/05/06/07/09/10/11/12/14/15/17/20/23/24/25/26/28/43；VA 为 valence、arousal。原始产物仅保存于算力端。
+
+正式结果目录为 `outputs/reports/val/m3_external_v2`。运行 `report` 后用同一工作树执行附加配对审计。该命令读取已有预测和历史 LibreFace NPZ，不调用推理。
+
+```bash
+PYTHONPATH=src OPENBLAS_NUM_THREADS=1 /root/miniconda3/bin/python scripts/eval/external/paired_audit.py outputs/reports/val/m3_external_v2
+```
+
+最终验收读取每档历史 `joint.npz` 或双 M3 分片，比较完整逐图七列概率、路径、身份、完整隐私字典，并重新核验全部冻结输入。完成标志为新目录中的 `completion.json`；文件记录原始产物 SHA256。
+
+```bash
+PYTHONPATH=src OPENBLAS_NUM_THREADS=1 /root/miniconda3/bin/python scripts/eval/external/accept.py outputs/reports/val/m3_external_v2
+```

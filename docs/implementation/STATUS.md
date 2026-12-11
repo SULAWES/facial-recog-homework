@@ -10,6 +10,7 @@
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
 | M2 cGAN Val 补齐 | 已完成并通过审计 | v6 与结构/RGB best/last：2,604 张×三档，联合/AU/FID/再检测齐全；168 份冻结资产不变，无新训练 |
+| M3 外部表情效用评测 | 五模型 FER Test、Pins Val 原图与 24 组匿名结果已验收 | 近似等隐私时原始 ControlNet 与 v6 的排序随评测器变化；CFG4.5 总体 ECR 的改善可复现，宏平均和强档 AU 仍依赖口径。[结果及区间](results/M3_EXTERNAL_VAL_RESULTS.md) |
 | cGAN 预训练 M3 验证 | 已完成同图 Test / Val 对照 | 两个 cGAN×两个集合×三档的 ECR 均下降；v6 Test alpha=1 从 48.12% 到 38.68%，保留 scratch 主口径及双评测器补充结果 |
 | M2-Core-1 结构/RGB 分离 | 训练与配对评测完成 | best/last=30；alpha=0 Top-1 53.77%，alpha=0.5 TAR 73.38%（v6 53.31%），alpha=1 ECR 47.93%；自重建改善但中间档隐私退步，不替换 v6 |
 | M2-Core-1 完整 RGB 输入 | 训练与配对评测完成 | alpha=0 Top-1 84.80%；alpha=1 ECR 54.12%、TAR 41.04%，身份泄露增加；保留实验，不替换 v6 |
@@ -238,6 +239,8 @@ outputs/reports/joint/m2_core0_scratch_v1.png
 - 联合评测继续固定使用 scratch v2 的 M1/M3，不在同一组权衡曲线中途更换评测器。
 
 ## 当前限制与后续顺序
+
+外部 M3 协议已在 Pins Val 固定并验收。五套共用 2,604 张、105 个身份和 62,496 张已有 PNG，M1 完整隐私记录逐组相同。下一项优先工作是核实人工标签集的访问与重叠、校准各类判断，并盲评匿名后表情。三套外部模型均接触过 AffectNet；Pins Test 的扩展待决定。[数据与实验方案](reference/M3_EXTERNAL_DATASETS.md)
 
 用户已结束 cGAN 迭代。下列历史实验的改进建议仅作限制记录，不代表继续训练的计划；本轮仅补齐 v6 与结构/RGB best/last 的 Val，详见[完整 Val 结果](results/M2_CGAN_VAL_RESULTS.md)。
 

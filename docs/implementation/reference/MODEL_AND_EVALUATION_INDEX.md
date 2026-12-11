@@ -17,6 +17,10 @@
 
 M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径在 [STATUS](../STATUS.md#当前冻结基线)。本次 cGAN Val 补齐没有新增 M1/M3 独立 Val 报告。
 
+## 外部表情评测器
+
+独立分支 `codex/m3-external-evaluators` 使用 `configs/eval/external_val.yaml`。三套外部权重为 EmotiEffLib enet_b2_7、POSTER++ AffectNet-7、Py-Feat v28；与冻结 R18/R34 同图配对。Py-Feat 同时提供 20 AU 激活概率和 valence/arousal。源版本、依赖、SHA256、模型文件名和数据盘位置见[外部资产登记](EXTERNAL_DEPENDENCIES.yaml)，评测口径与可复现结果见[五模型 Val 报告](../results/M3_EXTERNAL_VAL_RESULTS.md)。
+
 ## cGAN 实验登记
 
 下表“目录名”同时用于 `configs/anonymizer/<目录名>.yaml` 和远端 `checkpoints/anonymizer/<目录名>/`。各目录保留 `best.pt`、`last.pt`、`history.json`；v4 之后列出的实验均完成 30 轮，last 为 epoch 30。训练总损失随实验定义不同，不能直接跨行比较。

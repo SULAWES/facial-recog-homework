@@ -367,3 +367,10 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 新增四份严格评测配置及冻结资产/同图复评脚本。静态检查、97 份严格配置、远端 Ruff、142 项目标测试与完整 318 项测试通过；batch 256 冒烟峰值 allocated/reserved 1.282/1.445 GiB，无 OOM。代码 `944d932`、配置 `5130634`，正式运行提交 `cc98e86`。
 - 11:06:16～11:15:02 +08:00 在 `cgan_m3_evaluator_comparison` screen 完成八次评分，退出码 0。Test 2,585 张、Val 2,604 张；31,134 张旧 PNG 和合计 31,173 份冻结文件 hash 不变，scratch 四组历史报告精确复现，M1 隐私指标不变。新报告只存远端 `outputs/reports/validation/cgan_m3_evaluator_comparison/`。
 - 全部 12 个模型/集合/alpha 组合的 ECR 降低 8.83～17.40 pp、Macro-ECR 全部下降；v6 强匿名 Test ECR 48.12%→38.68%，Val 48.20%→39.36%。原图预测一致率仅约 59%，共同高置信子集仍有 ECR 下降。本次不支持原 M3 较弱导致 ECR 低估，但 Pins 无人工表情标签，不能确认哪套评分更接近真实表情保持。完整表格、配对区间和边界见[双 M3 结果](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。
+
+## 外部 M3 在 Pins Val 的同图复评
+
+- 2026-12-11 从包含最新双 M3 和 ControlNet 消融的 `65bfc8c` 建立独立分支及算力工作树。固定 EmotiEffLib enet_b2_7、POSTER++ AffectNet-7 与两份辅助权重、Py-Feat v28；采用官方源码、严格类别映射与锁定框。POSTER++ 通过论文类序与 700 张 FER Train 独立探针核实。Py-Feat 按源码对完整扩框人脸缩放。权重和模型依赖只落数据盘。
+- 开发中遇到下载中断、POSTER++ 的旧 pickle 类与 Windows 路径、EmotiEff 的 timm 兼容问题。最终采用 SHA256 核验的完整官方文件、固定提交中对应类定义及隔离 timm。首轮五模型原图审计发现 1 张 scratch 分类翻转，恢复 CPU 灰度归一化，保留失败的 v1 目录后重新冻结。见[修正记录](decisions/M3_EXTERNAL_EVALUATION.md)。
+- `8546e8a` 的正式 GPU 冒烟通过，三套外部 batch=32、自研 batch=256。12:12:07 完成 7,178 张 FER Test 与 2,604 张 Pins Val 原图验证。12:12:29～12:21:25（UTC+8）完成 24 组推理、报告与验收，覆盖 62,496 张既有匿名图和 105 个身份。75,033 份冻结文件、24 组 M1 隐私字典和 30 组历史逐图七列概率核对通过。Ruff 和完整 325 项 pytest 通过。
+- 外部模型彼此原图一致率 75.50%～80.76%。等隐私附近，ControlNet 原始 0.80 对 v6 0.5 的 ECR 排序随 M3 改变；CFG4.5 在五套总体 ECR 上均较高。共享 12 AU 的两种模型都支持结构/RGB 低、中档更接近原图，强档分歧。详见[正式结果](results/M3_EXTERNAL_VAL_RESULTS.md)。原始产物在远端 `outputs/reports/val/m3_external_v2/`；未训练、重新生成或扩展至 Pins Test。
