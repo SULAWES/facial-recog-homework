@@ -39,6 +39,7 @@ done
 if [[ "$stage" != pilot ]]; then
     /root/miniconda3/bin/python -u scripts/geoanon/evaluate.py --report "$reports/$stage" \
         --images "$images/$stage" --modes "${modes[@]}" "${subset[@]}"
+    /root/miniconda3/bin/python scripts/geoanon/audit.py --report "$reports/$stage" "${subset[@]}"
 fi
 if [[ "$stage" == paired ]]; then
     /root/miniconda3/bin/python scripts/geoanon/compare_samples.py --report "$reports/$stage"
