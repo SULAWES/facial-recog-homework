@@ -14,6 +14,14 @@ evaluators:
     batch_size: 32
     checkpoint: /root/autodl-tmp/m3_external_assets/enet_b2_7.pt
     sha256: e687fd9e7bee45486c7325f11222740f841c3bebac531badb903a50e82b9ac0f
+  poster:
+    batch_size: 32
+    checkpoint: /root/autodl-tmp/m3_external_assets/poster-affectnet7.pth
+    sha256: 743dc66a8bf434ff828f3de31f0b0f2e038c271294c980134ffc8b91898aaaff
+    ir50: /root/autodl-tmp/m3_external_assets/ir50.pth
+    ir50_sha256: 62fcfa833776648f818b15fac4f5b760d76847316097e8e046f77ac445defb75
+    landmarks: /root/autodl-tmp/m3_external_assets/mobilefacenet_model_best.pth.tar
+    landmarks_sha256: b994af026bfddbafc507a6f1c8737a9896bab20ed2b0cfb6ae90b81736970313
   pyfeat:
     batch_size: 32
     checkpoint: /root/autodl-tmp/m3_external_assets/face_multitask_v28.official.safetensors
