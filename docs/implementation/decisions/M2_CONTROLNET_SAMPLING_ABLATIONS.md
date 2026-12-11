@@ -39,3 +39,9 @@ P1 不指定情绪、年龄或性别。prompt/CFG 采用顺序对照，不是完
 比较同时报告 TAR、Top-1、cosine、ECR/Macro-ECR、raw AU L1、FID、再检测率。更高 ECR 或更低 AU/FID 若伴随 TAR 升高，必须写明身份泄露代价；不按单指标自动替换默认配置。与旧强度曲线的最近 TAR 对照只作描述性辅助，不视为严格等隐私实验。
 
 单 seed、单 strength，Val 同时用于 FAR 标定；AU 是冻结教师一致性而非人工真值。结果与执行状态见[采样消融结果](../results/M2_CONTROLNET_SAMPLING_RESULTS.md)。
+
+## 已验证后的选择
+
+六组于 2026-12-11 完成。P1+N1/CFG=4.5 保留为整体 ECR 优先的推理候选：相对原始 0.80，ECR +5.57 pp、AU −9.49%、FID 降低 2.418，但 TAR +0.50 pp、Top-1 +1.42 pp、Macro-ECR −1.11 pp。happy/neutral 改善而 fear/surprise 下降，不直接替换默认配置；如后续采用，应同时验证小类别和隐私约束。
+
+仅负面提示词的 Macro-ECR 基本持平，可保留作类别均衡对照，但身份泄露增幅更大。end=0.75 在本轮没有价值，不启用；不能外推到其他结束时间。align_color 的 AU 基本持平，其他收益较小，未验证与候选 prompt/CFG 的交互。新增控制窗口字段保留，旧默认值和训练权重不变。

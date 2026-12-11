@@ -46,6 +46,8 @@
 
 [ControlNet Val 与八档扫描](docs/implementation/results/M2_CONTROLNET_VAL_RESULTS.md)也已完成：同一 2,604 张，0.80 档与 v6 alpha=0.5 的 TAR 接近（51.96% / 52.76%），FID 较低（15.755 / 35.316），但 ECR 较低（50.81% / 53.15%）、AU 误差高 45.00%。八点平均身份相似度严格下降、逐样本完全单调率仅 35.56%，不将扫描结果表述为模型升级。
 
+[六组轻量采样消融](docs/implementation/results/M2_CONTROLNET_SAMPLING_RESULTS.md)已完成。固定 0.80 时，P1+N1/CFG=4.5 将 ECR 提高至 56.37%、AU 降至 0.037786、FID 降至 13.337，TAR 为 52.46%；Macro-ECR 降至 30.66%，fear/surprise 保持变差，因此只作候选，不自动替换默认。提前结束控制不佳，颜色对齐收益较小。
+
 ## 环境
 
 项目支持 Python 3.10–3.12；当前算力远端验证环境为 Python 3.12.3。环境与缓存配置详见[远端运行备忘](docs/implementation/REMOTE_RUNBOOK.md#环境)。首次安装：

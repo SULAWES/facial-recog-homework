@@ -356,3 +356,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 七组冒烟通过，共 56 张 PNG：默认配置前八张与旧 0.80 逐像素一致，六组变体各 8/8 张发生变化。峰值 allocated/reserved 为 3.794/4.938 GiB，无 OOM。准备固定代码、配置和协议后启动独立正式队列。
 
 - 09:08:52 +08:00 以 `f9c591e` 在 `m2_controlnet_sampling` screen 启动正式六组实验。启动时本地/远端 HEAD 一致、远端工作树干净；独立日志 `outputs/logs/controlnet_sampling.log`，进程记录在 `outputs/reports/val/controlnet_sampling/`。先完成预检，再逐组生成/联合/AU，最后统一质量和完整性审计。
+
+- 10:02:56 +08:00 六组联合、AU、FID、再检测与最终审计完成，退出码 0、screen 结束、GPU 释放。新增 15,624 张 PNG；276 份冻结文件和旧 31,248 张 PNG/manifest 不变，原图 AU target 最大误差均为 0、FAR 阈值及基线质量精确复现。完成审计提交 `984acaf`，运行中仅新增文档。
+- P1+N1/CFG=4.5 的 TAR/ECR/AU/FID 为 52.46%/56.37%/0.037786/13.337；相对原始 0.80，ECR +5.57 pp、AU −9.49%，但 TAR +0.50 pp、Top-1 +1.42 pp、Macro-ECR −1.11 pp。整体收益主要来自 happy/neutral，fear/surprise 一致率下降；登记为候选，不更换默认。end=0.75 的 ECR 43.59%、AU 0.050256、FID 29.174，明显退步；align_color 的 AU 仅下降 0.046%，性能基本持平、其他小幅收益伴随泄露上升。
+- 完整表格、逐 AU 和按原图预测类别分组的差异已写入结果文档。单 seed、单 strength、顺序对照及 Val 标定边界保留；未追加组合实验、多强度验证或训练。

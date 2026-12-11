@@ -12,7 +12,7 @@
 ## 实验结果
 
 - [ControlNet Pins Val 与稠密扫描](results/M2_CONTROLNET_VAL_RESULTS.md)：已完成五档基线及 0.60～0.95、步长 0.05 的八档联合、AU、FID、再检测；包含与 cGAN v6 的近似隐私对照和逐 AU 差异。
-- [ControlNet 轻量采样消融](results/M2_CONTROLNET_SAMPLING_RESULTS.md)：负面提示词、正面 prompt / CFG、控制结束时间和颜色对齐；实施状态以结果页为准。
+- [ControlNet 轻量采样消融](results/M2_CONTROLNET_SAMPLING_RESULTS.md)：六组已完成；P1+N1/CFG=4.5 改善整体 ECR/AU，但小类别保持下降；控制提前结束不佳，颜色对齐收益较小。
 
 - [cGAN Val 补齐结果](results/M2_CGAN_VAL_RESULTS.md)：已完成 v6 与结构/RGB best/last 的内部 Val、Pins Val 联合、AU、FID 和再检测；无新训练，冻结资产审计通过。
 

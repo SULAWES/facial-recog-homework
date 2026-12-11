@@ -2,6 +2,8 @@
 
 更新至 2026-12-11。仓库保存实现、配置、测试和实验摘要；数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint；新增 ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
 
+后续六组轻量采样消融位于 `codex/controlnet-sampling-ablations`，继续复用同一 ControlNet 第 12 轮 best。`configs/anonymizer/controlnet_sampling_cfg4p5.yaml` 是单 strength=0.80 的整体 ECR 优先候选，未改变默认模型；没有新 checkpoint，实际生成须显式指定 `checkpoints/anonymizer/controlnet_v1/best`。
+
 ## 当前模型与用途
 
 | 用途 | 配置 | 冻结权重 | best epoch | 定位 |
@@ -58,8 +60,11 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | ControlNet Pins Val 五档基线 | `configs/eval/{joint,quality}_controlnet_val_baseline.yaml` | `outputs/reports/val/controlnet_v1/baseline/` |
 | ControlNet Pins Val 0.60～0.95 八档 | `configs/eval/{joint,quality}_controlnet_val_dense_band.yaml` | `outputs/reports/val/controlnet_v1/dense_band/` |
 | ControlNet Val AU / 完成审计 | `python -m facial_recog.cli.eval_au`、`scripts/eval/audit_controlnet_val.py` | 上述两个目录的 `au.{json,npz}`、`completion.json` |
+| ControlNet 六组采样消融 | `scripts/eval/run_controlnet_sampling.sh`，`configs/eval/{joint_controlnet_sampling_*,quality_controlnet_sampling}.yaml` | `outputs/reports/val/controlnet_sampling/`（各组联合/AU、统一质量与完成审计） |
 
 尖括号和花括号用于列举路径变体，不是要求原样传给 CLI。具体数值见 [v6 训练与 Test](../results/M2_CORE1_V6_CONTOUR_DECAY_RESULTS.md)、[结构/RGB Test 对照](../results/M2_CORE1_STRUCTURE_RGB_BOTTLENECK_RESULTS.md)、[完整 cGAN Val](../results/M2_CGAN_VAL_RESULTS.md)、[ControlNet Test](../results/M2_CORE2_RESULTS.md)与 [ControlNet Val / 稠密扫描](../results/M2_CONTROLNET_VAL_RESULTS.md)。ControlNet 八档质量、逐 AU 和审计均已完成；没有新增稠密 Test。cGAN 的 FID/再检测本轮只补齐 v6 和结构/RGB 的 Pins Val，不能据此标记其他实验或其 Test 质量已完成。
+
+最新[ControlNet 采样消融](../results/M2_CONTROLNET_SAMPLING_RESULTS.md)已完成：P1+N1/CFG=4.5 改善整体 ECR/AU/FID，但 Macro-ECR 和部分小类别保持变差；控制提前结束不佳，颜色对齐收益较小。各组均为单点，不能替代旧八点单调性结果。
 
 ## 复现与保留规则
 
