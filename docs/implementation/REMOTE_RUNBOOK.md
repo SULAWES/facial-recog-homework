@@ -476,3 +476,32 @@ python scripts/eval/compare_cgan_m3_evaluators.py run
 原始报告只在 `outputs/reports/validation/cgan_m3_evaluator_comparison/`：`preflight.json` 冻结文件 hash，`smoke/acceptance.json` 记录显存，`{test,val}/` 含双评测器 JSON/CSV/PNG/NPZ 与实际配置，`completion.json` 汇总重放、M1 不变及最终 hash 审计。入口拒绝覆盖已存在产物；查看结果直接读报告，复跑需另设目录并同步修改配置和脚本输出根目录。解释边界见[结果文档](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。
 
 2026-12-11 11:06:16～11:15:02 +08:00 已全部完成，退出码 0。31,173 份冻结文件 hash 不变、四组 scratch 精确重放和 M1 隐私不变均通过，完成状态为 `completed`；无需重新运行入口。
+
+## 五套 M3 固定几何复评
+
+运行根为 `/root/autodl-tmp/tmp/m3_external_evaluators`，其中 `data`、`checkpoints`、`outputs` 指向项目数据盘。主工作树继续用于 ControlNet。源码、配置及运行提交归 Git，资产归 `/root/autodl-tmp/m3_external_assets`。模型、文件名、URL 与 SHA256 见[资产登记](reference/EXTERNAL_DEPENDENCIES.yaml)。取得官方文件后按运行配置命名；每次载入都校验 SHA256。源码暂存脚本只请求固定 Git 提交。单独放置 timm，保持项目训练环境的 1.0.9 可用。
+
+```bash
+cd /root/autodl-tmp/tmp/m3_external_evaluators
+assets=/root/autodl-tmp/m3_external_assets
+export TMPDIR=/root/autodl-tmp/tmp PIP_CACHE_DIR=/root/autodl-tmp/.cache/pip
+/root/miniconda3/bin/python scripts/eval/external/prepare_sources.py "$assets/vendor_v2"
+/root/miniconda3/bin/python -m pip install --no-deps --target "$assets/timm0916" timm==0.9.16
+/root/miniconda3/bin/ruff check src tests scripts
+PYTHONPATH=src /root/miniconda3/bin/python -m pytest -q tests/test_external_evaluators.py tests/test_config.py tests/test_joint_eval.py
+PYTHONPATH=src /root/miniconda3/bin/python -m pytest -q
+```
+
+已准备好的环境直接执行以下阶段。复现时为每一条命令传入同一个全新 `--report-dir outputs/reports/val/<实验名>`。默认目录专用于本轮。先读 smoke、FER 混淆矩阵和 Val 原图诊断，再启动后两阶段。
+
+```bash
+bash scripts/eval/external/stage.sh freeze
+bash scripts/eval/external/stage.sh smoke
+bash scripts/eval/external/stage.sh validate
+bash scripts/eval/external/stage.sh val
+bash scripts/eval/external/stage.sh report
+```
+
+所有命令从工作树根运行。程序核对冻结指纹后按阶段继续；Val 中断时重复 `val`，已有完整 NPZ 以清单路径、身份和冻结协议校验，未完成的档位重新计算。对同一目录的并发执行受进程锁保护。整次独立复跑重新冻结数据，不覆盖历史报告。检查阶段记录中的 commit、CUDA、包版本、文件指纹，并保留 `outputs/logs/` 下的执行日志。
+
+`predictions/fer_test.npz` 和 `predictions/pins_val.npz` 含 paths、labels、锁定框、各模型七列后验以及 Py-Feat AU/VA；每个匿名档有同格式分片。顺序见[协议](decisions/M3_EXTERNAL_EVALUATION.md)。`phase_one.json`、`agreement.png`、`original_cases.csv` 给出原图诊断；`summary/results.json`、`utility.csv`、`paired_differences.csv`、`cases.csv`、`pareto.png`、`utility.png` 给出成对结果。AU 的第 1～20 列依次为 01/02/04/05/06/07/09/10/11/12/14/15/17/20/23/24/25/26/28/43；VA 为 valence、arousal。原始产物仅保存于算力端。

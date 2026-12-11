@@ -93,3 +93,45 @@ models:
     source: https://download.pytorch.org/models/resnet34-b627a593.pth
     model_sha256: b627a593bcbe140c234610266fe4f8ae95ea42fc881d091c9b6052e6b1d0590f
     status: cached_remote
+
+external_expression_evaluators:
+  asset_root: /root/autodl-tmp/m3_external_assets
+  emotieff:
+    upstream: https://github.com/sb-ai-lab/EmotiEffLib
+    revision: 8de2d590c5d6174cd6c381848db64da54daff46f
+    file: enet_b2_7.pt
+    source_path: models/affectnet_emotions/enet_b2_7.pt
+    sha256: e687fd9e7bee45486c7325f11222740f841c3bebac531badb903a50e82b9ac0f
+    training: AffectNet-7
+    code_license: Apache-2.0
+  poster:
+    upstream: https://github.com/Talented-Q/POSTER_V2
+    revision: 18de5591c3fa0b7b22bb9fe2d61e7f813e6e3b08
+    training: AffectNet-7 with IR50 identity pretraining and frozen MobileFaceNet landmarks
+    code_license: MIT
+    weights:
+      poster-affectnet7.pth:
+        source: https://drive.google.com/file/d/1c_gp5UdlcMjIB2dZtdhXFfHOQg1OqU-D/view
+        sha256: 743dc66a8bf434ff828f3de31f0b0f2e038c271294c980134ffc8b91898aaaff
+      ir50.pth:
+        source: https://drive.google.com/file/d/17QAIPlpZUwkQzOTNiu-gUFLTqAxS-qHt/view
+        sha256: 62fcfa833776648f818b15fac4f5b760d76847316097e8e046f77ac445defb75
+      mobilefacenet_model_best.pth.tar:
+        source: https://drive.google.com/file/d/1SMYP5NDkmDE3eLlciN7Z4px-bvFEuHEX/view
+        sha256: b994af026bfddbafc507a6f1c8737a9896bab20ed2b0cfb6ae90b81736970313
+  pyfeat:
+    upstream: https://github.com/cosanlab/py-feat
+    revision: 4ebb4ecade769d02e962d18c5e6704f01045d931
+    model_repo: https://huggingface.co/py-feat/face_multitask_v2
+    model_revision: d710b6f48edfed379ba422953ee2f123e250e698
+    source_file: face_multitask_v28.safetensors
+    file: face_multitask_v28.official.safetensors
+    sha256: e8bf7fe0a1a3d0612dc01213a3151d0a2fe40b4784881aab94000c4bb287992e
+    training: see checkpoint-specific model card and M3_EXTERNAL_EVALUATION
+    weight_terms: designated for noncommercial research; separate backbone and dataset terms apply
+  runtime:
+    isolated_timm: 0.9.16
+    torch: 2.12.1+cu130
+    torchvision: 0.27.1+cu130
+    safetensors: 0.8.0
+    source_staging: scripts/eval/external/prepare_sources.py
