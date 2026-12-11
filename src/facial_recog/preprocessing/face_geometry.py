@@ -55,20 +55,26 @@ FACE_OVAL = (
     109,
 )
 
-EXPRESSION_CONTOURS = (
+BROW_CONTOURS = (
     (70, 63, 105, 66, 107),
     (46, 53, 52, 65, 55),
     (336, 296, 334, 293, 300),
     (285, 295, 282, 283, 276),
+)
+EYE_CONTOURS = (
     (33, 246, 161, 160, 159, 158, 157, 173, 133),
     (33, 7, 163, 144, 145, 153, 154, 155, 133),
     (362, 398, 384, 385, 386, 387, 388, 466, 263),
     (362, 382, 381, 380, 374, 373, 390, 249, 263),
+)
+MOUTH_CONTOURS = (
     (61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291),
     (61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291),
     (78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308),
     (78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308),
 )
+
+EXPRESSION_CONTOURS = BROW_CONTOURS + EYE_CONTOURS + MOUTH_CONTOURS
 
 # Image-left eye, image-right eye, nose, image-left mouth, image-right mouth.
 FIVE_POINT_GROUPS = ((33, 133), (362, 263), (1,), (61,), (291,))
@@ -107,6 +113,19 @@ def scale_points_between_canvases(
     scaled = array.copy()
     scaled[..., :2] *= target / source
     return scaled
+
+
+def organ_condition(geometry: FaceGeometry, size: tuple[int, int]) -> np.ndarray:
+    """Render CHW brow, eye and mouth lines directly from source-pixel landmarks."""
+    width, height = size
+    points = scale_points_between_canvases(geometry.landmarks[:, :2], geometry.source_size, size)
+    # OpenCV's AA rasterizer uses uint8 intensities and fixed-point subpixel vertices.
+    vertices = np.rint(points * 256).astype(np.int32)
+    channels = np.zeros((3, height, width), dtype=np.uint8)
+    for channel, lines in zip(channels, (BROW_CONTOURS, EYE_CONTOURS, MOUTH_CONTOURS), strict=True):
+        cv2.polylines(channel, [vertices[list(line)] for line in lines], False, 255,
+                      thickness=1, lineType=cv2.LINE_AA, shift=8)
+    return channels.astype(np.float32) / 255.0
 
 
 def source_to_canvas_points(points: np.ndarray, geometry: FaceGeometry) -> np.ndarray:

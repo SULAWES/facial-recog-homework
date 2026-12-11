@@ -965,9 +965,11 @@ def _validate_controlnet(config: dict[str, Any]) -> None:
             "coordinate_space",
             "canvas_size",
             "diffusion_size",
-        },
+        } | ({"condition_mode"} & config["data"].keys()),
         "controlnet.data",
     )
+    _choice(data.get("condition_mode", "contour"), {"contour", "organs"},
+            "controlnet.data.condition_mode")
     _positive_integer(data["validation_size"], "controlnet.data.validation_size")
     _choice(data["missing_geometry"], {"skip", "error"}, "controlnet.data.missing_geometry")
     _choice(
@@ -990,12 +992,18 @@ def _validate_controlnet(config: dict[str, Any]) -> None:
             "prompt",
             "negative_prompt",
             "conditioning_channels",
-        },
+        } | ({"init_controlnet"} & config["model"].keys()),
         "controlnet.model",
     )
     for key in ("pretrained_model_path", "prompt", "negative_prompt"):
         if not isinstance(model[key], str) or (key != "negative_prompt" and not model[key]):
             raise ValueError(f"controlnet.model.{key} must be a valid string")
+    if "init_controlnet" in model and (
+        not isinstance(model["init_controlnet"], str) or not model["init_controlnet"].strip()
+    ):
+        raise ValueError("controlnet.model.init_controlnet must be a nonempty weights path")
+    if model["conditioning_channels"] != 3:
+        raise ValueError("controlnet.model.conditioning_channels must be 3")
     _positive_integer(model["conditioning_channels"], "controlnet.model.conditioning_channels")
     training = _exact_keys(
         config["training"],
@@ -1085,6 +1093,8 @@ def _validate_controlnet(config: dict[str, Any]) -> None:
         {"align_color", "mask_feather_radius", "contour_dilation"},
         "controlnet.composition",
     )
+    if data.get("condition_mode") == "organs" and composition["contour_dilation"] != 0:
+        raise ValueError("Organ conditioning requires zero contour_dilation")
     if not isinstance(composition["align_color"], bool):
         raise ValueError("controlnet.composition.align_color must be boolean")
     _positive(

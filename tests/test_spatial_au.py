@@ -197,3 +197,22 @@ def test_spatial_config_requires_teacher_and_shared_validation(tmp_path, missing
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match="requires aux_au and evaluation"):
         load_runtime_config(path, "cgan")
+
+def test_native_organ_condition_tracks_landmarks_and_flip(tmp_path):
+    geometry = face_geometry()
+    geometry.expression_contour.fill(0)
+    save_geometry(geometry, tmp_path / "geometry/sample.npz")
+    Image.new("RGB", (320, 180)).save(tmp_path / "sample.png")
+    write_manifest(tmp_path / "splits.csv", [ImageRecord("sample.png", "train", -1, "x")])
+    options = dict(root=tmp_path, manifest=tmp_path / "splits.csv", split="train",
+                   geometry_root=tmp_path / "geometry", contour_dilation=0,
+                   organ_condition_size=(512, 512))
+    sample = AnonymizationDataset(**options)[0]
+    contour = sample["contour"]
+    assert contour.shape == (3, 512, 512) and sample["image"].shape == (3, 256, 256)
+    for channel, center in zip(contour, (.30, .40, .72), strict=True):
+        y, _ = channel.nonzero(as_tuple=True)
+        assert abs(y.float().mean() / 512 - center) < .02
+        assert ((channel > 0) & (channel < 1)).any()
+    flipped = AnonymizationDataset(**options, augment=True, horizontal_flip_probability=1)[0]
+    torch.testing.assert_close(flipped["contour"], contour.flip(-1))

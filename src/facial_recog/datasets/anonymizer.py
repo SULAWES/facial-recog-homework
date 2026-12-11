@@ -16,6 +16,7 @@ from facial_recog.preprocessing.au import flip_alignment_quad, libreface_alignme
 from facial_recog.preprocessing.au_regions import au_region_maps
 from facial_recog.preprocessing.face_geometry import (
     load_geometry,
+    organ_condition,
     source_image_to_canvas,
     source_to_canvas_points,
 )
@@ -91,6 +92,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         horizontal_flip_probability: float = 0.5,
         mask_feather_radius: float = 5.0,
         contour_dilation: int = 3,
+        organ_condition_size: tuple[int, int] | None = None,
         limit: int | None = None,
         include_au_geometry: bool = False,
         include_au_regions: bool = False,
@@ -103,6 +105,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         self.horizontal_flip_probability = horizontal_flip_probability
         self.mask_feather_radius = mask_feather_radius
         self.contour_dilation = contour_dilation
+        self.organ_condition_size = organ_condition_size
         self.include_au_geometry = include_au_geometry
         self.include_au_regions = include_au_regions
         if missing_geometry not in ("skip", "error"):
@@ -144,7 +147,11 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
             canvas = source_image_to_canvas(image, geometry)
         hard_mask = (geometry.inner_face_mask > 0).astype(np.float32)
         soft_mask = _soft_mask(geometry.inner_face_mask, self.mask_feather_radius)
-        contour = _expression_region(geometry.expression_contour, self.contour_dilation)
+        contour = (
+            organ_condition(geometry, self.organ_condition_size)
+            if self.organ_condition_size is not None
+            else _expression_region(geometry.expression_contour, self.contour_dilation)[None]
+        )
         regions = au_region_maps(geometry) if self.include_au_regions else None
         five_points = source_to_canvas_points(geometry.five_points, geometry)
         au_quad = (
@@ -156,7 +163,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
             canvas = np.ascontiguousarray(np.flip(canvas, axis=1))
             hard_mask = np.ascontiguousarray(np.flip(hard_mask, axis=1))
             soft_mask = np.ascontiguousarray(np.flip(soft_mask, axis=1))
-            contour = np.ascontiguousarray(np.flip(contour, axis=1))
+            contour = np.ascontiguousarray(np.flip(contour, axis=2))
             if regions is not None:
                 regions = np.ascontiguousarray(np.flip(regions, axis=2))
             five_points = five_points.copy()
@@ -176,7 +183,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
             "image": image_tensor,
             "mask": torch.from_numpy(hard_mask[None]),
             "soft_mask": torch.from_numpy(soft_mask[None]),
-            "contour": torch.from_numpy(contour[None]),
+            "contour": torch.from_numpy(contour),
             "aux_theta": torch.from_numpy(theta),
             "path": record.path,
         }

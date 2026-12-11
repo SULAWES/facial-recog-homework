@@ -70,6 +70,9 @@ def train(args: argparse.Namespace) -> None:
         "missing_geometry": str(data["missing_geometry"]),
         "mask_feather_radius": float(composition["mask_feather_radius"]),
         "contour_dilation": int(composition["contour_dilation"]),
+        "organ_condition_size": (
+            tuple(data["diffusion_size"]) if data.get("condition_mode") == "organs" else None
+        ),
         "limit": args.limit,
     }
     train_source = AnonymizationDataset(
@@ -174,11 +177,16 @@ def train(args: argparse.Namespace) -> None:
         args.checkpoint_dir or config["output"]["checkpoint_dir"], root
     )
     resume_path = project_path(args.resume, root) if args.resume else None
-    if resume_path is not None:
-        controlnet = ControlNetModel.from_pretrained(
-            str(resume_path / "controlnet"),
-            local_files_only=True,
-        )
+    warm_start = (
+        project_path(model["init_controlnet"], root) if "init_controlnet" in model else None
+    )
+    if resume_path and warm_start and resume_path.resolve() != (checkpoint_dir / "last").resolve():
+        raise ValueError("Fine-tuning can resume only from this experiment's last checkpoint")
+    weights = resume_path / "controlnet" if resume_path else warm_start
+    if not resume_path and checkpoint_dir.exists() and any(checkpoint_dir.iterdir()):
+        raise FileExistsError(f"Fresh training requires an empty directory: {checkpoint_dir}")
+    if weights is not None:
+        controlnet = ControlNetModel.from_pretrained(str(weights), local_files_only=True)
     else:
         controlnet = ControlNetModel.from_unet(
             unet,
@@ -197,7 +205,9 @@ def train(args: argparse.Namespace) -> None:
     )
     epochs = args.epochs or int(training["epochs"])
     accumulation = int(training["gradient_accumulation_steps"])
-    updates_per_epoch = math.ceil(len(train_loader) / accumulation)
+    updates_per_epoch = len(train_loader) // accumulation
+    if not updates_per_epoch:
+        raise ValueError("Training split is smaller than one effective batch")
     total_steps = updates_per_epoch * epochs
     warmup_steps = int(optimizer_config["warmup_steps"])
     lr_scheduler = torch.optim.lr_scheduler.LambdaLR(
@@ -247,6 +257,10 @@ def train(args: argparse.Namespace) -> None:
             "train_samples": len(train_data),
             "validation_samples": len(validation_data),
             "diffusion_size": list(data["diffusion_size"]),
+            "initial_controlnet_weights": str(warm_start) if warm_start else None,
+            "condition_mode": data.get("condition_mode", "contour"),
+            "training_canvas_size": list(data["canvas_size"]),
+            "effective_batch_size": batch_size * accumulation,
             "physical_batch_size": batch_size,
             "gradient_accumulation_steps": accumulation,
         },

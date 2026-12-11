@@ -125,6 +125,7 @@ def test_inpainter_forwards_prompt_cfg_and_control_window(monkeypatch, end):
     result = runtime.generate(original, mask, mask, strength=.8, generators=generators)
     assert torch.equal(result, original)
     call = calls[0]
+    assert (call["width"], call["height"]) == (16, 16)
     assert call["prompt"] == ["portrait"]*2
     assert call["negative_prompt"] == ["artifacts"]*2
     assert call["guidance_scale"] == 4.5
@@ -134,3 +135,9 @@ def test_inpainter_forwards_prompt_cfg_and_control_window(monkeypatch, end):
     assert torch.equal(runtime.generate(original, mask, mask, strength=0,
                                         generators=generators), original)
     assert len(calls) == 1
+
+def test_organ_conditions_preserve_subpixel_intensities():
+    maps = torch.rand(1, 3, 512, 512)
+    assert prepare_control_image(maps, (512, 512)) is maps
+    with pytest.raises(ValueError, match="diffusion resolution"):
+        prepare_control_image(maps, (256, 256))

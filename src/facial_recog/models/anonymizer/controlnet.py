@@ -27,7 +27,11 @@ def resize_image_tensor(
 
 
 def prepare_control_image(contour: Tensor, size: tuple[int, int]) -> Tensor:
-    """Convert a single-channel expression contour to ControlNet RGB conditioning."""
+    """Pass through native organ maps or replicate the legacy binary contour."""
+    if contour.ndim == 4 and contour.shape[1] == 3:
+        if contour.shape[-2:] != (size[1], size[0]):
+            raise ValueError("Organ conditions must be rendered at diffusion resolution")
+        return contour
     if contour.ndim != 4 or contour.shape[1] != 1:
         raise ValueError("contour must have shape [B, 1, H, W]")
     resized = resize_image_tensor(contour, size, mode="nearest")
@@ -170,7 +174,7 @@ class ControlNetInpainter:
         if strength == 0:
             return original.clone()
         source_size = (original.shape[-1], original.shape[-2])
-        image = resize_image_tensor(original, self.diffusion_size, mode="bicubic")
+        image = resize_image_tensor(original, self.diffusion_size, mode="bicubic").clamp(0, 1)
         mask = resize_image_tensor(hard_mask, self.diffusion_size, mode="nearest")
         control = prepare_control_image(contour, self.diffusion_size)
         batch_size = len(original)
@@ -180,6 +184,8 @@ class ControlNetInpainter:
             image=image,
             mask_image=mask,
             control_image=control,
+            width=self.diffusion_size[0],
+            height=self.diffusion_size[1],
             strength=float(strength),
             num_inference_steps=self.num_inference_steps,
             guidance_scale=self.guidance_scale,

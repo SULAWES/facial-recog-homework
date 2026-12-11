@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +96,7 @@ class ControlNetTrainer:
         contour = contour.to(self.device, non_blocking=True)
         soft_mask = soft_mask.to(self.device, non_blocking=True)
         images = resize_image_tensor(original, self.diffusion_size, mode="bicubic")
-        images = images.mul(2.0).sub(1.0).to(dtype=self.amp_dtype)
+        images = images.clamp(0, 1).mul(2.0).sub(1.0).to(dtype=self.amp_dtype)
         control = prepare_control_image(contour, self.diffusion_size).to(dtype=self.amp_dtype)
         generator = None
         if not training:
@@ -169,14 +170,12 @@ class ControlNetTrainer:
         self.optimizer.zero_grad(set_to_none=True)
         total = 0.0
         samples = 0
-        for index, batch in enumerate(loader):
+        batches = len(loader) // self.gradient_accumulation_steps * self.gradient_accumulation_steps
+        for index, batch in enumerate(islice(loader, batches)):
             loss = self._loss(batch, training=True)
             scaled_loss = loss / self.gradient_accumulation_steps
             self.scaler.scale(scaled_loss).backward()
-            should_step = (
-                (index + 1) % self.gradient_accumulation_steps == 0
-                or index + 1 == len(loader)
-            )
+            should_step = (index + 1) % self.gradient_accumulation_steps == 0
             if should_step:
                 self.scaler.unscale_(self.optimizer)
                 torch.nn.utils.clip_grad_norm_(
@@ -190,9 +189,9 @@ class ControlNetTrainer:
             batch_size = len(batch["image"])
             total += float(loss.detach()) * batch_size
             samples += batch_size
-            if (index + 1) % 100 == 0 or index + 1 == len(loader):
+            if (index + 1) % 100 == 0 or index + 1 == batches:
                 print(
-                    f"controlnet epoch={epoch + 1} batch={index + 1}/{len(loader)} "
+                    f"controlnet epoch={epoch + 1} batch={index + 1}/{batches} "
                     f"loss={total / samples:.6f} lr={self.optimizer.param_groups[0]['lr']:.3e}"
                 )
         return total / samples

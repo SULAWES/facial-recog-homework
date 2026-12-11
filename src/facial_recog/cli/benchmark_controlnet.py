@@ -87,6 +87,9 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         horizontal_flip_probability=0.0,
         mask_feather_radius=float(composition["mask_feather_radius"]),
         contour_dilation=int(composition["contour_dilation"]),
+        organ_condition_size=(
+            tuple(data["diffusion_size"]) if data.get("condition_mode") == "organs" else None
+        ),
         limit=args.samples,
     )
     preloaded = [dataset[index] for index in range(len(dataset))]
