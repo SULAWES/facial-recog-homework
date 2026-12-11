@@ -517,3 +517,22 @@ PYTHONPATH=src OPENBLAS_NUM_THREADS=1 /root/miniconda3/bin/python scripts/eval/e
 ```bash
 PYTHONPATH=src OPENBLAS_NUM_THREADS=1 /root/miniconda3/bin/python scripts/eval/external/accept.py outputs/reports/val/m3_external_v2
 ```
+
+## GeoAnon 冻结推理
+
+在项目根目录执行。推理使用数据盘独立环境，M1、五套 M3 和 AU 使用原评测环境。历史实验的依赖和权重保留在各自目录。
+
+```bash
+source scripts/geoanon/environment.sh
+/root/miniconda3/bin/python scripts/geoanon/prepare_assets.py --hub https://hf-mirror.com
+bash scripts/geoanon/prepare_env.sh
+py=/root/autodl-tmp/geoanon/env/bin/python
+"$py" -m facial_recog.cli.generate_geoanon bank
+"$py" -m facial_recog.cli.generate_geoanon select --output outputs/reports/val/geoanon_v1/selections
+bash scripts/geoanon/run_stage.sh pilot
+bash scripts/geoanon/run_stage.sh paired
+# 在确认小样本结果后将 mode 设为选定的 null 或 donor
+screen -dmS geoanon_full bash -c "bash scripts/geoanon/run_stage.sh full $mode > outputs/logs/geoanon_full.log 2>&1"
+```
+
+阶段使用新目录。每个生成目录含 `attempts.jsonl`、`manifest.json` 和按输入路径命名的 PNG。代表图的原图、控制图、融合权重和最终图在 `outputs/val/anonymized/geoanon_v1/pilot/review/null/`。小样本对照图在 `outputs/reports/val/geoanon_v1/paired/comparison.jpg`，联合、AU 和重检测报告位于同目录。全量结论见[GeoAnon 结果](results/M2_GEOANON_RESULTS.md)。

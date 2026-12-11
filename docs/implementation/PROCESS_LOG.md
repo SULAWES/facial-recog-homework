@@ -384,3 +384,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 ## ControlNet 高强度 384 张配对评测
 
 2026-12-12 以 `0635954` 在同一分层子集生成 0.90 / 0.95 / 1.00 三档，逐图沿用全量 seed，核验 1,152 张 PNG，两个 0.8 基线取同图归档。0.95 的 TAR 低于 256 基线 1.98 个百分点，五套 Macro-ECR 提高 3.83～10.15 个百分点。抽样到出表用时 15.7 分钟。[五行对照表](results/M2_CONTROLNET_ORGANS512_RESULTS.md#384-张分层子集的高强度对照)
+
+## All New M2 GeoAnon
+
+2026-12-12 在独立分支 `codex/geoanon` 接入冻结 StyleGAN2-FFHQ、Face-Adapter 原生 D3DFR/BFM、两种代理外观条件和 256 画布联合区域融合。远端建库得到 32 张有效代理。生成提交 `885f2c6` 的 10 图和 50 图阶段完成，远端 347 项回归通过。50 图配对复核了原图、代理、seed、控制图、基线 PNG 哈希和逐图评测分母。null 的 M1 TAR 为 8%，donor 为 12%，两种模式的生成失败均为 0。选用五套 Macro-ECR 均较高的 null，04:13（UTC+8）从 `140cde3` 启动完整几何有效 Val。详见[首版结果](results/M2_GEOANON_RESULTS.md)。

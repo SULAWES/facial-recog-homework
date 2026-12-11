@@ -86,6 +86,25 @@ models:
       safetensors: 0.8.0
       transformers: 4.57.6
     status: cached_remote
+  module2_geoanon:
+    role: frozen_geometry_guided_identity_replacement
+    asset_root: /root/autodl-tmp/geoanon
+    weight_lock: scripts/geoanon/assets.json
+    environment: scripts/geoanon/requirements.txt
+    face_adapter:
+      source: https://github.com/FaceAdapter/Face-Adapter
+      revision: 6e313885188e05740a7c40e12c1b9015c748bf08
+      weights: https://huggingface.co/FaceAdapter/FaceAdapter
+      weights_revision: 8b400d3774aec840910933255c28dc4e8eabdbcf
+    synthetic_proxies:
+      source: https://github.com/NVlabs/stylegan2-ada-pytorch
+      revision: d72cc7d041b42ec8e806021a205ed9349f87c6a4
+      weights: https://nvlabs-fi-cdn.nvidia.com/stylegan2-ada-pytorch/pretrained/ffhq.pkl
+      sha256: a205a346e86a9ddaae702e118097d014b7b8bd719491396a162cca438f2f524c
+    vae:
+      source: https://huggingface.co/stabilityai/sd-vae-ft-mse
+      revision: 31f26fdeee1355a5c34592e401dd41e45d25a493
+    base_model: checkpoints/external/sd-v1-5
   module3_pretrained:
     name: torchvision_resnet34_imagenet1k_v1
     role: expression_classifier
