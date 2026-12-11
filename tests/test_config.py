@@ -72,6 +72,8 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_alpha_v8_capacity64.yaml": "cgan",
     "configs/anonymizer/cgan_full_rgb_input.yaml": "cgan",
     "configs/anonymizer/cgan_full_rgb_gated_skips.yaml": "cgan",
+    "configs/anonymizer/controlnet_organs512.yaml": "controlnet",
+    "configs/eval/joint_controlnet_organs512.yaml": "joint_eval",
     "configs/anonymizer/controlnet_v1.yaml": "controlnet",
     "configs/preprocess/face_geometry.yaml": "face_geometry",
     "configs/eval/joint_cgan_alpha.yaml": "joint_eval",
@@ -326,3 +328,16 @@ def test_expression_decay_requires_matching_scope_and_complete_settings(tmp_path
         path.write_text(yaml.safe_dump(config))
         with pytest.raises(ValueError, match="expression_decay"):
             load_runtime_config(path, "cgan")
+
+@pytest.mark.parametrize(("section", "key", "value"), [
+    ("data", "condition_mode", "rgb"),
+    ("model", "init_controlnet", ""),
+    ("composition", "contour_dilation", 3),
+])
+def test_organs512_rejects_invalid_condition_or_weights(tmp_path, section, key, value):
+    config = load_yaml(ROOT / "configs/anonymizer/controlnet_organs512.yaml")
+    config[section][key] = value
+    path = tmp_path / "invalid.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError):
+        load_runtime_config(path, "controlnet")

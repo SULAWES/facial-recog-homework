@@ -1,0 +1,60 @@
+experiment: M2-ControlNet-organs512
+seed: 42
+precision: bf16
+data:
+  input_root: data/raw/celebahq_256/celeba_hq_256
+  manifest: data/processed/celebahq/splits.csv
+  geometry_root: data/processed/celebahq/geometry
+  train_split: train
+  validation_size: 1500
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size:
+  - 256
+  - 256
+  condition_mode: organs
+  diffusion_size: [512, 512]
+model:
+  init_controlnet: checkpoints/anonymizer/controlnet_v1/best/controlnet
+  pretrained_model_path: checkpoints/external/sd-v1-5
+  prompt: a close-up portrait photograph of a person, realistic skin texture, natural
+    lighting, clearly visible facial features
+  negative_prompt: sunglasses, mask, face paint, colored patches, distorted face,
+    deformed eyes, deformed mouth, blurry, cartoon, illustration
+  conditioning_channels: 3
+training:
+  epochs: 3
+  batch_size: 8
+  validation_batch_size: 8
+  workers: 8
+  gradient_accumulation_steps: 4
+  gradient_clip_norm: 1.0
+  gradient_checkpointing: true
+  caption_dropout_probability: 0.1
+  inner_face_loss_weight: 2.0
+  validation_batches: 0
+optimizer:
+  name: adamw
+  lr: 1.0e-05
+  betas:
+  - 0.9
+  - 0.999
+  weight_decay: 0.01
+  warmup_steps: 500
+sampling:
+  scheduler: ddim
+  num_inference_steps: 20
+  guidance_scale: 4.5
+  controlnet_conditioning_scale: 1.0
+  eta: 0.0
+  strengths:
+  - 0.8
+  control_guidance_end: 1.0
+composition:
+  align_color: false
+  mask_feather_radius: 5.0
+  contour_dilation: 0
+output:
+  checkpoint_dir: checkpoints/anonymizer/controlnet_organs512
+  inference_root: outputs/val/anonymized/controlnet_organs512
+  png_compress_level: 3
