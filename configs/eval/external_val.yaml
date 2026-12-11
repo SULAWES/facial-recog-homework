@@ -1,0 +1,31 @@
+workers: 4
+evaluators:
+  scratch:
+    batch_size: 256
+    config: configs/fer/scratch_r18_cbam.yaml
+    checkpoint: checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt
+    sha256: 9c2bb4d17094ad5e2692d1f64df4c8ee10150dc922dfcbd3b3a13e7e168625de
+  pretrained:
+    batch_size: 256
+    config: configs/fer/pretrained_r34_imagenet.yaml
+    checkpoint: checkpoints/fer/pretrained_r34_imagenet_v1/best.pt
+    sha256: 15757b66d48942090183f5feba256ea00249bf9f97d20a24bbaa034e007b86a3
+  emotieff:
+    batch_size: 32
+    checkpoint: /root/autodl-tmp/m3_external_assets/enet_b2_7.pt
+    sha256: e687fd9e7bee45486c7325f11222740f841c3bebac531badb903a50e82b9ac0f
+  pyfeat:
+    batch_size: 32
+    checkpoint: /root/autodl-tmp/m3_external_assets/face_multitask_v28.official.safetensors
+    sha256: e8bf7fe0a1a3d0612dc01213a3151d0a2fe40b4784881aab94000c4bb287992e
+joint_configs:
+  - configs/eval/joint_val_v6_best.yaml
+  - configs/eval/joint_val_structure_rgb_best.yaml
+  - configs/eval/joint_controlnet_val_baseline.yaml
+  - configs/eval/joint_controlnet_val_dense_band.yaml
+  - configs/eval/joint_controlnet_sampling_negative.yaml
+  - configs/eval/joint_controlnet_sampling_prompt_negative.yaml
+  - configs/eval/joint_controlnet_sampling_cfg2.yaml
+  - configs/eval/joint_controlnet_sampling_cfg4p5.yaml
+  - configs/eval/joint_controlnet_sampling_end0p75.yaml
+  - configs/eval/joint_controlnet_sampling_align_color.yaml
