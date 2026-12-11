@@ -49,3 +49,5 @@ P1 不指定情绪、年龄或性别。prompt/CFG 采用顺序对照，不是完
 ## 后续微调对照
 
 分器官条件与内部 512 实验沿用本轮 P1/N1、CFG4.5 和单强度的 Val 端点。原始图片、采样顺序和冻结评测器共用，单独比较五套 Macro-ECR 及配对 TAR。[实验记录](../results/M2_CONTROLNET_ORGANS512_RESULTS.md)
+
+配对完成后，五套 Macro-ECR 同向上升，M1 TAR 也上升 20.97 个百分点。现有数据支持固定 strength 下的表情收益与隐私代价，仍缺等 TAR 对照。

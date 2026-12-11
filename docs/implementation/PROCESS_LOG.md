@@ -378,3 +378,5 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 ## ControlNet 分器官条件与内部 512 微调
 
 2026-12-11 22:13（UTC+8）以训练提交 `0df868b` 在 `m2_controlnet_organs512` 启动。已验证源图尺寸、26,941 张有效训练池、权重初始化、8×4 的完整优化器更新和 256 PNG 输出。三轮结束后按旧 CFG4.5 端点做同图同 seed 评测。[实验记录](results/M2_CONTROLNET_ORGANS512_RESULTS.md)
+
+2026-12-12 00:33（UTC+8）训练及评测均已完成。第 3 轮 best/last，内部 Val 0.146907，累计 2,385 次更新。2,604 张 Val PNG 均为 256×256 RGB；五套 Macro-ECR 提高 7.10～14.71 个百分点，M1 TAR 升至 73.43%。原始主报告为远端 `outputs/reports/val/controlnet_organs512/paired.json`。
