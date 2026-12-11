@@ -380,3 +380,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 2026-12-11 22:13（UTC+8）以训练提交 `0df868b` 在 `m2_controlnet_organs512` 启动。已验证源图尺寸、26,941 张有效训练池、权重初始化、8×4 的完整优化器更新和 256 PNG 输出。三轮结束后按旧 CFG4.5 端点做同图同 seed 评测。[实验记录](results/M2_CONTROLNET_ORGANS512_RESULTS.md)
 
 2026-12-12 00:33（UTC+8）训练及评测均已完成。第 3 轮 best/last，内部 Val 0.146907，累计 2,385 次更新。2,604 张 Val PNG 均为 256×256 RGB；五套 Macro-ECR 提高 7.10～14.71 个百分点，M1 TAR 升至 73.43%。原始主报告为远端 `outputs/reports/val/controlnet_organs512/paired.json`。
+
+## ControlNet 高强度 384 张配对评测
+
+2026-12-12 以 `0635954` 在同一分层子集生成 0.90 / 0.95 / 1.00 三档，逐图沿用全量 seed，核验 1,152 张 PNG，两个 0.8 基线取同图归档。0.95 的 TAR 低于 256 基线 1.98 个百分点，五套 Macro-ECR 提高 3.83～10.15 个百分点。抽样到出表用时 15.7 分钟。[五行对照表](results/M2_CONTROLNET_ORGANS512_RESULTS.md#384-张分层子集的高强度对照)

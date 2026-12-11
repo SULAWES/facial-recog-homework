@@ -25,7 +25,7 @@
 | M2-Core-1 轮廓平滑衰减 | v6 训练与四检查点同代理三点评测完成 | best epoch 21、last epoch 30；中低档 AU、整体 ECR 与单调性改善，强匿名端 AU 持平，匿名档 TAR 上升；不是全面升级 |
 | M2-Core-1 AU 空间调制 | v7 训练及四检查点配对评测完成 | best epoch 20 / last 30；两组对照的 AU 与整体 ECR 未改善，last 有部分隐私收益；保留 v6 best 为 AU/表情主结果 |
 | M2-Core-1 生成器扩容 | v8 训练及四检查点配对评测完成 | best epoch 22 / last 30；AU 基本持平，整体 ECR 变化小，Macro-ECR 改善，隐私未同步提升；不默认替换 v6 |
-| M2 ControlNet 分器官 512 | 三轮微调与 Val 配对评测已完成 | 第 3 轮 best，五套 Macro-ECR 上升 7.10～14.71 个百分点，TAR 52.46%→73.43%，身份保留增加。[结果与区间](results/M2_CONTROLNET_ORGANS512_RESULTS.md) |
+| M2 ControlNet 分器官 512 | 三轮微调与 Val 配对评测已完成 | 第 3 轮 best，五套 Macro-ECR 上升 7.10～14.71 个百分点，TAR 52.46%→73.43%，身份保留增加。384 张分层子集的 0.95 TAR 为 51.14%（256 基线 53.12%），五套 Macro-ECR 均提高。[全量与子集结果](results/M2_CONTROLNET_ORGANS512_RESULTS.md) |
 | M2-Core-2 | 已完成 | SD v1.5 + ControlNet 完成五档 Test、Pins Val 基线/AU 与 0.60～0.95 八档扫描；保留 0.75 展示点 |
 | M3-Core-1 scratch | 已完成 | 正则化与早停版重训并完成官方 Test 评测 |
 | M3 预训练微调对照 | 已完成 | ImageNet ResNet-34，112×112 单通道适配并全量微调 |
