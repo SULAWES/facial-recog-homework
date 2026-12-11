@@ -297,8 +297,8 @@ def smoke(models, pins, cfg):
     return rows
 
 
-def shard(key, dataset, models, cfg, lock):
-    path = REPORT / "predictions" / (key + ".npz")
+def shard(key, dataset, models, cfg, lock, *, report_dir=None):
+    path = (REPORT if report_dir is None else report_dir) / "predictions" / (key + ".npz")
     paths = np.array([r.path for r in dataset.records])
     if not path.exists():
         arrays = {}
