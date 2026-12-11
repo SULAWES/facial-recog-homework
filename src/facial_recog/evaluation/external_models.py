@@ -80,7 +80,9 @@ class Internal:
             )
             for img in crops(batch)
         ]
-        x = torch.from_numpy(np.stack(images)[:, None]).to(self.device).float().div_(127.5).sub_(1)
+        # Match JointImageDataset and FER2013Dataset bit-for-bit before the device transfer.
+        x = torch.from_numpy(np.stack(images)[:, None]).float().div_(127.5).sub_(1)
+        x = x.to(self.device)
         p = (self.model(x).softmax(1) + self.model(x.flip((3,))).softmax(1)) * 0.5
         return {"fer": canonical(p.cpu().numpy(), CLASSES, len(batch))}
 

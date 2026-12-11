@@ -39,7 +39,7 @@ from facial_recog.preprocessing.face_geometry import (
 )
 
 CONFIG = Path("configs/eval/external_val.yaml")
-REPORT = Path("outputs/reports/val/m3_external_v1")
+REPORT = Path("outputs/reports/val/m3_external_v2")
 DUAL = Path("outputs/reports/validation/cgan_m3_evaluator_comparison/val")
 
 
@@ -154,6 +154,8 @@ def inventory(cfg, fer, pins, configs, missing):
     paths.update(pins.root / r.path for r in pins.records)
     paths.update(pins.geometry / Path(r.path).with_suffix(".npz") for r in pins.records)
     paths.update(DUAL.glob("*.npz"))
+    au_root = Path("outputs/reports/val/cgan_paired")
+    paths.update(au_root / name for name in ("paired_predictions.npz", "pins_au_comparison.json"))
     for name in ("scratch_r18_cbam_regularized_v2", "pretrained_r34_imagenet_v1"):
         paths.add(Path(f"outputs/reports/fer/{name}_test.json"))
     for p in ("emotiefflib", "feat", "poster_v2"):

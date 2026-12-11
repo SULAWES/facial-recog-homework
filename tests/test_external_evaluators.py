@@ -46,3 +46,27 @@ def test_strict_model_and_protocol_schema():
     cfg["evaluators"]["pyfeat"]["sha256"] = "unknown"
     with pytest.raises(ValueError):
         _validate_external_eval(cfg)
+
+
+def test_internal_gpu_receives_historical_cpu_normalized_pixels():
+    import torch
+
+    from facial_recog.datasets.transforms import clahe_gray
+    from facial_recog.evaluation.external_models import Internal
+
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA transfer regression")
+    image = np.random.default_rng(4).integers(0, 256, (48, 48, 3), dtype=np.uint8)
+    gray = clahe_gray(image, size=(48, 48), clip_limit=2.0, tile_grid_size=(8, 8))
+    expected = torch.from_numpy(gray).float().div_(127.5).sub_(1)
+    seen = []
+
+    def forward(x):
+        seen.append(x[0, 0].cpu())
+        return x.new_zeros((len(x), 7))
+
+    m = Internal.__new__(Internal)
+    m.model, m.device, m.size = forward, "cuda", (48, 48)
+    m.pre = {"clahe_clip_limit": 2.0, "clahe_tile_grid_size": [8, 8]}
+    m.predict([(image, (0, 0, 48, 48))])
+    torch.testing.assert_close(seen[0], expected, rtol=0, atol=0)
