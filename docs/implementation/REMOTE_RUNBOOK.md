@@ -447,3 +447,14 @@ bash scripts/eval/run_controlnet_val.sh > outputs/logs/controlnet_val_dense_band
 本轮按用户范围补充保留已完成三档后恢复：`bash scripts/eval/run_controlnet_val.sh --resume-baseline`。该入口要求 `scope_amendment.json` 并校验旧资产与已完成 PNG；新日志为 `controlnet_val_dense_band.log`，新 screen 为 `m2_controlnet_val_band`。旧全区间队列日志保留作追溯，未执行原 21 档扫描。
 
 2026-12-11 04:31:45 +08:00 已完成并退出（code=0），上述 screen 已结束。生成/评测提交 `b5ce826`，最终审计 `7bb3eea`。查看结果直接读取两份 `completion.json` 和根目录 `process_scope_exit.json`；原有目录已完成，不能原样重跑入口覆盖产物。新实验需配置独立目录，并相应调整审计的输出根目录。
+
+## ControlNet 轻量采样消融
+
+固定第 12 轮 best、strength=0.80 和既有 Pins Val 共同子集，六组定义见[协议](decisions/M2_CONTROLNET_SAMPLING_ABLATIONS.md)。源码、配置及完整测试通过后，在独立 screen 中运行：
+
+```bash
+cd /root/autodl-tmp/facial-recog-homework
+bash scripts/eval/run_controlnet_sampling.sh > outputs/logs/controlnet_sampling.log 2>&1
+```
+
+入口先冻结资产，再逐组生成和做联合/AU，最后统一 FID/再检测与完成审计。新原始产物位于 `outputs/val/anonymized/controlnet_sampling/`、`outputs/reports/val/controlnet_sampling/`。配置里的新 checkpoint 目录仅用于隔离误用训练入口；正式生成显式加载既有 `controlnet_v1/best`，没有新训练。入口拒绝已存在预检，不能原样重跑覆盖；查看状态读取 `process_exit.json` 和 `completion.json`。

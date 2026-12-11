@@ -189,6 +189,8 @@ v8 last 比自身 best 的 AU 又差 1.62%/0.73%/1.76%，但整体 ECR 和强匿
 
 ## M2-Core-2 ControlNet
 
+2026-12-11 追加用户要求的[轻量采样消融](results/M2_CONTROLNET_SAMPLING_RESULTS.md)：固定 0.80，测试 prompt/CFG、控制提前结束及颜色对齐。实现与六组配置完成，正在验证，尚无正式新结果；此前完整 Val 扫描结论保持。
+
 2026-12-11 已完成 Pins Val 五档基线与 0.60～0.95、步长 0.05 的八档扫描：同一 2,604 张，联合、AU、FID、再检测及最终审计全部通过，退出码 0；共 31,248 张唯一 PNG，没有训练。0.80 档 TAR/ECR/AU/FID 为 51.96%/50.81%/0.041747/15.755，对照 v6 alpha=0.5 的 52.76%/53.15%/0.028790/35.316，近似隐私水平下 FID 更低，但 ECR 较差、AU 误差高 45.00%。八点聚合 cosine 严格下降，逐样本完全单调率仅 35.56%；不能与三点统计混比。235 份旧资产与五档基线 hash 不变，远端完整 291 项测试通过。完整数字见[Val 结果](results/M2_CONTROLNET_VAL_RESULTS.md)与[协议](decisions/M2_CONTROLNET_VAL_PROTOCOL.md)。下表继续表示历史 Test。
 
 冻结 Stable Diffusion v1.5 主干，只训练 ControlNet 分支；CelebA-HQ Train 内部使用 25,441/1,500 张训练/验证划分，batch 32 训练 12 epochs，共 9,540 updates。第 12 轮固定验证 loss 0.143592，为最佳检查点。Pins Test 五档共生成 12,925 张 PNG，样本集合、256×256 画布和内脸掩码口径均与其他方法一致。
