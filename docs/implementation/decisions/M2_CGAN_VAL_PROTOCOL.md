@@ -26,3 +26,7 @@ CelebA-HQ 内部 Val 已用于训练选模，Pins Val 已用于 FAR 标定；两
 入口 `scripts/eval/compare_cgan_structure_rgb.py --split val`，四份 `configs/eval/joint_val_*.yaml`，质量配置 `configs/eval/quality_cgan_val.yaml`；最终审计入口 `scripts/eval/audit_cgan_val.py`。所有原始产物仅保存在算力远端。
 
 2026-12-10 按上述协议全部完成：282 项测试、正式 batch 冒烟、3,456 张原生像素一致性与完整 Val 审计通过，168 份冻结文件未变。结果表见 [Val 结果](../results/M2_CGAN_VAL_RESULTS.md)。结构/RGB 的部分质量和中间档 ECR 收益伴随隐私代价，强匿名 ECR/AU 未改善；不重选权重、不启动后续 cGAN 训练。
+
+## 预训练 M3 补充验证
+
+2026-12-11 应用户要求另行验证预训练 M3：固定上述 v6 best / 结构-RGB best 的 Val 三档 PNG，并包含对应 Test 三档，比较 scratch epoch 49 与预训练 ResNet-34 epoch 39。该追加实验只更换 M3 包，不改旧配置、旧报告、M1 或生成图；原协议中的 scratch 仍是主口径。ECR 是各评测器内部的前后标签一致率，FER 官方 Test 准确率不能作为其上界或直接校正系数。Pins 无人工表情真值，评测器差异只说明分数敏感性；协议、共同高置信子集与结果见[双 M3 验证](../results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。

@@ -460,3 +460,19 @@ bash scripts/eval/run_controlnet_sampling.sh > outputs/logs/controlnet_sampling.
 入口先冻结资产，再逐组生成和做联合/AU，最后统一 FID/再检测与完成审计。新原始产物位于 `outputs/val/anonymized/controlnet_sampling/`、`outputs/reports/val/controlnet_sampling/`。配置里的新 checkpoint 目录仅用于隔离误用训练入口；正式生成显式加载既有 `controlnet_v1/best`，没有新训练。入口拒绝已存在预检，不能原样重跑覆盖；查看状态读取 `process_exit.json` 和 `completion.json`。
 
 2026-12-11 09:08:52–10:02:56 +08:00 已完成，退出码 0。正式提交 `f9c591e`，完成审计 `984acaf`，screen `m2_controlnet_sampling` 已结束。当前仅将 `controlnet_sampling_cfg4p5.yaml` 作为整体 ECR 优先的候选；原始默认配置不变，结果与类别限制见[采样消融结果](results/M2_CONTROLNET_SAMPLING_RESULTS.md)。
+
+## cGAN 双 M3 同图验证
+
+使用已有 v6 best / 结构-RGB best 的 Test、Val 三档 PNG，对照 scratch M3 epoch 49 与预训练 M3 epoch 39。正式 batch=256，入口依次为：
+
+```bash
+python scripts/eval/compare_cgan_m3_evaluators.py preflight
+python scripts/eval/compare_cgan_m3_evaluators.py smoke
+python scripts/eval/compare_cgan_m3_evaluators.py run
+```
+
+本次独立工作树 `/root/autodl-tmp/tmp/cgan_m3_evaluator`，分支 `codex/cgan-m3-evaluator-validation`；不切换已有 ControlNet 主工作树。资产目录指向原项目，缓存和临时文件仍放持久盘。启动脚本 `/root/autodl-tmp/tmp/run_cgan_m3_evaluator.sh`，screen `cgan_m3_evaluator_comparison`，日志 `outputs/logs/cgan_m3_evaluator_comparison.log`。运行提交 `cc98e86`。
+
+原始报告只在 `outputs/reports/validation/cgan_m3_evaluator_comparison/`：`preflight.json` 冻结文件 hash，`smoke/acceptance.json` 记录显存，`{test,val}/` 含双评测器 JSON/CSV/PNG/NPZ 与实际配置，`completion.json` 汇总重放、M1 不变及最终 hash 审计。入口拒绝覆盖已存在产物；查看结果直接读报告，复跑需另设目录并同步修改配置和脚本输出根目录。解释边界见[结果文档](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。
+
+2026-12-11 11:06:16～11:15:02 +08:00 已全部完成，退出码 0。31,173 份冻结文件 hash 不变、四组 scratch 精确重放和 M1 隐私不变均通过，完成状态为 `completed`；无需重新运行入口。

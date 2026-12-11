@@ -10,6 +10,7 @@
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
 | M2 cGAN Val 补齐 | 已完成并通过审计 | v6 与结构/RGB best/last：2,604 张×三档，联合/AU/FID/再检测齐全；168 份冻结资产不变，无新训练 |
+| cGAN 预训练 M3 验证 | 已完成同图 Test / Val 对照 | 两个 cGAN×两个集合×三档的 ECR 均下降；v6 Test alpha=1 从 48.12% 到 38.68%，保留 scratch 主口径及双评测器补充结果 |
 | M2-Core-1 结构/RGB 分离 | 训练与配对评测完成 | best/last=30；alpha=0 Top-1 53.77%，alpha=0.5 TAR 73.38%（v6 53.31%），alpha=1 ECR 47.93%；自重建改善但中间档隐私退步，不替换 v6 |
 | M2-Core-1 完整 RGB 输入 | 训练与配对评测完成 | alpha=0 Top-1 84.80%；alpha=1 ECR 54.12%、TAR 41.04%，身份泄露增加；保留实验，不替换 v6 |
 | M2-Core-1 内脸跳接门控 | 训练与配对评测完成 | best 15 / last 30；alpha=1 TAR 10.56%、ECR 32.57%，alpha=0.5 TAR 100%；隐私更强但表情退步，不默认替换 |
@@ -265,3 +266,9 @@ Pins 共同 Test 2,585 图显示：alpha=0 Top-1 41.90%→53.77%；alpha=0.5 ECR
 2026-12-10 完成 v6 best/last 与结构/RGB best/last 的 Pins Val 2,604 张 / 105 身份、三档共 31,248 张；12 张缺失几何按共同子集排除。内部 CelebA-HQ Val 1,500×3 另列，M1/M3 仅作冻结评测器。完整 282 项测试、batch 96/256/64 冒烟、3,456 张原生 PNG 一致性和最终资产/报告审计通过。
 
 相对 v6 best，结构/RGB 在 alpha=0.5 的 ECR 53.15%→56.14%、TAR 52.76%→71.39%；alpha=1 的 ECR 48.20%→46.85%、AU 0.035025→0.036094。FID 三档 28.359/30.663/43.013（v6 best 28.989/35.316/45.167），强匿名再检测率 99.65%（v6 best 99.39%）。质量改善没有转化为全面性能提升，保留 v6 主结果。Pins Val 同时用于 FAR 标定，不能称为独立 Test。完整表格、内部 Val 与远端证据见 [Val 结果](results/M2_CGAN_VAL_RESULTS.md)。
+
+## cGAN 双 M3 评测器验证
+
+2026-12-11 固定 v6 best / 结构-RGB best 的 Test 2,585 张、Val 2,604 张及各三档 PNG，对照 scratch M3 epoch 49 与预训练 ResNet-34 epoch 39，八次评分及最终审计全部完成。全部 12 个组合的 ECR 降低 8.83～17.40 pp，Macro-ECR 也全部下降；v6 Test alpha=1 为 48.12%→38.68%，Macro-ECR 30.24%→26.25%。本次不支持“弱 M3 低估 cGAN ECR”的解释，也不能用无标注 Pins 上的一致性判定哪套 M3 更准确。
+
+两套 M3 的原图预测一致率 Test / Val 为 58.57% / 59.41%；共同高置信子集的强匿名 ECR 仍下降。历史 scratch 仍是正式主口径，预训练结果单列敏感性分析。97 份严格配置、Ruff、142 项目标测试、完整 318 项测试和 batch 256 冒烟通过；31,134 张 PNG / 31,173 份冻结文件不变，scratch 历史指标与 M1 隐私精确复现。独立分支 `codex/cgan-m3-evaluator-validation`，无新训练，完整数字见[双 M3 结果](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。

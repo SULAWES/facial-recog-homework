@@ -360,3 +360,10 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 10:02:56 +08:00 六组联合、AU、FID、再检测与最终审计完成，退出码 0、screen 结束、GPU 释放。新增 15,624 张 PNG；276 份冻结文件和旧 31,248 张 PNG/manifest 不变，原图 AU target 最大误差均为 0、FAR 阈值及基线质量精确复现。完成审计提交 `984acaf`，运行中仅新增文档。
 - P1+N1/CFG=4.5 的 TAR/ECR/AU/FID 为 52.46%/56.37%/0.037786/13.337；相对原始 0.80，ECR +5.57 pp、AU −9.49%，但 TAR +0.50 pp、Top-1 +1.42 pp、Macro-ECR −1.11 pp。整体收益主要来自 happy/neutral，fear/surprise 一致率下降；登记为候选，不更换默认。end=0.75 的 ECR 43.59%、AU 0.050256、FID 29.174，明显退步；align_color 的 AU 仅下降 0.046%，性能基本持平、其他小幅收益伴随泄露上升。
 - 完整表格、逐 AU 和按原图预测类别分组的差异已写入结果文档。单 seed、单 strength、顺序对照及 Val 标定边界保留；未追加组合实验、多强度验证或训练。
+
+## cGAN 预训练 M3 同图验证
+
+- 2026-12-11 用户要求验证预训练 M3。启动前确认上一项 ControlNet 任务已完成、GPU 无计算进程；创建 `codex/cgan-m3-evaluator-validation` 独立工作树，不切换现有 ControlNet 主工作树。固定 v6 best / 结构-RGB best 的 Test、Val 三档 PNG，只替换 M3 包，保留原有 scratch 主口径和全部历史产物。
+- 新增四份严格评测配置及冻结资产/同图复评脚本。静态检查、97 份严格配置、远端 Ruff、142 项目标测试与完整 318 项测试通过；batch 256 冒烟峰值 allocated/reserved 1.282/1.445 GiB，无 OOM。代码 `944d932`、配置 `5130634`，正式运行提交 `cc98e86`。
+- 11:06:16～11:15:02 +08:00 在 `cgan_m3_evaluator_comparison` screen 完成八次评分，退出码 0。Test 2,585 张、Val 2,604 张；31,134 张旧 PNG 和合计 31,173 份冻结文件 hash 不变，scratch 四组历史报告精确复现，M1 隐私指标不变。新报告只存远端 `outputs/reports/validation/cgan_m3_evaluator_comparison/`。
+- 全部 12 个模型/集合/alpha 组合的 ECR 降低 8.83～17.40 pp、Macro-ECR 全部下降；v6 强匿名 Test ECR 48.12%→38.68%，Val 48.20%→39.36%。原图预测一致率仅约 59%，共同高置信子集仍有 ECR 下降。本次不支持原 M3 较弱导致 ECR 低估，但 Pins 无人工表情标签，不能确认哪套评分更接近真实表情保持。完整表格、配对区间和边界见[双 M3 结果](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。

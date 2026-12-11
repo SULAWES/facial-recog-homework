@@ -11,7 +11,7 @@
 | M1 scratch | `configs/face_id/scratch_r50.yaml` | `checkpoints/face_id/scratch_r50_antialias_v2/best.pt` | 69 | 正式联合隐私评测器 |
 | M1 ImageNet | `configs/face_id/pretrained_r50_imagenet.yaml` | `checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/best.pt` | 23 | 预训练对照；不替换联合评测器 |
 | M3 scratch | `configs/fer/scratch_r18_cbam.yaml` | `checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt` | 49 | 正式联合表情评测器 |
-| M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照；不更换既有联合口径 |
+| M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照及 cGAN 双评测器补充验证；不更换既有联合口径 |
 | M2 cGAN v6 | `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml` | `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt` | 21 | 当前 AU/表情主结果，保留隐私代价说明 |
 | M2 ControlNet | `configs/anonymizer/controlnet_v1.yaml` | `checkpoints/anonymizer/controlnet_v1/best/` | 12 | 扩散路线；0.75 展示点，0.80 为 Val 近似 TAR 对照点 |
 
@@ -55,6 +55,7 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | 四检查点 Pins Val 联合 | `configs/eval/joint_val_{v6_best,v6_last,structure_rgb_best,structure_rgb_last}.yaml` | `outputs/reports/val/joint/<label>.json` |
 | 十二组 Val 质量 | `configs/eval/quality_cgan_val.yaml` | `outputs/reports/val/quality/cgan.json` |
 | 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
+| cGAN 双 M3 同图 Test / Val | `scripts/eval/compare_cgan_m3_evaluators.py`；`configs/eval/joint_cgan_{v6_best,structure_rgb_best}_{test,val}_m3_pretrained.yaml` | `outputs/reports/validation/cgan_m3_evaluator_comparison/`（逐图概率、双评测器报告及完成审计） |
 | ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
 | ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |
 | ControlNet Pins Val 五档基线 | `configs/eval/{joint,quality}_controlnet_val_baseline.yaml` | `outputs/reports/val/controlnet_v1/baseline/` |
@@ -67,6 +68,8 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 最新[ControlNet 采样消融](../results/M2_CONTROLNET_SAMPLING_RESULTS.md)已完成：P1+N1/CFG=4.5 改善整体 ECR/AU/FID，但 Macro-ECR 和部分小类别保持变差；控制提前结束不佳，颜色对齐收益较小。各组均为单点，不能替代旧八点单调性结果。
 
 ## 复现与保留规则
+
+预训练 M3 的 cGAN 验证位于 `codex/cgan-m3-evaluator-validation`，只读取已有三档 PNG，未生成或训练。它是整套 M3（结构、预训练、原生输入尺寸）替换的敏感性分析；详细数字与解释见[双 M3 结果](../results/M2_CGAN_M3_EVALUATOR_RESULTS.md)。不得把两套评测器的 ECR 混在一条正式比较曲线上，或按分数高低择优报告。
 
 主结果推理必须显式传 v6 配置和对应 checkpoint；CLI 默认 v3 仅为历史兼容，不表示当前推荐。完整 RGB、门控、空间 AU 与结构分离具有不同条件合同，不能只替换权重文件而沿用另一份 YAML。v6 引用的 `cgan_alpha_v1/auxiliary_calibration.pt` 是共享的冻结身份校准资产，不能误换成另一组代理中心。
 
