@@ -15,6 +15,7 @@
 
 - [cGAN 双 M3 评测器验证](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)：固定 v6 / 结构-RGB 的 Test、Val 三档 PNG，对照 scratch 与预训练 M3；保留旧口径，单列评测器敏感性。
 
+- [ControlNet 分器官 512 实验](results/M2_CONTROLNET_ORGANS512_RESULTS.md)，含实际源图分辨率、权重初始化和五模型配对口径。
 - [ControlNet Pins Val 与稠密扫描](results/M2_CONTROLNET_VAL_RESULTS.md)：已完成五档基线及 0.60～0.95、步长 0.05 的八档联合、AU、FID、再检测；包含与 cGAN v6 的近似隐私对照和逐 AU 差异。
 - [ControlNet 轻量采样消融](results/M2_CONTROLNET_SAMPLING_RESULTS.md)：六组已完成；P1+N1/CFG=4.5 改善整体 ECR/AU，但小类别保持下降；控制提前结束不佳，颜色对齐收益较小。
 

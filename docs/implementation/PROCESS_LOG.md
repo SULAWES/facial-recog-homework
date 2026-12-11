@@ -374,3 +374,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 - 开发中遇到下载中断、POSTER++ 的旧 pickle 类与 Windows 路径、EmotiEff 的 timm 兼容问题。最终采用 SHA256 核验的完整官方文件、固定提交中对应类定义及隔离 timm。首轮五模型原图审计发现 1 张 scratch 分类翻转，恢复 CPU 灰度归一化，保留失败的 v1 目录后重新冻结。见[修正记录](decisions/M3_EXTERNAL_EVALUATION.md)。
 - `8546e8a` 的正式 GPU 冒烟通过，三套外部 batch=32、自研 batch=256。12:12:07 完成 7,178 张 FER Test 与 2,604 张 Pins Val 原图验证。12:12:29～12:21:25（UTC+8）完成 24 组推理、报告与验收，覆盖 62,496 张既有匿名图和 105 个身份。75,033 份冻结文件、24 组 M1 隐私字典和 30 组历史逐图七列概率核对通过。Ruff 和完整 325 项 pytest 通过。
 - 外部模型彼此原图一致率 75.50%～80.76%。等隐私附近，ControlNet 原始 0.80 对 v6 0.5 的 ECR 排序随 M3 改变；CFG4.5 在五套总体 ECR 上均较高。共享 12 AU 的两种模型都支持结构/RGB 低、中档更接近原图，强档分歧。详见[正式结果](results/M3_EXTERNAL_VAL_RESULTS.md)。原始产物在远端 `outputs/reports/val/m3_external_v2/`；未训练、重新生成或扩展至 Pins Test。
+
+## ControlNet 分器官条件与内部 512 微调
+
+2026-12-11 22:13（UTC+8）以训练提交 `0df868b` 在 `m2_controlnet_organs512` 启动。已验证源图尺寸、26,941 张有效训练池、权重初始化、8×4 的完整优化器更新和 256 PNG 输出。三轮结束后按旧 CFG4.5 端点做同图同 seed 评测。[实验记录](results/M2_CONTROLNET_ORGANS512_RESULTS.md)
