@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -206,7 +207,10 @@ def run(args, config):
     if args.action == "select":
         return select_samples(records, geometry_dir, args.output)
     indices = selected_indices(args.selection, records) if args.selection else range(len(records))
-    if len({Path(records[i].path).with_suffix(".png") for i in indices}) != len(indices):
+    inputs = [Path(records[i].path) for i in indices]
+    if any(p.is_absolute() or ".." in p.parts or not p.name for p in inputs):
+        raise ValueError("GeoAnon inputs must be relative paths inside the Pins directory")
+    if len({p.with_suffix(".png") for p in inputs}) != len(indices):
         raise ValueError("Duplicate output path")
     version = asset_version(config, geometry_only=args.action == "cache")
     root = args.output if args.action == "cache" else args.output / ("geoanon_" + args.mode)
@@ -287,21 +291,26 @@ def run(args, config):
         item = dict(input=rel.as_posix(), full_index=i, seed=seed)
         start = time.perf_counter()
         try:
+            if args.action == "generate":
+                proxy, cond = bank[np.random.default_rng(seed).integers(len(bank))]
+                item.update(proxy=proxy["proxy"], proxy_seed=proxy["seed"])
             g, rgb, canvas, signature = sample_inputs(data, geometry_dir, rel)
             path = cache_root / rel.with_suffix(".npz")
             signature += cache_version
             if args.action == "cache" and not path.exists():
                 pack = prepare_target(encoder, parser, rgb, g)
                 path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = path.with_suffix(".tmp.npz")
-                np.savez_compressed(tmp, signature=signature, **pack)
-                tmp.replace(path)
+                with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+                    np.savez_compressed(tmp, signature=signature, **pack)
+                    tmp.flush()
+                    try:
+                        os.link(tmp.name, path)
+                    except FileExistsError:
+                        pass  # The winning writer's signature is checked below.
             with np.load(path, allow_pickle=False) as cache:
                 if str(cache["signature"]) != signature:
                     raise ValueError("Stale target geometry cache")
                 if args.action == "generate":
-                    proxy, cond = bank[np.random.default_rng(seed).integers(len(bank))]
-                    item.update(proxy=proxy["proxy"], proxy_seed=proxy["seed"])
                     output = rel.with_suffix(".png")
                     (root / rel.parent).mkdir(parents=True, exist_ok=True)
                     item["source_geometry_digest"] = signature
