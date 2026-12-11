@@ -1,0 +1,41 @@
+experiment: M2-ControlNet-sampling-cfg2-Pins-Val
+data:
+  original_root: data/raw/pins_face_recognition/105_classes_pins_dataset
+  manifest: data/processed/pins/splits.csv
+  geometry_root: data/processed/pins/geometry
+  split: val
+  missing_geometry: skip
+  coordinate_space: geometry_canvas
+  canvas_size:
+  - 256
+  - 256
+anonymized:
+  root: outputs/val/anonymized/controlnet_sampling/cfg2
+  runs:
+  - controlnet_strength0p8
+models:
+  identity:
+    config: configs/face_id/scratch_r50.yaml
+    checkpoint: checkpoints/face_id/scratch_r50_antialias_v2/best.pt
+    batch_size: 256
+    workers: 16
+  expression:
+    config: configs/fer/scratch_r18_cbam.yaml
+    checkpoint: checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt
+    batch_size: 256
+    workers: 16
+    tta_horizontal_flip: true
+privacy:
+  far_target: 0.01
+  topk:
+  - 1
+  - 5
+utility:
+  confidence_thresholds:
+  - 0.7
+  - 0.8
+  active_class_threshold: 0.01
+output:
+  report: outputs/reports/val/controlnet_sampling/cfg2/joint.json
+  table: outputs/reports/val/controlnet_sampling/cfg2/joint.csv
+  plot: outputs/reports/val/controlnet_sampling/cfg2/joint.png
