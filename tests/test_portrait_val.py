@@ -142,3 +142,27 @@ def test_export_excludes_self_masks_failures_and_applies_both_budgets(tmp_path):
     assert ceilings(packet, truth)["passed"]["scratch"] is None
     with pytest.raises(ValueError):
         reload_pilot(out, packet["paths"][1:], truth)
+
+
+def test_screening_can_lower_available_support_without_changing_denominator():
+    from scripts.portrait_val.diagnostics import compare
+
+    rows = [
+        dict(
+            landmarks=[0] * 6,
+            candidates=[dict(valid=True, landmarks=[0] * 6, au_mae=0.0) for _ in range(8)],
+            choices=dict(first=dict(slot=0), four=dict(slot=1), eight=dict(slot=5)),
+        )
+    ]
+    packet = dict(
+        pred_cls=np.ones((1, 8, 5), int),
+        valid=np.ones((1, 8), bool),
+        passed=np.ones((1, 8), bool),
+        cosine=np.zeros((1, 8)),
+        top1_hit=np.zeros((1, 8), bool),
+    )
+    packet["pred_cls"][0, 1] = 0
+    packet["passed"][0, 1] = False
+    summary = compare(rows, packet, np.zeros((1, 5)))
+    assert summary["support_8"] == dict(safe_consistent=1, passed_safe_consistent=0)
+    assert summary["eight_vs_four"]["lost_same_proxy"] == 1
