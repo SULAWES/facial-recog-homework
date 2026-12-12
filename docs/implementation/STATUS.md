@@ -9,7 +9,7 @@
 | 工作项 | 状态 | 当前结论 |
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
-| M2 GeoAnon | 10 图、50 图与完整 Val 验收完成 | null 生成 2,604/2,604 张，冻结 M1 TAR 15.02%，再检测 2,599 张、条件 TAR 13.35%。身份保留低于两条历史基线，AU 误差更高，五套 Macro-ECR 更低。三例[表情诊断](results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)显示闭嘴和张嘴可保留，内眉上抬可在扩散阶段明显放大。donor 已评 50 张。[分阶段结果](results/M2_GEOANON_RESULTS.md) |
+| M2 GeoAnon | 10 图、50 图与完整 Val 验收完成 | null 生成 2,604/2,604 张，冻结 M1 TAR 15.02%，再检测 2,599 张、条件 TAR 13.35%。身份保留低于两条历史基线，AU 误差更高，五套 Macro-ECR 更低。三例[表情诊断](results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)显示闭嘴和张嘴可保留，内眉上抬可在扩散阶段明显放大。第 1 行相容代理减轻抬眉；官方目标外观改善 AU，同时恢复了 M1 对原身份的验证。donor 已评 50 张。[分阶段结果](results/M2_GEOANON_RESULTS.md) |
 | M2 cGAN Val 补齐 | 已完成并通过审计 | v6 与结构/RGB best/last：2,604 张×三档，联合/AU/FID/再检测齐全；168 份冻结资产不变，无新训练 |
 | M3 外部表情效用评测 | 五模型 FER Test、Pins Val 原图与 24 组匿名结果已验收 | 近似等隐私时原始 ControlNet 与 v6 的排序随评测器变化；CFG4.5 总体 ECR 的改善可复现，宏平均和强档 AU 仍依赖口径。[结果及区间](results/M3_EXTERNAL_VAL_RESULTS.md) |
 | cGAN 预训练 M3 验证 | 已完成同图 Test / Val 对照 | 两个 cGAN×两个集合×三档的 ECR 均下降；v6 Test alpha=1 从 48.12% 到 38.68%，保留 scratch 主口径及双评测器补充结果 |

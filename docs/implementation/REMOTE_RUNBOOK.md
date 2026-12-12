@@ -571,3 +571,17 @@ curl -fL --retry 2 -o "$assets/insightface-0.7.3.tar.gz" https://files.pythonhos
 (cd "$assets" && echo 'f191f719612ebb37018f41936814500544cd0f86e6fcd676c023f354c668ddf7  insightface-0.7.3.tar.gz' | sha256sum --check)
 tar -xOzf "$assets/insightface-0.7.3.tar.gz" insightface-0.7.3/insightface/model_zoo/retinaface.py > "$assets/retinaface.py"
 ```
+
+### 第 1 行外观对照
+
+复现使用独立的新输出目录；首次运行会筛选 StyleGAN2 候选并按已记录的代理 seed 84 生成两张图。核查已有产物只需执行评分命令，原始报告位于 `outputs/reports/val/geoanon_v1/row1_appearance`。
+
+```bash
+source scripts/geoanon/environment.sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MAX_JOBS=2
+py=/root/autodl-tmp/geoanon/env/bin/python
+report=outputs/reports/val/geoanon_v1/row1_appearance_replay
+"$py" scripts/geoanon/screen_appearance_proxies.py --output "$report"
+"$py" scripts/geoanon/row1_appearance.py --output "$report"
+/root/miniconda3/bin/python scripts/geoanon/score_row1_appearance.py --output "$report"
+```
