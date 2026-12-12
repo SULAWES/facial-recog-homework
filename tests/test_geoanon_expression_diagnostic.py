@@ -40,3 +40,15 @@ def test_stage_measurements_use_face_axes_and_preserve_mouth_sign(monkeypatch):
     assert measures(rotated, BFM) == pytest.approx(reference)
     xy[66, 1] = 29
     assert measures(xy, BFM)["lip_gap"] < 0
+
+
+def test_appearance_pair_rejects_hidden_changes_and_noop(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts/geoanon"))
+    from row1_appearance import check_pair
+
+    first = dict(controlnet_prompt_embeds="empty", prompt_embeds="proxy", generator=117)
+    second = dict(first, controlnet_prompt_embeds="target")
+    check_pair({"null": first, "official_target": second})
+    for invalid in (first, dict(second, generator=118), dict(second, prompt_embeds="target_id")):
+        with pytest.raises(ValueError):
+            check_pair({"null": first, "official_target": invalid})
