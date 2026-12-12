@@ -44,13 +44,72 @@ def write(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
 
 
-def prepare(args, records, indices, config):
-    report = args.report
-    report.mkdir(parents=True, exist_ok=False)
-    inputs = report / "inputs"
-    inputs.mkdir()
+def prepare_v2(args, inputs, expected, indices):
+    from facial_recog.models.anonymizer.compatibility import validate_plan
+
+    plan = read(args.v2_plan)
+    if not args.selection or digest(args.selection) != plan["selection_sha256"]:
+        raise ValueError("Wrong paired source selection")
+    banks = [
+        load_runtime_config(f"configs/anonymizer/geoanon_v{i}.yaml", "geoanon") for i in (1, 2)
+    ]
+    for k in banks[0].keys() - {"proxy_bank", "proxy_count"}:
+        if banks[0][k] != banks[1][k]:
+            raise ValueError(f"Non-bank generation setting changed: {k}")
+    folders = {
+        "A_v1": Path("outputs/val/anonymized/geoanon_v1/paired/geoanon_null"),
+        "B_random": args.images / "random/geoanon_null",
+        "C_compatible": args.images / "compatible/geoanon_null",
+    }
+    runs = {}
+    for name, folder in folders.items():
+        m = _validate_run(folder, expected, require_exact_subset=True, canvas_size=(256, 256))
+        version = 1 if name == "A_v1" else 2
+        bank = Path(banks[version - 1]["proxy_bank"]) / "manifest.json"
+        if (
+            m["appearance_mode"] != "null"
+            or m["bank_sha256"] != digest(bank)
+            or m["config_sha256"] != digest(f"configs/anonymizer/geoanon_v{version}.yaml")
+            or [row["full_index"] for row in m["items"]] != indices
+        ):
+            raise ValueError(f"Generation provenance differs: {name}")
+        runs[name] = m
+        (inputs / name).symlink_to(folder.resolve(), target_is_directory=True)
+    a, b, c = runs.values()
+    if c["plan_sha256"] != digest(args.v2_plan):
+        raise ValueError("Selector plan changed")
+    for k in ("backend_sha256", "assets", "input_manifest_sha256"):
+        if not a[k] == b[k] == c[k]:
+            raise ValueError(f"Shared generation setting changed: {k}")
+    meta = read(bank)["items"]
+    choices = validate_plan(
+        plan,
+        zip(indices, (r.path for r in expected), strict=True),
+        [(proxy, None) for proxy in meta],
+        c,
+    )
+    for left, random, compatible in zip(a["items"], b["items"], c["items"], strict=True):
+        for k in ("input", "source_geometry_digest", "seed"):
+            if not left[k] == random[k] == compatible[k]:
+                raise ValueError(f"Pair mismatch: {k}")
+        row = choices[left["full_index"]]
+        selected = row["selected"]
+        baseline = meta[int(np.random.default_rng(left["seed"]).integers(len(meta)))]
+        if (
+            random["proxy"] != baseline["proxy"]
+            or random["proxy_seed"] != baseline["seed"]
+            or row["random_proxy"] != random["proxy"]
+            or row["source_geometry_digest"] != left["source_geometry_digest"]
+            or compatible["selection"] != selected
+            or compatible["proxy"] != selected["proxy"]
+            or compatible["proxy_seed"] != selected["proxy_seed"]
+        ):
+            raise ValueError("Rendered proxies differ from the pre-generation choices")
+    return list(folders)
+
+
+def prepare_v1(args, inputs, expected, indices, config, records):
     runs = []
-    expected = [records[i] for i in indices]
     for mode in args.modes:
         name = f"geoanon_{mode}"
         folder = (args.images / name).resolve()
@@ -99,6 +158,19 @@ def prepare(args, records, indices, config):
             },
         )
         runs.append(name)
+    return runs
+
+
+def prepare(args, records, indices, config):
+    report = args.report
+    report.mkdir(parents=True, exist_ok=False)
+    inputs = report / "inputs"
+    inputs.mkdir()
+    expected = [records[i] for i in indices]
+    if args.v2_plan:
+        runs = prepare_v2(args, inputs, expected, indices)
+    else:
+        runs = prepare_v1(args, inputs, expected, indices, config, records)
     config["anonymized"] = dict(root=str(inputs), runs=runs)
     config["output"] = {k: str(report / Path(v).name) for k, v in config["output"].items()}
     (report / "joint.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
@@ -248,7 +320,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--images", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
-    parser.add_argument("--modes", choices=["null", "donor"], nargs="+", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--modes", choices=["null", "donor"], nargs="+")
+    source.add_argument("--v2-plan", type=Path)
     parser.add_argument("--selection", type=Path)
     parser.add_argument("--score", action="store_true")
     args = parser.parse_args()

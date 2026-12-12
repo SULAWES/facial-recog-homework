@@ -22,6 +22,7 @@ from facial_recog.core.config import load_runtime_config
 from facial_recog.core.registry import ANONYMIZERS
 from facial_recog.datasets.generation_manifest import successful_paths
 from facial_recog.datasets.manifest import selected_indices
+from facial_recog.models.anonymizer.compatibility import validate_plan
 from facial_recog.models.anonymizer.geoanon import (
     FaceGeometryEncoder,
     ProxyEncoder,
@@ -241,6 +242,8 @@ def run(args, config):
         for name in ("geoanon.py", "geoanon_geometry.py")
     ]
     reused = {}
+    plan_path = getattr(args, "proxy_plan", None)
+    planned = {}
     try:
         if args.action == "cache":
             encoder = FaceGeometryEncoder(config["asset_root"])
@@ -252,6 +255,17 @@ def run(args, config):
             backend = ANONYMIZERS.build(config["backend"], config=config)
         if args.action == "generate":
             header["bank_sha256"] = digest(Path(config["proxy_bank"]) / "manifest.json")
+            if plan_path:
+                if args.mode != "null" or args.reuse:
+                    raise ValueError("Compatibility plans require a fresh null-mode generation")
+                content = plan_path.read_bytes()
+                expected = [(i, records[i].path) for i in indices]
+                planned = validate_plan(json.loads(content), expected, bank, header)
+                header.update(
+                    proxy_policy="compatible",
+                    plan_sha256=hashlib.sha256(content).hexdigest(),
+                )
+                by_name = {meta["proxy"]: (meta, arrays) for meta, arrays in bank}
             if args.reuse:
                 previous = json.loads((args.reuse / "manifest.json").read_text())
                 successful_paths(previous, args.reuse)
@@ -292,11 +306,18 @@ def run(args, config):
         start = time.perf_counter()
         try:
             if args.action == "generate":
-                proxy, cond = bank[np.random.default_rng(seed).integers(len(bank))]
+                if planned:
+                    selected = planned[i]["selected"]
+                    proxy, cond = by_name[selected["proxy"]]
+                    item["selection"] = selected
+                else:
+                    proxy, cond = bank[np.random.default_rng(seed).integers(len(bank))]
                 item.update(proxy=proxy["proxy"], proxy_seed=proxy["seed"])
             g, rgb, canvas, signature = sample_inputs(data, geometry_dir, rel)
             path = cache_root / rel.with_suffix(".npz")
             signature += cache_version
+            if planned and planned[i]["source_geometry_digest"] != signature:
+                raise ValueError("Selection used different source pixels or geometry")
             if args.action == "cache" and not path.exists():
                 pack = prepare_target(encoder, parser, rgb, g)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -392,6 +413,7 @@ def main():
         if action != "select":
             command.add_argument("--selection", type=Path)
         if action == "generate":
+            command.add_argument("--proxy-plan", type=Path, help="Frozen compatibility choices")
             command.add_argument("--mode", choices=("null", "donor"), required=True)
             command.add_argument("--diagnostics", action="store_true")
             command.add_argument(

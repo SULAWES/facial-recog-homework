@@ -9,6 +9,7 @@ from facial_recog.core.config import load_runtime_config, load_yaml
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_CONFIGS = {
     "configs/anonymizer/geoanon_v1.yaml": "geoanon",
+    "configs/anonymizer/geoanon_v2.yaml": "geoanon",
     "configs/eval/joint_geoanon_v1.yaml": "joint_eval",
     "configs/eval/external_val.yaml": "external_eval",
     "configs/eval/joint_cgan_v6_best_test_m3_pretrained.yaml": "joint_eval",
