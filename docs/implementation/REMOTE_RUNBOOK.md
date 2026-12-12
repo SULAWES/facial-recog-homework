@@ -783,10 +783,66 @@ orig=$(mktemp -d "$reports/m3_kit_XXXXXXXX")
 "$py" -B "$pkg/m3_review.py" prepare --reports "$reports" --out "$orig/review"
 ```
 
-`review/review.html` 是含人脸的单文件离线页，仅供项目授权范围内使用。标注者只接触页面，三人分别使用独立浏览器资料和代号。密钥 `private_key.json` 留在算力机由分析者保管。本轮没有答卷，未执行真人统计。收齐同一题组的三份真实答卷并在对应目录命名为 R1、R2、R3 后才运行下列命令。
+`review/review.html` 是含人脸的单文件离线页，仅供项目授权范围内使用。标注者只接触页面，三人分别使用独立浏览器资料和代号。密钥 `private_key.json` 留在算力机由分析者保管。尚无真人答卷，未执行真人统计。收齐同一题组的三份真实答卷并在对应目录命名为 R1、R2、R3 后才运行下列命令。
 
 ```bash
 v="$reports/m3_reliability_ddf156e/2753153/review"
 "$py" -B -m scripts.eval.m3_reliability.m3_review tally --key "$v/private_key.json" \
   --responses "$v/R1.json" "$v/R2.json" "$v/R3.json" --output "$v/human_summary.json"
+```
+
+### AI 辅助盲评揭盲
+
+[AI 辅助结果](results/M3_RELIABILITY.md#ai-辅助盲评)使用题组 `ca899662c0ca089b2ca3`。算力机在 `0dfeaca` 上运行附件的原始入口，Python 3.12.3，无额外依赖。已确认 ZIP 和锁票 SHA-256，核对六包顺序、420 票、两份 CSV、原抽样顺序、两端标签和三份归档摘要。只使用原密钥和已封存的预测。本节独立于上面的真人计票，禁止混用答卷。
+
+```bash
+set -eu
+umask 077
+cd /root/autodl-tmp/facial-recog-homework
+source scripts/geoanon/environment.sh
+export PATH=/root/miniconda3/bin:$PATH
+base="$PWD/outputs/reports/val/m3_reliability_ddf156e/2753153"
+v="$base/review"
+arc=/root/autodl-tmp/tmp/m3-ai-cf14ee8b
+cd "$arc"
+echo 'cf14ee8b38c55ec8fd85060eb1df114b4a9514927ab2b77ccc464e75440bc7ae  M3-AI-blind.zip' | sha256sum -c -
+python3 M3-AI-blind.zip
+```
+
+首次运行在 `$base/ai_review_ca899662c0ca089b2ca3/` 生成 `ai_summary.md` 和 `ai_summary.json`。原命令遇到已有结果会停止。复核需另指定未占用的路径，如 `python3 M3-AI-blind.zip --out "$base/ai_replay_01"`。锁票文件 `ai_votes.json` 的 SHA-256 为 `c9a8436045d5d78fecfe863f73e07a17a324d18951fd9c7577fa51307698ff59`，原输出 `ai_summary.json` 为 `4bbcd4677b3d434b69361e0ddac7b7605c9f9e3b7980083c1011c1cc9edf22ec`。
+
+附件原表给出五模型的单端一致率和 scratch 的配对分解。以下只读命令补充五模型同分母的配对统计和按 AI 原判计算的保持数。只输出汇总。
+
+```bash
+python3 - "$v/private_key.json" "$arc/M3-AI-blind.zip" <<'PY'
+import csv, json, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+key = json.loads(Path(sys.argv[1]).read_text())
+with zipfile.ZipFile(sys.argv[2]) as z:
+    assert json.loads(z.read("ai_votes.json"))["survey"] == key["survey"]
+    items = list(csv.DictReader(z.read("ai_items.csv").decode("utf-8-sig").splitlines()))
+labels = "愤怒 厌恶 恐惧 高兴 中性 悲伤 惊讶".split()
+pairs = {}
+for i, (r, a) in enumerate(zip(key["rows"], items, strict=True), 1):
+    assert int(a["问卷序号"]) == i
+    tag = a["AI共识"]
+    pairs.setdefault(r["pair"], {})[r["side"]] = (
+        None if tag == "无共识" else labels.index(tag), *r["pred"])
+assert len(pairs) == 70
+full = [(p[0], p[1]) for p in pairs.values()]
+ok = [(x,y) for x,y in full if x[0] is not None and y[0] is not None]
+print("有效对数", len(ok))
+for j, name in enumerate(key["models"], 1):
+    cells = Counter((x[0] == y[0], x[j] == y[j]) for x,y in ok)
+    match = [sum(p[t][0] == p[t][j] for p in ok) for t in (0,1)]
+    print(name, "双端同判数", match, "两者保持 / 仅AI / 仅模型 / 均变",
+          [cells[k] for k in [(1,1),(1,0),(0,1),(0,0)]])
+for name, group in [("全体", full), ("原图同判", [(x,y) for x,y in ok if x[0] == x[1]])]:
+    print(name, "总数和 scratch 保持数", len(group), sum(x[1] == y[1] for x,y in group))
+for k, label in enumerate(labels):
+    print(label, "AI 原判和同判数", sum(x[0] == k for x,y in ok),
+          sum(x[0] == y[0] == k for x,y in ok))
+PY
 ```
