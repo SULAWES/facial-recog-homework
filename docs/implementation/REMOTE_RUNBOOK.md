@@ -603,3 +603,43 @@ screen -dmS geoanon_v2_paired bash -c 'bash scripts/geoanon/run_v2.sh generate >
 ```
 
 确认 `paired/completion.json` 写入后，执行 `bash scripts/geoanon/run_v2.sh report` 生成离线测量与对照图。原始代理库位于 `data/processed/geoanon_v2/proxies/`。选择依据在 `outputs/reports/val/geoanon_v2/plan50.json`，B/C 清单位于 `outputs/val/anonymized/geoanon_v2/paired/{random,compatible}/geoanon_null/`。兼容性入口使用 `generate --mode null --proxy-plan <plan>`，传入与选择方案相同的 `--selection` 和 v2 配置。
+
+### 单帧代理表情迁移 · 仅 Pins Val
+
+在 `codex/geoanon` 项目根目录运行，使用现有几何、v2 代理、v1 配对子集与冻结评测环境。首次复现使用干净的实验目录。已完成的 `portrait_val` 目录不可覆盖。依赖主环境、外部评测 vendor 和 v2 独立 ONNX Runtime，版本与来源见[实验记录](results/M2_PORTRAIT_VAL.md)。历史上界仅求聚合计数。
+
+```bash
+source scripts/geoanon/environment.sh
+bash scripts/portrait_val/run.sh history
+root=/root/autodl-tmp/portrait_val
+mkdir -p "$root/validated/vit" "$root/upstream"
+curl -fLsS --retry 3 https://codeload.github.com/KlingAIResearch/LivePortrait/tar.gz/9b294b3d0536135442ea73cb01e6cb3ca7029dd3 -o "$root/lp.tar.gz"
+tar -xzf "$root/lp.tar.gz" -C "$root/upstream" --strip-components=1 --wildcards '*/src' '*/LICENSE'
+/root/miniconda3/bin/python - <<'PY'
+from pathlib import Path
+import subprocess
+from scripts.portrait_val.protocol import ASSETS, LOCK, read
+from scripts.portrait_val.adapter import verify_weights
+lock=read(LOCK)
+for file in lock['files']:
+    if Path(file).is_absolute():
+        continue
+    base=lock['teacher' if file.startswith('vit/') else 'weights']
+    url=base.replace('huggingface.co','hf-mirror.com')+'/'+Path(file).name
+    subprocess.run(['curl','-fLsS','--retry','3',url,'-o',ASSETS/'validated'/file],check=True)
+verify_weights()
+PY
+bash scripts/portrait_val/run.sh cache
+bash scripts/portrait_val/run.sh ten
+```
+
+在 `outputs/reports/val/portrait_val/check10.png` 核查固定十图的原图、自重建、三个匿名结果、动作裁剪、代理裁剪、初稿与叠加五点的原框。通过后只新增另 40 张，同时按 selection50 重排十图。以下命令按顺序分进程执行。
+
+```bash
+bash scripts/portrait_val/run.sh fifty
+bash scripts/portrait_val/run.sh evaluate
+/root/miniconda3/bin/python -m scripts.portrait_val.audit
+/root/miniconda3/bin/python -m scripts.portrait_val.diagnostics
+```
+
+`frozen.json` 锁定 `selection.json`、十图清单和对照图。正式评测读取已锁定 PNG，使用与 v2 相同的独立 vendor 路径。原始参考分布、每个代理的裁剪矩阵、规范关键点、特征等保存在 `data/processed/portrait_val/`。仅在算力机保存 `outputs/val/anonymized/portrait_val/` 下的逐候选图、日志以及报告目录。若没有完整候选，保留失败原因和分母，不发布完整成绩。

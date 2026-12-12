@@ -118,6 +118,20 @@ models:
       source: https://huggingface.co/stabilityai/sd-vae-ft-mse
       revision: 31f26fdeee1355a5c34592e401dd41e45d25a493
     base_model: checkpoints/external/sd-v1-5
+  module2_portrait_val:
+    role: single_frame_proxy_expression_transfer_pins_val_only
+    asset_root: /root/autodl-tmp/portrait_val
+    weight_lock: scripts/portrait_val/assets.json
+    liveportrait:
+      source: https://github.com/KlingAIResearch/LivePortrait
+      revision: 9b294b3d0536135442ea73cb01e6cb3ca7029dd3
+      weights: https://huggingface.co/KwaiVGI/LivePortrait
+      weights_revision: 82a4fa6735ca58432b6ce39301b4b9ee066dea47
+    selector:
+      independent_fer: https://huggingface.co/trpakov/vit-face-expression
+      revision: ef0bc6fc34241b6587e7e009e7711357be28c024
+      identity: [buffalo_s, casia-webface]
+      internal_au: LibreFace
   module3_pretrained:
     name: torchvision_resnet34_imagenet1k_v1
     role: expression_classifier
