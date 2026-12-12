@@ -657,3 +657,17 @@ cat outputs/reports/val/portrait_val384/evaluation/weighted.csv
 ```
 
 生成阶段 4 个工作进程各处理 96 张，使用同一张卡、每次 1 个候选。只生成初稿，第一组固定取第一个代理，第二组由独立选图器从共享的四个初稿中选择。选择清单在 `outputs/reports/val/portrait_val384/`，候选在 `outputs/val/anonymized/portrait_val384/`。独立评测结束检查 `evaluation/completion.json` 和 `coverage.json`，按原分层逆概率权重读表。50 张的等权上界脚本不适用于这份加权表。
+
+#### 自适应四选一
+
+依赖已完成的 `portrait_val384` 归档、原代理缓存与 512 对 Train 参考。新实验只写 `outputs/reports/val/portrait_val384_adaptive/`。以下是首次运行顺序，重复运行会拒绝覆盖。
+
+```bash
+bash scripts/portrait_val/run_adaptive384.sh smoke
+bash scripts/portrait_val/run_adaptive384.sh select
+cat outputs/reports/val/portrait_val384_adaptive/frozen.json
+bash scripts/portrait_val/run_adaptive384.sh evaluate
+cat outputs/reports/val/portrait_val384_adaptive/evaluation/weighted.csv
+```
+
+单图冒烟只核对提取与接口，正式尺度由 select 重放独立参考集计算。三个规则在同一次选择中冻结，evaluate 另起进程读归档预测，重检测完整自适应组。旧两组重对齐值直接复用，两个中间消融的重对齐字段留空。[实测结果](results/M2_PORTRAIT_VAL.md#自适应选择器复核)

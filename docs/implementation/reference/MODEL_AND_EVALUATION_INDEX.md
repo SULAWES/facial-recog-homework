@@ -12,7 +12,7 @@
 | M1 ImageNet | `configs/face_id/pretrained_r50_imagenet.yaml` | `checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/best.pt` | 23 | 预训练对照；不替换联合评测器 |
 | M3 scratch | `configs/fer/scratch_r18_cbam.yaml` | `checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt` | 49 | 正式联合表情评测器 |
 | M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照及 cGAN 双评测器补充验证；不更换既有联合口径 |
-| M2 单帧代理迁移 | `scripts/portrait_val/run.sh`、`scripts/portrait_val/run384.sh` | LivePortrait、v2 代理、双辅助身份、独立 ViT 和 LibreFace | 无训练 | [Pins Val 50 张试跑与 384 张复核](../results/M2_PORTRAIT_VAL.md)，整体肖像 |
+| M2 单帧代理迁移 | `scripts/portrait_val/` 下的 `run.sh`、`run384.sh`、`run_adaptive384.sh` | LivePortrait、v2 代理、双辅助身份、独立 ViT 和 LibreFace | 无训练 | [Pins Val 50 张试跑与 384 张复核](../results/M2_PORTRAIT_VAL.md)，整体肖像 |
 | M2 GeoAnon v2 | `configs/anonymizer/geoanon_v2.yaml` | 首版冻结组件、buffalo_s、genderage、64 个合成代理 | 无训练 | [50 张配对结果](../results/M2_GEOANON_V2_RESULTS.md)，保留 v1 全量基线 |
 | M2 GeoAnon v1 | `configs/anonymizer/geoanon_v1.yaml` | Face-Adapter、StyleGAN2-FFHQ、SD 1.5、VAE | 无训练 | 独立完整身份替换后端，见[首版结果](../results/M2_GEOANON_RESULTS.md) |
 | M2 cGAN v6 | `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml` | `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt` | 21 | 当前 AU/表情主结果，保留隐私代价说明 |
