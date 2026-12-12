@@ -47,6 +47,7 @@ models:
       cgan_full_rgb_input: training_loss_and_original_image_au_condition_at_inference
       cgan_full_rgb_gated_skips: training_loss_and_original_image_au_condition_at_inference
       cgan_structure_rgb_bottleneck: training_loss_and_original_image_au_condition_at_inference
+      cgan_expression_scale: training_loss_and_original_image_au_condition_at_inference
       cgan_paired_evaluation: raw_au_consistency_from_saved_png_not_independent_ground_truth
     pretrained: true
     architecture: RepVGG-A0_with_1000_to_512_projection_and_12_AU_head
@@ -66,6 +67,27 @@ models:
     license: USC educational_research_nonprofit; commercial permission required
     license_file: third_party/LibreFace_LICENSE.rst
     status: verified_remote_teacher_and_condition_encoder
+  module2_expression_scale:
+    isolation: No weights or outputs of the joint M1 or any of the five M3 evaluators.
+    expression:
+      source: https://huggingface.co/trpakov/vit-face-expression
+      revision: ef0bc6fc34241b6587e7e009e7711357be28c024
+      remote_path: /root/autodl-tmp/portrait_val/validated/vit
+      files:
+        config.json: 41a4c8a0f7408831d2d815e1ca99d4613ce81047532b2b421ea7c47f401e4b60
+        model.safetensors: 48acf03b1fd90ea45c5e91eb3be2f364cee1c1342639962bd4eae1eac2ad2f93
+      role: frozen_soft_expression_condition_and_training_KL
+      runtime_versions: {transformers: 4.57.6, safetensors: 0.8.0}
+    identity:
+      source: https://github.com/FaceAdapter/Face-Adapter
+      revision: 6e313885188e05740a7c40e12c1b9015c748bf08
+      weights: https://huggingface.co/FaceAdapter/FaceAdapter
+      weights_revision: 8b400d3774aec840910933255c28dc4e8eabdbcf
+      remote_path: /root/autodl-tmp/geoanon
+      files:
+        Face-Adapter/third_party/insightface_backbone_conv.py: 40c1680b66b2501dbc532865f3fafabbf6ca8148c79cc7f5e22d95f6a3103133
+        adapter/third_party/insightface_glint360k.pth: 5f631718e783448b41631e15073bdc622eaeef56509bbad4e5085f23bd32db83
+      role: frozen_iresnet100_source_similarity_training_and_internal_validation_only
   module2_diffusion:
     name: stable-diffusion-v1-5
     role: pretrained_generation_prior
