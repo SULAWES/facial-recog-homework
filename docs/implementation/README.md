@@ -11,7 +11,7 @@
 
 ## 实验结果
 
-- [单帧代理表情迁移](results/M2_PORTRAIT_VAL.md)覆盖 LivePortrait 自重建、独立选图、单步反馈与受约束上界。
+- [单帧代理表情迁移](results/M2_PORTRAIT_VAL.md)覆盖 LivePortrait 的 50 张四组诊断、受约束上界与 [384 张两组分层复核](results/M2_PORTRAIT_VAL.md#384-张分层复核)。
 - [GeoAnon 首版结果](results/M2_GEOANON_RESULTS.md)、[v2 代理选择配对结果](results/M2_GEOANON_V2_RESULTS.md)、[三例表情逐阶段诊断与第 1 行外观对照](results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)与[代理、融合和评测协议](decisions/M2_GEOANON_PROTOCOL.md)。
 
 - [Pins Val 五套表情评测器复评](results/M3_EXTERNAL_VAL_RESULTS.md)，含[模型与指标协议](decisions/M3_EXTERNAL_EVALUATION.md)及[后续人工标签数据选择](reference/M3_EXTERNAL_DATASETS.md)。

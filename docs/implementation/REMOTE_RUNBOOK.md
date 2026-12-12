@@ -643,3 +643,17 @@ bash scripts/portrait_val/run.sh evaluate
 ```
 
 `frozen.json` 锁定 `selection.json`、十图清单和对照图。正式评测读取已锁定 PNG，使用与 v2 相同的独立 vendor 路径。原始参考分布、每个代理的裁剪矩阵、规范关键点、特征等保存在 `data/processed/portrait_val/`。仅在算力机保存 `outputs/val/anonymized/portrait_val/` 下的逐候选图、日志以及报告目录。若没有完整候选，保留失败原因和分母，不发布完整成绩。
+
+#### 384 张双组复核
+
+依赖上面的代理缓存、校准、50 张冻结清单与 `outputs/reports/val/controlnet_organs512_subset384/` 中的原抽样、阈值和原图参考归档。保留所有历史产物。以下为首次执行顺序，只能在尚无 `portrait_val384` 产物的环境运行。先检查首图 4 个候选，确认 `smoke/complete.json` 存在且无失败，再执行批量生成。
+
+```bash
+bash scripts/portrait_val/run384.sh smoke
+bash scripts/portrait_val/run384.sh generate > outputs/logs/portrait_val384_generate.log 2>&1
+cat outputs/reports/val/portrait_val384/frozen.json
+bash scripts/portrait_val/run384.sh evaluate > outputs/logs/portrait_val384_eval.log 2>&1
+cat outputs/reports/val/portrait_val384/evaluation/weighted.csv
+```
+
+生成阶段 4 个工作进程各处理 96 张，使用同一张卡、每次 1 个候选。只生成初稿，第一组固定取第一个代理，第二组由独立选图器从共享的四个初稿中选择。选择清单在 `outputs/reports/val/portrait_val384/`，候选在 `outputs/val/anonymized/portrait_val384/`。独立评测结束检查 `evaluation/completion.json` 和 `coverage.json`，按原分层逆概率权重读表。50 张的等权上界脚本不适用于这份加权表。
