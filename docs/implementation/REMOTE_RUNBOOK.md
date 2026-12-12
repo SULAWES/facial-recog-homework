@@ -688,3 +688,19 @@ cat outputs/reports/val/portrait_val384_motion/evaluation/weighted.csv
 首次自动再现可用 `bash scripts/portrait_val/run_motion384.sh all`。每个阶段独立启动。prepare 检查参考、缓存、源图几何、四个候选和旧指纹，写入 Train 参数与 A 的选择计划。ten 对等距十图执行零步长重放及完整校正，核查通过后生成对照。generate 在同一张卡上启用四个进程、每次一张，复用十图并补齐其余 374 张。生成或审计失败时不发布完整结果。只有写好 `frozen.json` 才能运行 evaluate，先验算 A，再对全部新增 PNG 运行正式模型。不要把离线结果输入生成进程。
 
 新输出在 `outputs/val/anonymized/portrait_val384_motion/`，新报告在 `outputs/reports/val/portrait_val384_motion/`。保留原始候选路径，评测清单通过符号链接引用原始和修正版。各组差值、分母、重检测及 SHA-256 见[固定代理校正实验](results/M2_PORTRAIT_MOTION.md)。
+
+#### 固定上限的约束求解
+
+在算力机项目根目录沿用上一节的环境及封存归档。需要原四初稿、原始 C、旧选择证据与参考参数、代理缓存和原权重。评测还需旧正式预测。无需重新标定、渲染探针或下载模型。运行时 SciPy 为 1.18.1。仅在新目录尚不存在时首次执行，已有结果直接查阅[实测记录](results/M2_PORTRAIT_CPLUS.md)。
+
+```bash
+report=outputs/reports/val/portrait_val384_cplus
+bash scripts/portrait_val/run_cplus384.sh ten
+# 检查 "$report" 下的 raw10.png、comparison.png 和 check10.json
+bash scripts/portrait_val/run_cplus384.sh generate
+cat "$report/frozen.json"
+bash scripts/portrait_val/run_cplus384.sh evaluate
+cat "$report/evaluation/weighted.csv" "$report/evaluation/paired.csv"
+```
+
+首次连续复现可用 `bash scripts/portrait_val/run_cplus384.sh all`。ten 在渲染前核对原归档、重放全部旧步长并固定新解。generate 复查计划，复用十图，补齐其余行。新原始 PNG 仅写入 `outputs/val/anonymized/portrait_val384_cplus/<full_index>/Cplus.png`。封存前禁止访问正式预测和评测路径。evaluate 另起进程，按文件哈希复用 A 和原始 C 的预测，对新增 PNG 实际推理，按成品清单逐组重检测。若任一步失败，先检查对应日志和清单，保留已写出的证据。
