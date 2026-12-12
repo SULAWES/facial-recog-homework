@@ -11,6 +11,7 @@
 
 ## 实验结果
 
+- [LivePortrait 固定代理后的表情校正](results/M2_PORTRAIT_MOTION.md)比较同一代理的初稿、低动作参考偏移和实测响应校正，包含 AU 回退与原四个初稿均失配样本的事后分析。
 - [单帧代理表情迁移](results/M2_PORTRAIT_VAL.md)覆盖 LivePortrait 的 50 张四组诊断、受约束上界、[384 张两组分层复核](results/M2_PORTRAIT_VAL.md#384-张分层复核)和[自适应选择器实验](results/M2_PORTRAIT_VAL.md#自适应选择器复核)。
 - [GeoAnon 首版结果](results/M2_GEOANON_RESULTS.md)、[v2 代理选择配对结果](results/M2_GEOANON_V2_RESULTS.md)、[三例表情逐阶段诊断与第 1 行外观对照](results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)与[代理、融合和评测协议](decisions/M2_GEOANON_PROTOCOL.md)。
 

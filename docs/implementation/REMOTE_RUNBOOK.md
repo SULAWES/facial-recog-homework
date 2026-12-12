@@ -671,3 +671,20 @@ cat outputs/reports/val/portrait_val384_adaptive/evaluation/weighted.csv
 ```
 
 单图冒烟只核对提取与接口，正式尺度由 select 重放独立参考集计算。三个规则在同一次选择中冻结，evaluate 另起进程读归档预测，重检测完整自适应组。旧两组重对齐值直接复用，两个中间消融的重对齐字段留空。[实测结果](results/M2_PORTRAIT_VAL.md#自适应选择器复核)
+
+#### 固定代理的动作校正
+
+仅使用上一轮 `portrait_val384` 的 384 张、已封存的 1,536 张初稿、`portrait_val` 的 512 个参考样本和原权重环境。入口为 `scripts/portrait_val/run_motion384.sh`。仅限首次在空白实验目录复现，保留既有生成和评测目录。无需训练、下载或重做四初稿。
+
+```bash
+bash scripts/portrait_val/run_motion384.sh prepare
+bash scripts/portrait_val/run_motion384.sh ten
+# 查看新报告目录下 raw10.png、comparison.png 和 check10.json
+bash scripts/portrait_val/run_motion384.sh generate
+bash scripts/portrait_val/run_motion384.sh evaluate
+cat outputs/reports/val/portrait_val384_motion/evaluation/weighted.csv
+```
+
+首次自动再现可用 `bash scripts/portrait_val/run_motion384.sh all`。每个阶段独立启动。prepare 检查参考、缓存、源图几何、四个候选和旧指纹，写入 Train 参数与 A 的选择计划。ten 对等距十图执行零步长重放及完整校正，核查通过后生成对照。generate 在同一张卡上启用四个进程、每次一张，复用十图并补齐其余 374 张。生成或审计失败时不发布完整结果。只有写好 `frozen.json` 才能运行 evaluate，先验算 A，再对全部新增 PNG 运行正式模型。不要把离线结果输入生成进程。
+
+新输出在 `outputs/val/anonymized/portrait_val384_motion/`，新报告在 `outputs/reports/val/portrait_val384_motion/`。保留原始候选路径，评测清单通过符号链接引用原始和修正版。各组差值、分母、重检测及 SHA-256 见[固定代理校正实验](results/M2_PORTRAIT_MOTION.md)。
