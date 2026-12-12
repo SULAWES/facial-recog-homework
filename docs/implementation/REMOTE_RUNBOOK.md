@@ -704,3 +704,36 @@ cat "$report/evaluation/weighted.csv" "$report/evaluation/paired.csv"
 ```
 
 首次连续复现可用 `bash scripts/portrait_val/run_cplus384.sh all`。ten 在渲染前核对原归档、重放全部旧步长并固定新解。generate 复查计划，复用十图，补齐其余行。新原始 PNG 仅写入 `outputs/val/anonymized/portrait_val384_cplus/<full_index>/Cplus.png`。封存前禁止访问正式预测和评测路径。evaluate 另起进程，按文件哈希复用 A 和原始 C 的预测，对新增 PNG 实际推理，按成品清单逐组重检测。若任一步失败，先检查对应日志和清单，保留已写出的证据。
+
+#### 同预算局部换脸与整幅迁移
+
+[SimSwap 与 LivePortrait 配对实验](results/M2_PORTRAIT_SWAP.md)只使用已有 384 张 Pins Val。依赖原 `portrait_val384` 的四初稿与封存记录、64 个代理及五点、原筛选器标定和 M1/M3 环境。评测还需 `controlnet_organs512_subset384` 与原四初稿的正式预测。以下为首次在空白实验目录运行的命令。已有产物不会被覆盖。
+
+```bash
+cd /root/autodl-tmp/facial-recog-homework
+source scripts/geoanon/environment.sh
+py=/root/miniconda3/bin/python
+assets=/root/autodl-tmp/portrait_swap224
+run=scripts/portrait_val/run_swap384.sh
+report=outputs/reports/val/portrait_val384_swap224
+# 已有独立 vendor 目录时跳过安装
+if [ ! -d "$assets/vendor" ]; then
+    "$py" -m pip install --only-binary=:all: --no-deps --target "$assets/vendor" scikit-image==0.25.2 lazy-loader==0.4
+fi
+bash "$run" assets
+bash "$run" ten
+# 检查 check_crops.png、comparison.png 和 ten_screen.jsonl 的 check_cosines
+bash "$run" rest
+cat "$report/frozen.json"
+bash "$run" evaluate
+bash "$run" blind
+cat "$report/evaluation/weighted.csv" "$report/evaluation/paired.csv"
+```
+
+`assets` 按[锁文件](../../scripts/portrait_val/swap_assets.json)从官方 1.0 发布页及固定提交获取所需文件，并逐项检查 SHA-256。上游 raw 服务超时可改用同提交的 GitHub Contents 接口。主环境不安装新包。仅在算力机数据盘保存模型、PNG、逐图结果及嵌图页面。
+
+`ten` 先固定候选组合、顺序、比较和盲评抽样，再分进程生成和独立筛选。工程检查通过后，`rest` 补 374 行并封存清单。只有 `evaluate` 可以访问正式预测，五组共享同一套评测器和分层权重。`blind` 将可离线打开的单文件页面写入 `$report/blind/review.html`。答案键 `$report/blind_key.json` 由分析者保管。答卷导出为 `ratings.json`，收到真人完整答卷后逐份运行下列命令。两组分列，伪影项中的方法名表示该侧被标记有伪影。
+
+```bash
+"$py" -m scripts.portrait_val.swap_blind --responses /path/to/ratings.json
+```
