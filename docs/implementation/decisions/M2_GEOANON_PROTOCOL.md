@@ -25,3 +25,13 @@ GeoAnon（Geometry-guided Face Anonymization）是独立的 All New M2 后端。
 来源见 [Face-Adapter 代码](https://github.com/FaceAdapter/Face-Adapter/tree/6e313885188e05740a7c40e12c1b9015c748bf08)、[Face-Adapter 模型](https://huggingface.co/FaceAdapter/FaceAdapter/tree/8b400d3774aec840910933255c28dc4e8eabdbcf)、[NVIDIA StyleGAN2-ADA](https://github.com/NVlabs/stylegan2-ada-pytorch/tree/d72cc7d041b42ec8e806021a205ed9349f87c6a4)、[Stability VAE](https://huggingface.co/stabilityai/sd-vae-ft-mse/tree/31f26fdeee1355a5c34592e401dd41e45d25a493)。
 
 配对表的三行代理对照及上游整脸检测框的独立实测见[表情诊断](../results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)。
+
+## v2 相容性感知选择
+
+Compatibility-aware GeoAnon 单独维护 64 个 StyleGAN2-FFHQ 合成代理。原有的 32 人库仅供 A 组使用。三组沿用首版的 `target_v1` 几何缓存、Face-Adapter 及评测协议。v2 配置只更新代理目录与数量。正式对照全部使用 null，不向扩散输入目标脸的 CLIP 条件或 latent。
+
+- **建库。** 按 [v1 诊断](../results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)的测量方式，保留内唇间距绝对值 ≤0.025、嘴角上提量绝对值 ≤0.09 的合成脸。目视排除眼镜、遮挡、强表情、异常头姿和明显幼态，尽量覆盖不同脸型、外观年龄、面部明暗和胡须。按[固定种子清单](../../../scripts/geoanon/reviewed_seeds.json)建库。同图计算 BFM 形状、身份与外观 tokens 及独立身份特征，逐图记录 PNG 和 NPZ 指纹。
+- **身份约束。** 对生成前的源图与每张代理图按项目五点模板独立对齐至 112，用单独的 buffalo_s 识别网络取单位向量。余弦相似度达到 0.20 即剔除。0.20 是预设的辅助筛选上限，未按本次生成结果校准。M1 和五套 M3 仅在生成后使用。
+- **相容性距离。** 冻结的 genderage.onnx 输出两类外观预测和粗年龄段（分界为 35、50），只用于外观匹配。按人脸网格测两侧面颊亮度及下颌相对暗度。面颊亮度除以 255，下颌阴影取两侧相对变暗比例的中位数乘 2，截断到 [0,1]。它是胡须的近似特征，受光照和妆容影响。外观距离取类别不一致指示值、年龄段差除以 2、面颊亮度差和阴影差的绝对值之和。
+- **静态几何。** 用原始 D3DFR 重新提取源图的 80 维身份形状，仅在选择进程内使用。原图与代理均将表情置零，在原生 BFM 三维空间中取 68 点，去中心、除以颌线两端距离。令 d 为对应点欧氏距离的均值，m 为该源图对全库的 d 中位数。总距离为外观距离加 d/(d+m)。通过身份约束的候选按总距离升序、代理编号次序排列，从前五名均匀抽一个，少于两名即报错。辅助身份相似度只作排除条件。
+- **冻结对照。** A 复用历史 null，B 从新库均匀抽取，C 采用上述选择。B、C 均使用 42 加几何有效 Val 序号初始化各自的 NumPy 随机数生成器，三组扩散种子与源图逐一相同。预生成清单记录全部 64 个候选的成本分项、身份相似度、是否合格、短名单、抽样位次和输入指纹。评测重放抽样，核查三组输入、处理代码、配置、代理、原图几何和最终 PNG。

@@ -585,3 +585,21 @@ report=outputs/reports/val/geoanon_v1/row1_appearance_replay
 "$py" scripts/geoanon/row1_appearance.py --output "$report"
 /root/miniconda3/bin/python scripts/geoanon/score_row1_appearance.py --output "$report"
 ```
+
+### GeoAnon v2 固定 50 张
+
+在数据盘准备好 v1 的代理、几何、50 张配对产物和冻结的 M3 归档。v2 复用上文裁剪核查环境的 ONNX Runtime 1.20.1，两个新增权重在载入时核对 SHA-256。以下命令用于新目录首次复现，历史配对结果保存在 `outputs/reports/val/geoanon_v2/paired/`。
+
+```bash
+source scripts/geoanon/environment.sh
+selector=/root/autodl-tmp/geoanon/selector
+mkdir -p "$selector"
+curl -fLsS --retry 2 -o "$selector/buffalo_s.onnx" https://hf-mirror.com/immich-app/buffalo_s/resolve/0ff1751885575e62e084dff70549ce24a11fa5dc/recognition/model.onnx
+curl -fLsS --retry 2 -o "$selector/genderage.onnx" https://hf-mirror.com/FaceAdapter/FaceAdapter/resolve/8b400d3774aec840910933255c28dc4e8eabdbcf/third_party/models/antelopev2/genderage.onnx
+bash scripts/geoanon/run_v2.sh screen
+bash scripts/geoanon/run_v2.sh bank
+bash scripts/geoanon/run_v2.sh plan
+screen -dmS geoanon_v2_paired bash -c 'bash scripts/geoanon/run_v2.sh generate > outputs/logs/geoanon_v2_generate.log 2>&1 && bash scripts/geoanon/run_v2.sh evaluate > outputs/logs/geoanon_v2_evaluate.log 2>&1'
+```
+
+确认 `paired/completion.json` 写入后，执行 `bash scripts/geoanon/run_v2.sh report` 生成离线测量与对照图。原始代理库位于 `data/processed/geoanon_v2/proxies/`。选择依据在 `outputs/reports/val/geoanon_v2/plan50.json`，B/C 清单位于 `outputs/val/anonymized/geoanon_v2/paired/{random,compatible}/geoanon_null/`。兼容性入口使用 `generate --mode null --proxy-plan <plan>`，传入与选择方案相同的 `--selection` 和 v2 配置。

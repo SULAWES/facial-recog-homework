@@ -50,7 +50,9 @@
 
 ## All New M2 · GeoAnon
 
-GeoAnon（Geometry-guided Face Anonymization）使用 32 个 StyleGAN2-FFHQ 合成代理。Face-Adapter 将代理身份形状与原图表情、姿态和视线重组，单次生成 512 图像，再融合至 256×256 画布。批量入口为独立推理环境中的 `python -m facial_recog.cli.generate_geoanon`。冻结资产、分阶段命令及与 cGAN／ControlNet 的同图对照见[运行手册](docs/implementation/REMOTE_RUNBOOK.md#geoanon-冻结推理)和[首版结果](docs/implementation/results/M2_GEOANON_RESULTS.md)。
+GeoAnon（Geometry-guided Face Anonymization）首版使用 32 个 StyleGAN2-FFHQ 合成代理。Face-Adapter 将代理身份形状与原图表情、姿态和视线重组，单次生成 512 图像，再融合至 256×256 画布。批量入口为独立推理环境中的 `python -m facial_recog.cli.generate_geoanon`。冻结资产、分阶段命令及与 cGAN／ControlNet 的同图对照见[运行手册](docs/implementation/REMOTE_RUNBOOK.md#geoanon-冻结推理)和[首版结果](docs/implementation/results/M2_GEOANON_RESULTS.md)。
+
+[GeoAnon v2](docs/implementation/results/M2_GEOANON_V2_RESULTS.md) 将代理库扩至 64 人。固定 50 张上，相容性选择减轻了部分眉眼漂移，但未超越同库随机选择的整体表情保持表现，未扩至完整 Val。
 
 ## 环境
 

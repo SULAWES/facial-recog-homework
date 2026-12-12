@@ -96,6 +96,19 @@ models:
       revision: 6e313885188e05740a7c40e12c1b9015c748bf08
       weights: https://huggingface.co/FaceAdapter/FaceAdapter
       weights_revision: 8b400d3774aec840910933255c28dc4e8eabdbcf
+    selector_v2:
+      runtime: onnxruntime==1.20.1
+      seeds: scripts/geoanon/reviewed_seeds.json
+      identity:
+        source: https://huggingface.co/immich-app/buffalo_s
+        revision: 0ff1751885575e62e084dff70549ce24a11fa5dc
+        file: recognition/model.onnx
+        sha256: 9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f
+      appearance:
+        source: https://huggingface.co/FaceAdapter/FaceAdapter
+        revision: 8b400d3774aec840910933255c28dc4e8eabdbcf
+        file: third_party/models/antelopev2/genderage.onnx
+        sha256: 4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb
     synthetic_proxies:
       source: https://github.com/NVlabs/stylegan2-ada-pytorch
       revision: d72cc7d041b42ec8e806021a205ed9349f87c6a4
