@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>表情对照盲评</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:16px;color:#172e32;background:#f5f6f3;font:15px/1.5 system-ui,sans-serif;max-width:930px}
+header,footer,nav,.field{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:21px;margin:0}p{margin:6px 0 12px;color:#415964}
+figure{margin:0;text-align:center;font-weight:600}
+img{display:block;width:100%;aspect-ratio:1;max-width:256px;margin:5px auto 0;border-radius:5px}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+fieldset{border:none;padding:0;margin:12px 0 0;display:grid;gap:7px}
+.field{display:grid;grid-template-columns:95px 1fr;border-top:1px solid #d3deda;padding-top:7px}
+.options{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+button,select{border:1px solid #b3c6c5;background:white;padding:8px;color:#123b42;border-radius:6px;cursor:pointer;font:inherit}
+button:hover{border-color:#187665}button[aria-pressed=true],#next,#export:not(:disabled){background:#126c61;border-color:#126c61;color:white}
+button:disabled{opacity:.45;cursor:default}
+footer{margin-top:13px}progress{width:100%;accent-color:#126c61;height:8px;display:block;margin:8px 0}
+#saved{font-size:13px;color:#4b6368}
+@media(max-width:650px){.field{display:block}.options{margin-top:4px}button{padding:7px 3px;font-size:13px}body{padding:10px}}
+</style>
+<header><h1>表情对照盲评</h1><strong id="progress"></strong></header>
+<progress id="bar"></progress>
+<p>以中间的原图为参照。只比较表情，尽量忽略人物、发型和背景。遮挡项比较遮挡是否保留，无法看清或不适用时选“无法判断”。最后单独标出明显的变形、重影或拼接痕迹。</p>
+<section>
+<figure>左图<img id="left" alt="左图"></figure>
+<figure>原图<img id="ref" alt="原图"></figure>
+<figure>右图<img id="right" alt="右图"></figure>
+</section>
+<fieldset id="fields" aria-label="本组判断"></fieldset>
+<footer><nav><button id="prev">上一组</button><select id="jump" aria-label="跳转到"></select><button id="next">下一组</button></nav>
+<button id="export" disabled>导出完整答卷</button></footer>
+<p id="saved" role="status"></p>
+<script>
+"use strict";
+const [labels,choices,artifacts,survey]=__CONFIG__, panels=__PANELS__;
+const el=id=>document.getElementById(id), key="portrait-review-"+survey;
+let answers=panels.map(()=>labels.map(()=>null)), index=0;
+try{
+ const cached=JSON.parse(localStorage.getItem(key));
+ if(cached && cached.length===panels.length) answers=cached;
+}catch{}
+const done=r=>r.every(Number.isInteger);
+const buttons=labels.map((text,j)=>{
+ const field=document.createElement("div"), title=document.createElement("strong"), opts=document.createElement("div");
+ field.className="field";opts.className="options";title.textContent=text;field.append(title,opts);el("fields").append(field);
+ return (j===labels.length-1?artifacts:choices).map((c,v)=>{
+  const b=document.createElement("button");b.type="button";b.textContent=c;b.setAttribute("aria-label",text+" "+c);
+  b.onclick=()=>{answers[index][j]=v;refresh();
+   try{localStorage.setItem(key,JSON.stringify(answers));el("saved").textContent="已保存在此浏览器。完成后请导出答卷。"}
+   catch{el("saved").textContent="当前浏览器无法暂存，请保持页面打开并在完成后导出。"}};
+  opts.append(b);return b;
+ });
+});
+panels.forEach((_,n)=>el("jump").add(new Option("",n)));
+function refresh(){
+ const count=answers.filter(done).length;
+ el("progress").textContent="已完成 "+count+" / "+panels.length;el("bar").max=panels.length;el("bar").value=count;
+ buttons.forEach((row,j)=>row.forEach((b,v)=>b.setAttribute("aria-pressed",String(answers[index][j]===v))));
+ answers.forEach((r,i)=>el("jump").options[i].text="第 "+(i+1)+" 组"+(done(r)?" ✓":""));
+ el("jump").value=index;el("prev").disabled=index===0;el("export").disabled=count!==panels.length;
+ el("next").textContent=index+1===panels.length?"查找未完成":"下一组";el("next").disabled=index+1===panels.length&&count===panels.length;
+}
+function show(n){
+ index=n;["ref","left","right"].forEach((id,k)=>el(id).src=panels[n][k]);refresh();
+}
+el("prev").onclick=()=>show(index-1);el("next").onclick=()=>show(index+1<panels.length?index+1:answers.findIndex(r=>!done(r)));
+el("jump").onchange=()=>show(Number(el("jump").value));
+el("export").onclick=()=>{
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({survey,answers})],{type:"application/json"}));
+ a.download="ratings.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+show(0);
+</script></html>
