@@ -27,6 +27,7 @@ from facial_recog.models.anonymizer.cgan import (
     select_proxy_embeddings,
     spherical_interpolate,
 )
+from facial_recog.models.anonymizer.guidance import ExpressionGuidance
 from facial_recog.models.anonymizer.protocol import (
     EVALUATION_PROTOCOL,
     conditioning_contract,
@@ -113,6 +114,7 @@ class ConditionalGANTrainer:
         push_mode: str = "endpoint",
         selection_metric: str = "total",
         diagnostic_gate: EpochDiagnosticGate | None = None,
+        guidance: ExpressionGuidance | None = None,
     ) -> None:
         if not math.isfinite(au_weight) or au_weight < 0:
             raise ValueError("AU weight must be finite and non-negative")
@@ -153,6 +155,11 @@ class ConditionalGANTrainer:
         self.push_mode = push_mode
         self.selection_metric = selection_metric
         self.diagnostic_gate = diagnostic_gate
+        if getattr(generator, "expression_scale", False) != (guidance is not None):
+            raise ValueError("Expression-scale generator and guidance must be supplied together")
+        if guidance is not None and guidance.glint is None:
+            raise ValueError("Training guidance requires the Glint teacher")
+        self.guidance = None if guidance is None else guidance.to(device).eval()
         self.conditioning = conditioning_contract(
             getattr(generator, "au_dim", 0),
             expression_scope,
@@ -165,6 +172,7 @@ class ConditionalGANTrainer:
             rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
             push_mode=push_mode,
             selection_metric=selection_metric,
+            guidance=None if guidance is None else guidance.settings,
         )
         self.generator = generator.to(device)
         self.discriminator = discriminator.to(device)
@@ -248,6 +256,7 @@ class ConditionalGANTrainer:
         augment_adversarial: bool,
         au_quad: Tensor | None = None,
         au_target: Tensor | None = None,
+        guidance_batch: dict[str, Tensor] | None = None,
     ) -> dict[str, Tensor]:
         discriminator_input = self._augment(final) if augment_adversarial else final
         adversarial = -self.discriminator(discriminator_input).mean()
@@ -328,6 +337,13 @@ class ConditionalGANTrainer:
             + self.loss_weights["push"] * push
             + au_weighted
         )
+        guidance_metrics = {}
+        if self.guidance is not None:
+            if guidance_batch is None:
+                raise ValueError("Missing source batch for expression guidance")
+            guidance_metrics = self.guidance.losses(final, guidance_batch, alpha)
+            total = total + guidance_metrics["guidance_weighted"]
+            non_adv_total = non_adv_total + guidance_metrics["guidance_weighted"]
         return {
             "total": total,
             "non_adv_total": non_adv_total,
@@ -343,6 +359,7 @@ class ConditionalGANTrainer:
             "au_weighted": au_weighted,
             "target_cosine": 1.0 - identity,
             "source_cosine": source_similarity.mean(),
+            **guidance_metrics,
         }
 
     @torch.no_grad()
@@ -350,6 +367,11 @@ class ConditionalGANTrainer:
         if self.au_teacher is None:
             return None
         return self.au_teacher(batch["image"], batch["au_quad"])
+
+    def _prepare_targets(self, batch: dict[str, Tensor]) -> Tensor | None:
+        if self.guidance is not None:
+            self.guidance.prepare(batch)
+        return self._au_target(batch)
 
     def _au_loss(
         self,
@@ -432,7 +454,7 @@ class ConditionalGANTrainer:
                     device=self.device,
                 )
                 condition = spherical_interpolate(original_embedding, proxy, alpha)
-                au_target = self._au_target(batch)
+                au_target = self._prepare_targets(batch)
             with torch.amp.autocast(
                 device_type=self.device.type,
                 dtype=self.amp_dtype,
@@ -484,6 +506,7 @@ class ConditionalGANTrainer:
                     augment_adversarial=True,
                     au_quad=batch.get("au_quad"),
                     au_target=au_target,
+                    guidance_batch=batch,
                 )
             if not torch.isfinite(losses["total"]):
                 raise FloatingPointError("Non-finite generator loss")
@@ -611,7 +634,7 @@ class ConditionalGANTrainer:
                     raw_batch["path"],
                     self.evaluation["proxy_seed"],
                 )
-                au_target = self._au_target(batch)
+                au_target = self._prepare_targets(batch)
                 for level in levels:
                     alpha = original.new_full((count,), level)
                     condition = spherical_interpolate(source, proxy, alpha)
@@ -635,6 +658,7 @@ class ConditionalGANTrainer:
                         augment_adversarial=False,
                         au_quad=batch.get("au_quad"),
                         au_target=au_target,
+                        guidance_batch=batch,
                     )
                     for name, value in losses.items():
                         sums[str(level)][name] = (
@@ -747,7 +771,7 @@ class ConditionalGANTrainer:
                 raw_batch["path"][:count],
                 self.evaluation["proxy_seed"],
             )
-            au_target = self._au_target(batch)
+            au_target = self._prepare_targets(batch)
             for level in self.evaluation["alphas"]:
                 alpha = original.new_full((len(original),), level)
                 condition = spherical_interpolate(source, proxy, alpha)

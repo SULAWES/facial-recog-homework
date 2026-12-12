@@ -19,6 +19,7 @@ from facial_recog.models.anonymizer.cgan import (
     l2_normalize,
     parameters_in_millions,
 )
+from facial_recog.models.anonymizer.guidance import build_guidance
 from facial_recog.models.anonymizer.protocol import (
     build_cgan_generator,
     evaluation_contract,
@@ -143,6 +144,7 @@ def train(args: argparse.Namespace) -> None:
         "limit": args.limit,
         "include_au_geometry": "aux_au" in config,
         "include_au_regions": uses_spatial_au(config),
+        "include_expression_guidance": "guidance" in config,
     }
     train_source = AnonymizationDataset(
         augment=True,
@@ -309,6 +311,7 @@ def train(args: argparse.Namespace) -> None:
         ada_brightness=float(ada["brightness"]),
         ada_contrast=float(ada["contrast"]),
         au_teacher=au_teacher,
+        guidance=build_guidance(config, root, device, training=True),
         au_weight=float(losses.get("au_weight", 0.0)),
         expression_scope=str(losses.get("expression_scope", "all")),
         expression_decay=losses.get("expression_decay"),

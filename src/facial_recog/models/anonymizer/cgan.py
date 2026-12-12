@@ -205,6 +205,7 @@ class ConditionalUpBlock(nn.Module):
         *,
         expression: bool = False,
         spatial_expression: bool = False,
+        refine: bool = False,
     ) -> None:
         super().__init__()
         self.convolution = nn.Conv2d(
@@ -212,6 +213,15 @@ class ConditionalUpBlock(nn.Module):
             out_channels,
             kernel_size=3,
             padding=1,
+        )
+        self.refinement = (
+            nn.Sequential(
+                nn.Conv2d(out_channels, out_channels, 3, padding=1, bias=False),
+                nn.InstanceNorm2d(out_channels, affine=True),
+                nn.LeakyReLU(0.2, inplace=True),
+                nn.Conv2d(out_channels, out_channels, 3, padding=1),
+            )
+            if refine else None
         )
         self.adain = AdaptiveInstanceNorm(
             out_channels, condition_dim, expression=expression,
@@ -230,6 +240,8 @@ class ConditionalUpBlock(nn.Module):
         if skip is not None:
             output = torch.cat((output, skip), dim=1)
         output = self.convolution(output)
+        if self.refinement is not None:
+            output = output + self.refinement(output)
         return F.leaky_relu(
             self.adain(output, condition, expression_condition, expression_regions),
             0.2, inplace=True,
@@ -249,6 +261,7 @@ class ConditionalUNetGenerator(nn.Module):
         spatial_au: bool = False,
         rgb_input: str = "masked_rgb",
         skip_gate: str = "none",
+        expression_scale: bool = False,
     ) -> None:
         super().__init__()
         if rgb_input not in {"masked_rgb", "full_rgb"}:
@@ -264,6 +277,9 @@ class ConditionalUNetGenerator(nn.Module):
             raise ValueError("Generator AU condition must have 12 dimensions or be disabled")
         self.au_dim = au_dim
         self.spatial_au = spatial_au
+        self.expression_scale = expression_scale
+        if expression_scale and (rgb_input != "masked_rgb" or spatial_au or au_dim != 12):
+            raise ValueError("Expression scaling requires masked RGB with global AU conditioning")
         if spatial_au:
             if au_dim != 12:
                 raise ValueError("Spatial AU conditioning requires 12 raw AU values")
@@ -281,7 +297,7 @@ class ConditionalUNetGenerator(nn.Module):
         )
         self.expression_condition = (
             nn.Sequential(
-                nn.Linear(au_dim, condition_dim),
+                nn.Linear(au_dim + (8 if expression_scale else 0), condition_dim),
                 nn.LeakyReLU(0.2, inplace=True),
                 nn.Linear(condition_dim, condition_dim),
                 nn.LeakyReLU(0.2, inplace=True),
@@ -289,7 +305,7 @@ class ConditionalUNetGenerator(nn.Module):
             if au_dim
             else None
         )
-        self.down1 = DownBlock(5, c, normalize=False)
+        self.down1 = DownBlock(8 if expression_scale else 5, c, normalize=False)
         self.down2 = DownBlock(c, c * 2, normalize=True)
         self.down3 = DownBlock(c * 2, c * 4, normalize=True)
         self.down4 = DownBlock(c * 4, c * 8, normalize=True)
@@ -298,10 +314,11 @@ class ConditionalUNetGenerator(nn.Module):
             c * 8, condition_dim, expression=bool(au_dim) and not spatial_au,
         )
         modulation = {"expression": bool(au_dim), "spatial_expression": spatial_au}
-        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim, **modulation)
-        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim, **modulation)
-        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim, **modulation)
-        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim, **modulation)
+        skip_blocks = {**modulation, "refine": expression_scale}
+        self.up1 = ConditionalUpBlock(c * 8, c * 8, c * 8, condition_dim, **skip_blocks)
+        self.up2 = ConditionalUpBlock(c * 8, c * 4, c * 4, condition_dim, **skip_blocks)
+        self.up3 = ConditionalUpBlock(c * 4, c * 2, c * 2, condition_dim, **skip_blocks)
+        self.up4 = ConditionalUpBlock(c * 2, c, c, condition_dim, **skip_blocks)
         self.up5 = ConditionalUpBlock(c, 0, c, condition_dim, **modulation)
         self.output = nn.Conv2d(c, 3, kernel_size=3, padding=1)
         self.apply(self._initialize)
@@ -333,6 +350,8 @@ class ConditionalUNetGenerator(nn.Module):
         au_regions: Tensor | None = None,
         *,
         alpha: Tensor | None = None,
+        emotion: Tensor | None = None,
+        organs: Tensor | None = None,
     ) -> Tensor:
         if rgb.ndim != 4 or rgb.shape[1] != 3:
             raise ValueError("rgb must have shape [B, 3, H, W]")
@@ -340,11 +359,19 @@ class ConditionalUNetGenerator(nn.Module):
             raise ValueError("inner_face_mask must have shape [B, 1, H, W]")
         if expression_contour.shape != inner_face_mask.shape:
             raise ValueError("expression_contour must match inner_face_mask")
-        if self.skip_gate != "none":
+        if self.skip_gate != "none" or self.expression_scale:
             if alpha is None or alpha.shape != (rgb.shape[0],):
-                raise ValueError("Skip gating requires alpha with shape [B]")
+                raise ValueError("Generator requires alpha with shape [B]")
             if not torch.isfinite(alpha).all() or ((alpha < 0) | (alpha > 1)).any():
-                raise ValueError("Skip gating requires finite alpha in [0, 1]")
+                raise ValueError("Generator requires finite alpha in [0, 1]")
+        if self.expression_scale:
+            if organs is None or organs.shape != rgb.shape:
+                raise ValueError("Expected three canvas-aligned organ maps")
+            if emotion is None or emotion.shape != (rgb.shape[0], 7) or emotion.requires_grad:
+                raise ValueError("Expected a detached seven-class emotion distribution")
+            expression_contour = torch.cat((expression_contour, organs), dim=1)
+        elif emotion is not None or organs is not None:
+            raise ValueError("Extra expression inputs require the expression-scale generator")
         style = self.condition(identity_condition)
         if self.spatial_au:
             expected = (rgb.shape[0], len(AU_REGION_UNITS), *rgb.shape[-2:])
@@ -360,6 +387,8 @@ class ConditionalUNetGenerator(nn.Module):
                 au_condition[:, None, :] * self.au_region_routing[None]
                 if self.spatial_au else au_condition
             )
+            if self.expression_scale:
+                region_input = torch.cat((au_condition, emotion, alpha[:, None]), dim=1)
             expression_style = self.expression_condition(region_input)
         elif au_condition is not None:
             raise ValueError("Legacy generator does not accept an AU condition")

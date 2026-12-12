@@ -611,6 +611,37 @@ def _positive_integer(value: object, context: str, *, allow_zero: bool = False) 
     return int(number)
 
 
+def _validate_expression_guidance(config: dict[str, Any]) -> None:
+    guidance = _exact_keys(
+        config.get("guidance"),
+        {"vit_dir", "glint_root", "temperature", "distillation_weight", "privacy_weight",
+         "recovery_weight", "privacy_margin", "privacy_power"},
+        "cgan.guidance",
+    )
+    for key in ("vit_dir", "glint_root"):
+        if not isinstance(guidance[key], str) or not guidance[key].strip():
+            raise ValueError(f"cgan.guidance.{key} must be a non-empty path")
+    for key in ("temperature", "distillation_weight", "privacy_weight", "recovery_weight",
+                "privacy_power"):
+        value = _positive(guidance[key], f"cgan.guidance.{key}")
+        if not math.isfinite(value):
+            raise ValueError(f"cgan.guidance.{key} must be finite")
+    if not _probability(guidance["privacy_margin"], "cgan.guidance.privacy_margin") < 1:
+        raise ValueError("cgan.guidance.privacy_margin must be below one")
+    if config["data"]["canvas_size"] != [256, 256] or config["precision"] != "bf16":
+        raise ValueError("Expression guidance requires 256x256 canvases and BF16")
+    if config["model"].get("rgb_input", "masked_rgb") != "masked_rgb":
+        raise ValueError("Expression guidance requires masked RGB")
+    if config["training"].get("selection_metric") != "non_adv_total":
+        raise ValueError("Expression guidance requires non-adversarial selection")
+    if config["losses"].get("expression_scope") != "alpha_decay":
+        raise ValueError("Expression guidance requires decaying contour supervision")
+    if config["aux_identity"]["embedding_dim"] != 512 or (
+        config["aux_identity"]["input_size"] != [160, 160]
+    ):
+        raise ValueError("Expression guidance requires the calibrated 160px identity encoder")
+
+
 def _validate_cgan(config: dict[str, Any]) -> None:
     _exact_keys(
         config,
@@ -630,7 +661,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "ada",
             "output",
         }
-        | ({"aux_au"} if "aux_au" in config else set())
+        | ({"aux_au", "guidance"} & config.keys())
         | ({"evaluation"} if "evaluation" in config else set()),
         "cgan config",
     )
@@ -719,10 +750,15 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             "conditional_unet_adain", "conditional_unet_adain_au",
             "conditional_unet_adain_au_spatial",
             "conditional_unet_structure_rgb_au",
+            "conditional_unet_expression_scale",
         },
         "cgan.model.generator",
     )
     split_rgb = model["generator"] == "conditional_unet_structure_rgb_au"
+    if model["generator"] == "conditional_unet_expression_scale":
+        _validate_expression_guidance(config)
+    elif "guidance" in config:
+        raise ValueError("cgan.guidance requires the expression-scale generator")
     if split_rgb:
         _positive_integer(model.get("rgb_semantic_channels"), "cgan.model.rgb_semantic_channels")
         if model.get("rgb_input") != "full_rgb" or model.get("skip_gate", "none") != "none":
@@ -739,6 +775,7 @@ def _validate_cgan(config: dict[str, Any]) -> None:
         raise ValueError("RGB semantic channels require the separated RGB generator")
     if split_rgb or model["generator"] in {
         "conditional_unet_adain_au", "conditional_unet_adain_au_spatial",
+        "conditional_unet_expression_scale",
     }:
         if "aux_au" not in config or "evaluation" not in config:
             raise ValueError("AU-conditioned cGAN requires aux_au and evaluation")

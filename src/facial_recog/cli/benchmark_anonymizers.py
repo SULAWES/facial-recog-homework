@@ -24,9 +24,10 @@ from facial_recog.models.anonymizer.cgan import (
     select_proxy_embeddings,
     spherical_interpolate,
 )
+from facial_recog.models.anonymizer.guidance import build_guidance
 from facial_recog.models.anonymizer.protocol import (
     build_cgan_generator,
-    conditioning_contract,
+    configured_contract,
     evaluation_contract,
     render_cgan,
     uses_au_condition,
@@ -132,6 +133,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         limit=int(settings["samples"]),
         include_au_geometry=au_conditioned,
         include_au_regions=uses_spatial_au(cgan_config),
+        include_expression_guidance="guidance" in cgan_config,
     )
     preloaded = [dataset[index] for index in range(len(dataset))]
     baseline_config = load_runtime_config(
@@ -225,19 +227,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
     checkpoint = torch.load(
         project_path(cgan_runtime["checkpoint"], root), map_location=device, weights_only=False
     )
-    contract = conditioning_contract(
-        generator.au_dim,
-        str(cgan_config["losses"].get("expression_scope", "all")),
-        evaluation,
-        expression_weight=float(cgan_config["losses"]["expression_weight"]),
-        expression_decay=cgan_config["losses"].get("expression_decay"),
-        spatial_au=generator.spatial_au,
-        rgb_input=generator.rgb_input,
-        skip_gate=generator.skip_gate,
-        rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
-        push_mode=cgan_config["losses"].get("push_mode", "endpoint"),
-        selection_metric=cgan_config["training"].get("selection_metric", "total"),
-    )
+    contract = configured_contract(cgan_config)
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")
     au_teacher = None
@@ -255,6 +245,7 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("Benchmark AU teacher differs from training")
     generator.load_state_dict(checkpoint["generator"])
     generator.eval()
+    guidance = build_guidance(cgan_config, root, device, training=False)
     encoder = (
         AuxiliaryFaceEncoder(
             pretrained=str(auxiliary["weights"]), input_size=int(auxiliary["input_size"][0])
@@ -287,6 +278,10 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
         with torch.amp.autocast(
             device_type=device.type, dtype=amp_dtype, enabled=device.type == "cuda"
         ):
+            if guidance is not None:
+                render_inputs["face_box"] = batch["face_box"].to(device)
+                render_inputs["organs"] = batch["organs"].to(device)
+                guidance.prepare(render_inputs)
             original_embedding = encoder(original, theta)
             if evaluation is None:
                 proxy = select_proxy_embeddings(

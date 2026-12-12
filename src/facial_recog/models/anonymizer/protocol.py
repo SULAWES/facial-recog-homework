@@ -9,6 +9,7 @@ from facial_recog.models.anonymizer.cgan import (
     StructureRGBBottleneckGenerator,
     compose_inner_face,
 )
+from facial_recog.models.anonymizer.guidance import guidance_contract
 from facial_recog.preprocessing.au_regions import (
     AU_REGION_NAMES,
     AU_REGION_UNITS,
@@ -17,6 +18,7 @@ from facial_recog.preprocessing.au_regions import (
 
 EVALUATION_PROTOCOL = "all_alphas_path_proxy_v1"
 STRUCTURE_RGB_GENERATOR = "conditional_unet_structure_rgb_au"
+EXPRESSION_SCALE_GENERATOR = "conditional_unet_expression_scale"
 
 
 def uses_spatial_au(config: dict[str, Any]) -> bool:
@@ -26,7 +28,7 @@ def uses_spatial_au(config: dict[str, Any]) -> bool:
 def uses_au_condition(config: dict[str, Any]) -> bool:
     return config["model"]["generator"] in {
         "conditional_unet_adain_au", "conditional_unet_adain_au_spatial",
-        STRUCTURE_RGB_GENERATOR,
+        STRUCTURE_RGB_GENERATOR, EXPRESSION_SCALE_GENERATOR,
     }
 
 
@@ -47,6 +49,7 @@ def build_cgan_generator(config: dict[str, Any]) -> ConditionalUNetGenerator:
         spatial_au=uses_spatial_au(config),
         rgb_input=model.get("rgb_input", "masked_rgb"),
         skip_gate=model.get("skip_gate", "none"),
+        expression_scale=model["generator"] == EXPRESSION_SCALE_GENERATOR,
     )
 
 
@@ -73,6 +76,7 @@ def conditioning_contract(
     rgb_semantic_channels: int | None = None,
     push_mode: str = "endpoint",
     selection_metric: str = "total",
+    guidance: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     if push_mode not in {"endpoint", "continuous_linear"}:
         raise ValueError("Unsupported push mode")
@@ -98,6 +102,11 @@ def conditioning_contract(
         raise ValueError("expression_decay requires alpha_decay scope")
     if spatial_au and au_dim != 12:
         raise ValueError("Spatial AU contract requires 12 raw AU values")
+    if guidance is not None and (
+        au_dim != 12 or spatial_au or rgb_input != "masked_rgb" or evaluation is None
+        or expression_scope != "alpha_decay" or selection_metric != "non_adv_total"
+    ):
+        raise ValueError("Invalid expression guidance contract")
     if (
         au_dim == 0 and expression_scope == "all"
         and evaluation is None and rgb_input == "masked_rgb"
@@ -165,7 +174,29 @@ def conditioning_contract(
                                else "active_endpoints_mean"),
             "selection_metric": selection_metric,
         }
+    if guidance is not None:
+        contract["version"] = 7
+        contract["guidance"] = guidance_contract(guidance)
     return contract
+
+
+def configured_contract(config: dict[str, Any]) -> dict[str, Any] | None:
+    """Use one checkpoint contract for native generation, latency and paired scoring."""
+    losses, model = config["losses"], config["model"]
+    return conditioning_contract(
+        12 if uses_au_condition(config) else 0,
+        losses.get("expression_scope", "all"),
+        evaluation_contract(config),
+        expression_weight=float(losses["expression_weight"]),
+        expression_decay=losses.get("expression_decay"),
+        spatial_au=uses_spatial_au(config),
+        rgb_input=model.get("rgb_input", "masked_rgb"),
+        skip_gate=model.get("skip_gate", "none"),
+        rgb_semantic_channels=model.get("rgb_semantic_channels"),
+        push_mode=losses.get("push_mode", "endpoint"),
+        selection_metric=config["training"].get("selection_metric", "total"),
+        guidance=config.get("guidance"),
+    )
 
 
 def render_cgan(
@@ -184,6 +215,10 @@ def render_cgan(
     rgb = batch["image"] if mode == "full_rgb" else batch["image"] * (1.0 - batch["mask"])
     arguments = (rgb, batch["mask"], batch["contour"], condition)
     keywords = {"alpha": alpha} if getattr(generator, "skip_gate", "none") != "none" else {}
+    if getattr(generator, "expression_scale", False):
+        if "emotion" not in batch or "organs" not in batch:
+            raise ValueError("Expression scaling requires source emotion and organ maps")
+        keywords.update(alpha=alpha, emotion=batch["emotion"], organs=batch["organs"])
     if getattr(generator, "spatial_au", False):
         if "au_regions" not in batch:
             raise ValueError("Spatial AU rendering requires cached-geometry regions")

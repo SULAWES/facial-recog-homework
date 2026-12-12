@@ -19,9 +19,10 @@ from facial_recog.models.anonymizer.cgan import (
     select_proxy_embeddings,
     spherical_interpolate,
 )
+from facial_recog.models.anonymizer.guidance import build_guidance
 from facial_recog.models.anonymizer.protocol import (
     build_cgan_generator,
-    conditioning_contract,
+    configured_contract,
     evaluation_contract,
     render_cgan,
     uses_au_condition,
@@ -70,6 +71,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         limit=args.limit,
         include_au_geometry=au_conditioned,
         include_au_regions=uses_spatial_au(config),
+        include_expression_guidance="guidance" in config,
     )
     loader = DataLoader(
         dataset,
@@ -85,19 +87,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
         root,
     )
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
-    contract = conditioning_contract(
-        generator.au_dim,
-        str(config["losses"].get("expression_scope", "all")),
-        evaluation,
-        expression_weight=float(config["losses"]["expression_weight"]),
-        expression_decay=config["losses"].get("expression_decay"),
-        spatial_au=generator.spatial_au,
-        rgb_input=generator.rgb_input,
-        skip_gate=generator.skip_gate,
-        rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
-        push_mode=config["losses"].get("push_mode", "endpoint"),
-        selection_metric=config["training"].get("selection_metric", "total"),
-    )
+    contract = configured_contract(config)
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")
     au_teacher = None
@@ -117,6 +107,7 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
             raise ValueError("Inference AU teacher differs from the training teacher")
     generator.load_state_dict(checkpoint["generator"])
     generator.eval()
+    guidance = build_guidance(config, root, device, training=False)
     auxiliary_encoder = (
         AuxiliaryFaceEncoder(
             pretrained=str(auxiliary_config["weights"]),
@@ -162,6 +153,10 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
                 dtype=amp_dtype,
                 enabled=device.type == "cuda",
             ):
+                if guidance is not None:
+                    render_inputs["face_box"] = batch["face_box"].to(device)
+                    render_inputs["organs"] = batch["organs"].to(device)
+                    guidance.prepare(render_inputs)
                 original_embedding = auxiliary_encoder(original, theta)
                 if evaluation is None:
                     proxy = select_proxy_embeddings(

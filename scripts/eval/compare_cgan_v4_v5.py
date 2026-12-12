@@ -37,10 +37,8 @@ from facial_recog.models.anonymizer.cgan import (
 )
 from facial_recog.models.anonymizer.protocol import (
     build_cgan_generator,
-    conditioning_contract,
-    evaluation_contract,
+    configured_contract,
     render_cgan,
-    uses_au_condition,
     uses_spatial_au,
 )
 from facial_recog.trainers.cgan import ADA_STATE_VERSION, ADA_STATISTIC_DEFINITION
@@ -85,19 +83,7 @@ def finite_tree(value, location="root") -> None:
 
 
 def model_contract(config):
-    return conditioning_contract(
-        12 if uses_au_condition(config) else 0,
-        config["losses"].get("expression_scope", "all"),
-        evaluation_contract(config),
-        expression_weight=float(config["losses"]["expression_weight"]),
-        expression_decay=config["losses"].get("expression_decay"),
-        spatial_au=uses_spatial_au(config),
-        rgb_input=config["model"].get("rgb_input", "masked_rgb"),
-        skip_gate=config["model"].get("skip_gate", "none"),
-        rgb_semantic_channels=config["model"].get("rgb_semantic_channels"),
-        push_mode=config["losses"].get("push_mode", "endpoint"),
-        selection_metric=config["training"].get("selection_metric", "total"),
-    )
+    return configured_contract(config)
 
 
 def verify_training_setup(configs):

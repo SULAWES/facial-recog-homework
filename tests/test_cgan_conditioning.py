@@ -38,6 +38,7 @@ def trainer_for_test(tmp_path, **overrides):
     g = ConditionalUNetGenerator(
         embedding_dim=3, condition_dim=8, base_channels=4, au_dim=12,
         spatial_au=overrides.pop("spatial_au", False),
+        expression_scale=overrides.pop("expression_scale", False),
         rgb_input=overrides.pop("rgb_input", "masked_rgb"),
         skip_gate=overrides.pop("skip_gate", "none"),
     )
