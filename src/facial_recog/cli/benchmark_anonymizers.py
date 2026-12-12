@@ -146,7 +146,8 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
     pipeline_batches = int(settings["pipeline_batches"])
     rows: list[dict[str, Any]] = []
 
-    for method, method_config in baseline_config["methods"].items():
+    methods = {} if getattr(args, "cgan_only", False) else baseline_config["methods"]
+    for method, method_config in methods.items():
         anonymizer = (
             GaussianAnonymizer(feather_radius=feather_radius)
             if method == "gaussian"
@@ -384,6 +385,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--config", default="configs/eval/latency.yaml")
     parser.add_argument("--project-root", default=None)
+    parser.add_argument("--cgan-only", action="store_true", help="Skip Gaussian and mosaic runs")
     return parser.parse_args()
 
 

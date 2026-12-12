@@ -35,6 +35,7 @@ from facial_recog.models.anonymizer.cgan import (
     select_path_proxy_embeddings,
     spherical_interpolate,
 )
+from facial_recog.models.anonymizer.guidance import build_guidance
 from facial_recog.models.anonymizer.protocol import (
     build_cgan_generator,
     configured_contract,
@@ -53,6 +54,7 @@ CONFIGS = {
     "full_rgb": "configs/anonymizer/cgan_full_rgb_input.yaml",
     "gated_skips": "configs/anonymizer/cgan_full_rgb_gated_skips.yaml",
     "structure_rgb": "configs/anonymizer/cgan_structure_rgb_bottleneck.yaml",
+    "expression_scale": "configs/anonymizer/cgan_expression_scale.yaml",
 }
 
 
@@ -87,6 +89,23 @@ def model_contract(config):
 
 
 def verify_training_setup(configs):
+    if "expression_scale" in configs:
+        base, candidate = configs["v8"], configs["expression_scale"]
+        require(candidate.keys() == base.keys() | {"guidance"}, "Expression fields differ")
+        for key in base.keys() - {"experiment", "model", "training", "output"}:
+            require(base[key] == candidate[key], f"Expression comparison differs: {key}")
+        require(candidate["model"] == {
+            **base["model"], "generator": "conditional_unet_expression_scale",
+        }, "Unexpected expression model settings")
+        require(candidate["training"] == {
+            **base["training"], "epochs": 40, "selection_metric": "non_adv_total",
+        }, "Unexpected expression training budget or selection metric")
+        for key in ("alphas", "png_compress_level"):
+            require(candidate["output"][key] == base["output"][key],
+                    f"Expression output differs: {key}")
+        for key in ("checkpoint_dir", "inference_root"):
+            require(len({cfg["output"][key] for cfg in configs.values()}) == len(configs),
+                    f"Expression output must be isolated: {key}")
     if "v6" in configs and "structure_rgb" in configs:
         base, candidate = configs["v6"], configs["structure_rgb"]
         require(base.keys() == candidate.keys(), "Structure comparison fields differ")
@@ -214,19 +233,40 @@ def audit_staged_run(root, config, history, start, run_root):
             "continuation_start": resumed, "process_exit": ended}
 
 
+def verify_guidance_loss(metrics, settings, alpha=None):
+    expected = (
+        settings["distillation_weight"] * metrics["emotion_kl"]
+        + settings["privacy_weight"] * metrics["glint_push"]
+        + settings["recovery_weight"] * metrics["glint_recovery"]
+    )
+    require(math.isclose(expected, metrics["guidance_weighted"], abs_tol=1e-5),
+            "Guidance loss mismatch")
+    if alpha is not None:
+        floor = settings["privacy_margin"]
+        bound = floor + (1 - floor) * (1 - alpha) ** settings["privacy_power"]
+        require(math.isclose(metrics["glint_bound"], bound, abs_tol=1e-6),
+                "Glint bound mismatch")
+        inactive = "glint_push" if alpha == 0 else "glint_recovery"
+        require(metrics[inactive] == 0, "Glint objective active at wrong alpha")
+    return expected
+
+
 def audit(root, configs, teacher, report_root):
     report = {"verification_commit": git_commit(root), "versions": {}}
     verify_training_setup(configs)
     for version, config in configs.items():
         directory = root / config["output"]["checkpoint_dir"]
         history = json.loads((directory / "history.json").read_text())
-        require([h["epoch"] for h in history] == list(range(1, 31)), "Incomplete history")
+        epochs = config["training"]["epochs"]
+        batch_size = config["training"]["batch_size"]
+        steps = 25441 // batch_size
+        require([h["epoch"] for h in history] == list(range(1, epochs + 1)), "Incomplete history")
         finite_tree(history)
         selection_metric, best = selected_history_row(config, history)
         gate = (EpochDiagnosticGate.from_config(root, config)
                 if config["training"].get("diagnostic_gate") else None)
         for row in history:
-            require(row["train"]["samples"] == 25440, "Train sample mismatch")
+            require(row["train"]["samples"] == steps * batch_size, "Train sample mismatch")
             val = row["validation"]
             if config.get("evaluation") is not None:
                 require(
@@ -263,14 +303,19 @@ def audit(root, configs, teacher, report_root):
                             "Contour normalization mismatch",
                         )
                         require(metrics["expression_weighted"] > 0, "Missing contour supervision")
-                for metrics in (row["train"], *val["by_alpha"].values()):
+                for level, metrics in [(None, row["train"]), *val["by_alpha"].items()]:
                     weights = config["losses"]
+                    guidance = 0.0
+                    if "guidance" in config:
+                        guidance = verify_guidance_loss(
+                            metrics, config["guidance"], None if level is None else float(level)
+                        )
                     total = sum(
                         metrics[key] * weights[key + "_weight"]
                         for key in ("adversarial", "identity", "reconstruction", "push", "au")
                     ) + metrics.get(
                         "expression_weighted", metrics["expression"] * weights["expression_weight"]
-                    )
+                    ) + guidance
                     require(
                         math.isclose(total, metrics["total"], abs_tol=1e-5), "Loss total mismatch"
                     )
@@ -278,7 +323,7 @@ def audit(root, configs, teacher, report_root):
                         non_adv = sum(
                             metrics[k] * weights[k + "_weight"]
                             for k in ("identity", "reconstruction", "push", "au")
-                        ) + metrics["expression_weighted"]
+                        ) + metrics["expression_weighted"] + guidance
                         require(math.isclose(non_adv, metrics["non_adv_total"], abs_tol=1e-5),
                                 "Non-adversarial loss mismatch")
                 mean_keys = ["total", "au", "au_weighted", "target_cosine"]
@@ -290,12 +335,12 @@ def audit(root, configs, teacher, report_root):
             else:
                 require(val["samples"] == 1500, "Legacy Val count mismatch")
         checkpoints = {}
-        for name, epoch in (("best", best["epoch"]), ("last", 30)):
+        for name, epoch in (("best", best["epoch"]), ("last", epochs)):
             path = directory / f"{name}.pt"
             state = torch.load(path, map_location="cpu", weights_only=False)
             finite_tree(state)
             require(
-                state["epoch"] == epoch and state["global_step"] == epoch * 265,
+                state["epoch"] == epoch and state["global_step"] == epoch * steps,
                 "Checkpoint epoch/step mismatch",
             )
             require(
@@ -323,6 +368,15 @@ def audit(root, configs, teacher, report_root):
                 "Metadata count mismatch",
             )
             require(0 <= state["ada_probability"] <= 1, "Invalid ADA probability")
+            if "guidance" in config:
+                build_cgan_generator(config).load_state_dict(state["generator"], strict=True)
+                for network in ("generator", "discriminator"):
+                    scheduler = state[network + "_scheduler"]
+                    require(scheduler["last_epoch"] == epoch and scheduler["T_max"] == epochs,
+                            "Scheduler epoch or training budget differs")
+                    adam = state[network + "_optimizer"]["state"]
+                    require({int(s["step"]) for s in adam.values()} == {epoch * steps},
+                            "Adam update count differs")
             checkpoints[name] = {
                 "epoch": epoch,
                 "global_step": state["global_step"],
@@ -343,7 +397,8 @@ def audit(root, configs, teacher, report_root):
             "validation_seconds": sum(h["validation"]["seconds"] for h in history),
             "checkpoints": checkpoints,
         }
-        if version in {"v6", "v7", "v8", "full_rgb", "gated_skips", "structure_rgb"}:
+        if version in {"v6", "v7", "v8", "full_rgb", "gated_skips", "structure_rgb",
+                       "expression_scale"}:
             run_name = {
                 "full_rgb": "full_rgb_input", "gated_skips": "full_rgb_gated_skips",
                 "structure_rgb": "structure_rgb_bottleneck",
@@ -364,7 +419,8 @@ def audit(root, configs, teacher, report_root):
             require(start["config"] == config and start["from_scratch"], "Training setup mismatch")
             report["versions"][version]["training_start"] = start
             report["versions"][version]["process_exit"] = ended
-        print(f"AUDIT_OK {version} best={best['epoch']} last=30 steps=7950", flush=True)
+        print(f"AUDIT_OK {version} best={best['epoch']} last={epochs} steps={steps * epochs}",
+              flush=True)
     write_json(report_root / "training_completion.json", report)
     return report
 
@@ -423,6 +479,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
         contour_dilation=composition["contour_dilation"],
         include_au_geometry=True,
         include_au_regions=any(uses_spatial_au(settings) for settings in configs.values()),
+        include_expression_guidance="expression_scale" in configs,
         missing_geometry="skip",
         limit=args.limit,
     )
@@ -441,6 +498,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
     )
     encoder = AuxiliaryFaceEncoder(pretrained=aux["weights"], input_size=aux["input_size"][0])
     encoder = encoder.to(device).eval()
+    guidance = build_guidance(configs.get("expression_scale", {}), root, device, training=False)
     calibration_path = root / aux["calibration_path"]
     calibration = _load_calibration(calibration_path)
     prototypes = calibration["prototypes"].to(device)
@@ -483,6 +541,8 @@ def generate(args, root, configs, teacher, audit_report, runs):
                 config["evaluation"]["proxy_seed"],
             )
             target = teacher(batch["image"], batch["au_quad"])
+            if guidance is not None:
+                guidance.prepare(batch)
         with torch.amp.autocast(device_type=device.type, enabled=False):
             indices = (proxy.float() @ centers.T).argmax(dim=1)
         require(torch.equal(proxy, centers[indices]), "Proxy index reconstruction mismatch")
@@ -641,11 +701,11 @@ def main(argv=None):
         "--comparison",
         choices=(
             "v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8", "full-rgb-input", "gated-skips",
-            "structure-rgb",
+            "structure-rgb", "expression-scale",
         ),
         default="v4-v5",
     )
-    parser.add_argument("--split", choices=("val", "test"), default="test")
+    parser.add_argument("--split", choices=("val", "test"))
     parser.add_argument("--output-root")
     parser.add_argument("--report-root")
     parser.add_argument("--batch-size", type=int, default=96)
@@ -654,7 +714,13 @@ def main(argv=None):
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--audit-only", action="store_true")
     args = parser.parse_args(argv)
-    if args.comparison == "structure-rgb":
+    if args.comparison == "expression-scale" and args.split is None:
+        parser.error("--split is required for expression-scale")
+    args.split = args.split or "test"
+    if args.comparison == "expression-scale":
+        runs = {f"{v}_best": (v, "best") for v in ("v6", "v8", "expression_scale")}
+        directory = "cgan_expression_scale_paired"
+    elif args.comparison == "structure-rgb":
         runs = {
             f"{version}_{name}": (version, name)
             for version in ("v6", "structure_rgb") for name in ("best", "last")
@@ -692,6 +758,9 @@ def main(argv=None):
     args.output_root = args.output_root or f"outputs/anonymized_{directory}"
     args.report_root = args.report_root or f"outputs/reports/validation/{directory}"
     root = Path(args.project_root).resolve()
+    if args.comparison == "expression-scale":
+        require(not (root / args.report_root).exists(), "Expression report already exists")
+        require(not (root / args.output_root).exists(), "Expression output already exists")
     torch.set_num_threads(8)
     versions = {version for version, _ in runs.values()}
     configs = {
