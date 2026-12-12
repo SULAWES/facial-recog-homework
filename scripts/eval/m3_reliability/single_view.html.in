@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>单图表情标注</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f9;color:#1d2e42;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0}main{max-width:620px;margin:24px auto;padding:16px 20px}header,nav,section{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}h1{font-size:22px;margin:0}progress{accent-color:#186c62;width:100%;height:10px}
+img{display:block;margin:14px auto;width:min(70%,260px);border-radius:12px;aspect-ratio:1;object-fit:contain;background:#e2e7ef}
+p,small{color:#506177;font-size:14px}section{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:14px}button,input{background:white;color:#1d2e42;font:inherit;padding:9px;border:1px solid #ccd3df;border-radius:9px}button{cursor:pointer}button:disabled{opacity:.48;cursor:default}button[aria-pressed=true],button.primary{background:#116a5c;border-color:#116a5c;color:white}button:focus-visible{outline:3px solid #629bd5}input{width:125px}footer{margin-top:18px;border-top:1px solid #c5cdd5;padding-top:14px}#note{display:block;min-height:2em;margin-top:7px}
+@media(max-width:480px){main{margin:auto;padding:16px}section{grid-template-columns:repeat(2,1fr)}button{padding:7px}body{font-size:15px}}
+</style></head>
+<body><main><header><h1>单图表情标注</h1><span id="progress"></span></header>
+<progress id="meter"></progress>
+<p>只看这张脸，选择最符合的可见表情。表情含糊、混合或有遮挡时可以选择“看不清”。请独立作答，不需要猜测人物的真实心情。</p>
+<img id="face" alt="待标注的面部裁剪图">
+<section id="choices"></section>
+<nav><button id="prev">上一张</button><span id="index"></span><button id="next">下一张</button></nav>
+<footer><nav><label>标注代号　<input id="code" maxlength="20" placeholder="如 R1" autocomplete="off"></label><button class="primary" disabled id="save">导出答卷</button></nav>
+<small id="note" role="status"></small>
+<p>页面离线使用，答卷只含标注代号、题组标识和选项。不同标注者请使用独立的浏览器资料或设备。请勿公开上传本页面。</p>
+</footer></main>
+<script>
+"use strict";
+const survey="__ID__", frames=__IMAGES__, lookup=id=>document.getElementById(id);
+const labels=['愤怒','厌恶','恐惧','高兴','中性','悲伤','惊讶','看不清'];
+const code=lookup('code'), storeKey='m3-label-'+survey;
+let answers=frames.map(()=>null), pos=0;
+try{const old=JSON.parse(localStorage.getItem(storeKey));if(old&&Array.isArray(old.answers)&&old.answers.length===frames.length&&old.answers.every(x=>x===null||(Number.isInteger(x)&&x>=0&&x<=7))){answers=old.answers;code.value=old.rater||'';pos=Math.max(0,answers.indexOf(null))}}catch{}
+function record(){return {survey,rater:code.value.trim(),answers}}
+function ready(){lookup('save').disabled=!(code.value.trim()&&answers.every(Number.isInteger))}
+function persist(){
+ try{localStorage.setItem(storeKey,JSON.stringify(record()));lookup('note').textContent='已在此浏览器暂存。完成后请导出答卷。'}
+ catch{lookup('note').textContent='当前浏览器无法暂存，请保持页面打开，完成后导出。'}ready()
+}
+code.oninput=persist;
+const buttons=labels.map((text,id)=>{const b=document.createElement('button');b.textContent=text;b.onclick=()=>{answers[pos]=id;persist();show(pos)};lookup('choices').append(b);return b});
+function show(i){
+ if(i<0||i>=frames.length)return;pos=i;const done=answers.filter(Number.isInteger).length;
+ lookup('face').src='data:image/png;base64,'+frames[pos];
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(answers[pos]===j)));
+ lookup('progress').textContent='已完成 '+done+' / '+frames.length;
+ lookup('meter').max=frames.length;lookup('meter').value=done;
+ lookup('index').textContent='第 '+(pos+1)+' 张';lookup('prev').disabled=pos===0;
+ lookup('next').textContent=pos===frames.length-1?'查找未答':'下一张';
+ lookup('next').disabled=pos===frames.length-1&&done===frames.length;ready()
+}
+lookup('prev').onclick=()=>show(pos-1);
+lookup('next').onclick=()=>show(pos===frames.length-1?answers.indexOf(null):pos+1);
+lookup('save').onclick=()=>{const a=document.createElement('a');a.download='labels-'+code.value.trim().replace(/[^a-z0-9_-]/ig,'_')+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(record())],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
+show(pos);
+</script></body></html>
