@@ -1,0 +1,19 @@
+{
+  "upstream": "https://github.com/neuralchen/SimSwap",
+  "license": "CC-BY-NC-4.0",
+  "raw": "https://raw.githubusercontent.com/neuralchen/SimSwap/1f98d59d735b64e2efaf335fe4c79ffa71cdffbf/",
+  "release": "https://github.com/neuralchen/SimSwap/releases/download/1.0/",
+  "generator": "people/latest_net_G.pth",
+  "files": {
+    "checkpoints.zip": "0593544d9401d6bf28247932466b54e98a79139e328e3ab3ec1c541c5efc6ee8",
+    "people/latest_net_G.pth": "24caf144e9aabd5acd1127b06f13ed3528240adb9e747d77a94ac3f33e672330",
+    "arcface_checkpoint.tar": "52ea5ce4902017b77a2bb811dd9a82f57dee3883e06c18a42d288437263c7a20",
+    "official/LICENSE": "01277c672ee3b6bb26fc87c0ff0cc2a64dfac97a90370c41123994b0b6f45e14",
+    "official/test_wholeimage_swapsingle.py": "7b052d64481aee4ad12e78675b09b1b032aed086a6c087286a8cbb4b0d423739",
+    "official/models/fs_model.py": "c9f12239da7ffc73ca5947baf7efc2a8e6e8e86523733f9bcb8feeb0fe9f43fd",
+    "official/models/fs_networks.py": "1532c2e93cb132d670214c23a2a922c45f855eb4a002726cef761e4101d58f2f",
+    "official/models/arcface_models.py": "eb2aabf23331188c441afda5b88f00112f97902e9181c4a82f665cb422bb2902",
+    "official/models/config.py": "18b3905742baabbbd259c0f486e1e7b21066bd1a71b1e0a0f6dc28a49d257733",
+    "official/insightface_func/utils/face_align_ffhqandnewarc.py": "8be43eb9b05148981dd688df5b3cf2e48450f8aca77bc1dabd7d3d126301cce0"
+  }
+}
