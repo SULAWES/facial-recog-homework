@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -75,3 +76,53 @@ def test_validate_frozen_plan_replays_seed_and_order():
     corrupted["items"][0]["candidates"][0]["eligible"] = True
     with pytest.raises(ValueError):
         validate_plan(corrupted, *params)
+
+
+def test_paired_report_preserves_identity_clusters_and_common_support(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts/geoanon"))
+    from report_v2 import RUNS, mouth_diagnostics, paired_interval
+
+    # Opposite changes cancel only when both photos of one subject stay together.
+    result = paired_interval(np.array([1.0, -1.0, 0.0]), np.array(["a", "a", "b"]))
+    assert result["ci95"] == [0.0, 0.0]
+    assert result["lower"] == result["higher"] == 1
+    cases = []
+    for value in range(5):
+        runs = {r: dict(observed=dict(lip_gap=4 - value, corner_lift=value)) for r in RUNS}
+        cases.append(dict(source=dict(lip_gap=value, corner_lift=-value), runs=runs))
+    del cases[-1]["runs"][RUNS[2]]["observed"]
+    stats = mouth_diagnostics(cases, [True] * 4 + [False])
+    assert stats["lip_gap_top"]["source"] == 3
+    assert stats["lip_gap_top"][RUNS[0]] == 1
+    assert stats["corner_lift_bottom"][RUNS[2]] == 3
+    assert mouth_diagnostics(cases, [False] * 5) == {}
+
+
+def test_cost_reduction_is_separate_from_expression_outcome(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts/geoanon"))
+    from report_v2 import selection_stats
+
+    source, bank = candidates()
+    ranked = rank_candidates(source, bank)
+    result = choose(ranked, 42)
+    row = dict(
+        input="a",
+        candidates=ranked,
+        random_proxy="p7",
+        selected=result,
+        appearance=source["appearance"],
+    )
+    case = dict(
+        input="a",
+        runs=dict(
+            B_random=dict(proxy="p7", au_mae=0.1, mean_ecr=0.6),
+            C_compatible=dict(proxy=result["proxy"], au_mae=0.2, mean_ecr=0.6),
+        ),
+    )
+    proxies = {r["proxy"]: r for r in bank}
+    stats = selection_stats([row], proxies, [case])
+    assert stats["gate_changed_draw"] == 1
+    assert stats["lower_cost_than_random"]["au_mae"]["higher"] == 1
+    assert stats["lower_cost_than_random"]["mean_ecr"]["higher"] == 0
+    with pytest.raises(ValueError):
+        selection_stats([row], proxies, [dict(case, input="b")])
