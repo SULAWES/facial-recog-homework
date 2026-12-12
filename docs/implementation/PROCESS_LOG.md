@@ -390,3 +390,5 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 2026-12-12 在独立分支 `codex/geoanon` 接入冻结 StyleGAN2-FFHQ、Face-Adapter 原生 D3DFR/BFM、两种代理外观条件和 256 画布联合区域融合。远端建库得到 32 张有效代理。生成提交 `885f2c6` 的 10 图和 50 图阶段完成，远端 347 项回归通过。50 图配对复核了原图、代理、seed、控制图、基线 PNG 哈希和逐图评测分母。null 的 M1 TAR 为 8%，donor 为 12%，两种模式的生成失败均为 0。选用五套 Macro-ECR 均较高的 null，04:13（UTC+8）从 `140cde3` 启动完整几何有效 Val。详见[首版结果](results/M2_GEOANON_RESULTS.md)。
 
 05:13（UTC+8）全量审计完成。2,604 张最终 PNG 全部生成，独立检测成功 2,599 张。GeoAnon、cGAN v6、ControlNet 在同图上的 M1 TAR 分别为 15.02%、20.08%、52.46%，AU MAE 为 0.0607、0.0350、0.0378；GeoAnon 的五套 Macro-ECR 均较低。全量评测在 `outputs/reports/val/geoanon_v1/full/`，五张重检测失败的原因与对照图已留存。最终源码通过远端 Ruff、174 项目标测试和全部 350 项 pytest。
+
+2026-12-12 固定配对表第 1、6、8 行、各自的扩散 seed 和 null 模式，完成原代理与预选中性代理的六次生成，三张原代理图逐像素复现。第 6 行原代理的笑意在扩散时放大；换中性代理保住闭嘴，第 8 行保住开口，第 1 行仍出现眉眼漂移。另行运行官方检测裁剪，默认输入均漏检，补边测得的整脸框只用于核查。见[诊断报告](results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)。

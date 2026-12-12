@@ -44,3 +44,5 @@ null 和 donor 的生成失败均为 0/50，均时分别为 1.172 和 1.166 秒/
 逐图耗时含读取、推理、融合与落盘。RTX 4080 SUPER 上，batch 1 的平均值为 1.163 秒，P50 为 1.160 秒，P95 为 1.174 秒，生成峰值分配 3,511 MiB。复用图沿用首次生成耗时；只统计 2,554 张新图时均值为 1.162 秒。五张重检测失败均记录为 `no_face`（0.19%）。其中四张使用戴墨镜的 `proxy_011`（seed 53，分配 89 张），一张使用 `proxy_004`（seed 46，分配 67 张）。五例对照保存在 `full/comparison.jpg`；墨镜与失败的因果关系尚未验证。
 
 正式产物在算力机 `outputs/reports/val/geoanon_v1/full/`。其中 `summary.csv` 为三端点汇总，`five_m3_redetected.json` 含逐例失败，`completion.json` 记录审计指纹。样本顺序 SHA-256 为 `708f08328e659069537d8dcdc8319d8d28e9981b360d8822460147d571686710`，汇总表 SHA-256 为 `bda9b488b2c310e92a971966e759a3fb8e341bab580f51202f2a0d4edf91d22e`。两个基线合计 26,040 个 M3 类别预测与历史归档全部一致，两条基线的逐 AU 输出和 ControlNet 的逐图 M1 cosine 最大绝对差均为 0。GeoAnon 的原始 PNG 与生成清单位于 `outputs/val/anonymized/geoanon_v1/full/geoanon_null/`。最终源码在远端通过 Ruff、174 项目标测试和 350 项完整回归测试。
+
+配对表第 1、6、8 行的六次受控回放和阶段定位见[表情逐阶段诊断](M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)。

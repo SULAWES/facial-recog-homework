@@ -23,3 +23,5 @@ GeoAnon（Geometry-guided Face Anonymization）是独立的 All New M2 后端。
 实测设备为 RTX 4080 SUPER，数据盘独立环境使用 Python 3.12.3、PyTorch 2.12.1+cu130、torchvision 0.27.1+cu130、diffusers 0.26.0、Transformers 4.37.1、NumPy 1.26.4、OpenCV 4.11.0.86。NVIDIA 旧版自定义算子在此环境回退到上游的 PyTorch 参考实现，单图 GPU 前向及 32 张离线建库都已完成。
 
 来源见 [Face-Adapter 代码](https://github.com/FaceAdapter/Face-Adapter/tree/6e313885188e05740a7c40e12c1b9015c748bf08)、[Face-Adapter 模型](https://huggingface.co/FaceAdapter/FaceAdapter/tree/8b400d3774aec840910933255c28dc4e8eabdbcf)、[NVIDIA StyleGAN2-ADA](https://github.com/NVlabs/stylegan2-ada-pytorch/tree/d72cc7d041b42ec8e806021a205ed9349f87c6a4)、[Stability VAE](https://huggingface.co/stabilityai/sd-vae-ft-mse/tree/31f26fdeee1355a5c34592e401dd41e45d25a493)。
+
+配对表的三行代理对照及上游整脸检测框的独立实测见[表情诊断](../results/M2_GEOANON_EXPRESSION_DIAGNOSTIC.md)。

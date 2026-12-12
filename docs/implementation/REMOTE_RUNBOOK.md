@@ -543,3 +543,31 @@ screen -dmS geoanon_full bash -c 'bash scripts/geoanon/run_stage.sh full null > 
 report=outputs/reports/val/geoanon_v1/full
 /root/miniconda3/bin/python scripts/geoanon/compare_samples.py --report "$report" --pilot "$report/redetection_failures.json"
 ```
+
+## GeoAnon 表情诊断
+
+算力机从项目根目录运行。下例在新目录复现指定三行，每行两次扩散。已有产物可直接用后两条离线检查命令重绘。
+
+```bash
+source scripts/geoanon/environment.sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+py=/root/autodl-tmp/geoanon/env/bin/python
+report=outputs/reports/val/geoanon_v1/expression_diagnostic
+"$py" scripts/geoanon/diagnose_expression.py --output "$report"
+"$py" scripts/geoanon/inspect_expression.py --output "$report"
+/root/autodl-tmp/geoanon/diagnostic_assets/crop_env/bin/python scripts/geoanon/compare_detection_crops.py --output "$report"
+```
+
+裁剪检查使用独立 CPU 环境、Face-Adapter 发布的检测 ONNX 和 InsightFace 0.7.3 原版 `RetinaFace` 解码器（该版本的 ModelRouter 将九输出 SCRFD 路由到此类）。在新算力机上，先准备 GeoAnon 主环境，再准备以下独立依赖。下载地址固定到对应发布版本，检查脚本启动时校验权重和解码器的 SHA-256。
+
+```bash
+source scripts/geoanon/environment.sh
+assets=/root/autodl-tmp/geoanon/diagnostic_assets
+mkdir -p "$assets"
+/root/miniconda3/bin/python -m venv --system-site-packages "$assets/crop_env"
+"$assets/crop_env/bin/python" -m pip install numpy==1.26.4 opencv-python==4.11.0.86 onnx==1.17.0 onnxruntime==1.20.1
+curl -fL --retry 2 -o "$assets/scrfd.verified.onnx" https://hf-mirror.com/FaceAdapter/FaceAdapter/resolve/8b400d3774aec840910933255c28dc4e8eabdbcf/third_party/models/antelopev2/scrfd_10g_bnkps.onnx
+curl -fL --retry 2 -o "$assets/insightface-0.7.3.tar.gz" https://files.pythonhosted.org/packages/0b/8d/0f4af90999ca96cf8cb846eb5ae27c5ef5b390f9c090dd19e4fa76364c13/insightface-0.7.3.tar.gz
+(cd "$assets" && echo 'f191f719612ebb37018f41936814500544cd0f86e6fcd676c023f354c668ddf7  insightface-0.7.3.tar.gz' | sha256sum --check)
+tar -xOzf "$assets/insightface-0.7.3.tar.gz" insightface-0.7.3/insightface/model_zoo/retinaface.py > "$assets/retinaface.py"
+```
