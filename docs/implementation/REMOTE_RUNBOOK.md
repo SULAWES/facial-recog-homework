@@ -783,7 +783,7 @@ orig=$(mktemp -d "$reports/m3_kit_XXXXXXXX")
 "$py" -B "$pkg/m3_review.py" prepare --reports "$reports" --out "$orig/review"
 ```
 
-`review/review.html` 是含人脸的单文件离线页，仅供项目授权范围内使用。标注者只接触页面，三人分别使用独立浏览器资料和代号。密钥 `private_key.json` 留在算力机由分析者保管。尚无真人答卷，未执行真人统计。收齐同一题组的三份真实答卷并在对应目录命名为 R1、R2、R3 后才运行下列命令。
+`review/review.html` 是含人脸的单文件离线页，仅供项目授权范围内使用。标注者只接触页面，三人分别使用独立浏览器资料和代号。密钥 `private_key.json` 留在算力机由分析者保管。目前仅有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，已单独按有效类别统计，未执行三人计票。不得以 AI 答卷或重复答卷补齐人数。收齐同一题组的三份独立真人答卷并在对应目录命名为 R1、R2、R3 后才运行下列命令。
 
 ```bash
 v="$reports/m3_reliability_ddf156e/2753153/review"
