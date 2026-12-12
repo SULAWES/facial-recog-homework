@@ -33,3 +33,5 @@
 1. 核验 history、best/last、优化器步数、合同和三档损失。只比较各次训练预先定义的 best，不根据 Pins 重命名权重。三套 G 共用源身份特征、代理、AU 和相同的每档 Slerp 张量。先在 Pins Val 2,604 张共同子集验收，固定最终候选后再运行 Pins Test 的 2,585 张共同子集。分别排除 12 / 6 张缺几何图片。两集合均按原图路径和 seed 42 取代理。
 2. 主比较是 alpha=1 的 scratch M3 epoch 49 ECR 与 scratch M1 epoch 69 配对 TAR，二者分别越高、越低越好。同时核对闭集身份 Top-1、Macro-ECR、同教师 raw AU MAE、三点余弦单调率及质量。alpha=0.5 单列，alpha=0 用于诊断自重建，此时身份恢复越高越好。若 ECR 增加伴随 TAR 上升，明确报告取舍。
 3. 保留 Val FAR=1% 标定和原图锁框预处理。差值按身份配对重抽 5,000 次，seed 42，按图加权，报告百分位 95% 区间。Macro-ECR 在每次重抽中按原图预测类别等权平均。区间反映身份抽样波动，不覆盖训练随机性。ECR 衡量预测一致性，Pins 没有逐图人工表情真值。
+4. [既有复评](../results/M3_EXTERNAL_VAL_RESULTS.md)中评测器选择会影响排序。本实验在同一批 PNG 上另列预训练 R34、EmotiEff、POSTER++ 和 Py-Feat，独立复核 Py-Feat 20 维 AU、与 LibreFace 同名的 12 维 AU 以及效价与唤醒度。所有模型复用原图框，scratch 逐图概率必须与联合评测精确相等。Val 原图和 v6 三档还要与历史五模型数组重放一致。通过 Val 后只对已固定的候选做一次 Test 复核，不改变既有 M3 Val 报告或训练选择。外部模型有共同训练域，不能把投票当成人工真值。
+5. Clean-FID、再检测率和速度分别列出。计时使用 Val 前 384 张和强档 alpha，比较 batch 1/96，预热 5 批，计算用 20 批，含读图、几何和写盘的串行流程用 5 批。生成 manifest 不含完整条件计算时间。详见[运行手册](../REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
