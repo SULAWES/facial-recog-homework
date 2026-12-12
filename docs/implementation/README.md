@@ -11,6 +11,7 @@
 
 ## 实验结果
 
+- [M3 可靠性与 LivePortrait 表情保持](results/M3_RELIABILITY.md)分开检查 FER 准确率、Pins 原判稳定性、同图跨模型差异和候选损失，附逐类汇总与[复测命令](REMOTE_RUNBOOK.md#冻结-m3-可靠性诊断)。
 - [同预算 LivePortrait 与 SimSwap 对照](results/M2_PORTRAIT_SWAP.md)记录固定四槽混合、隐私代价、104 张难例归因与离线盲评。
 - [LivePortrait C+ 约束求解](results/M2_PORTRAIT_CPLUS.md)在同一批 384 张上核对线性预测、回退前后 AU、分区几何与正式评测。
 - [LivePortrait 固定代理后的表情校正](results/M2_PORTRAIT_MOTION.md)比较同一代理的初稿、低动作参考偏移和实测响应校正，包含 AU 回退、原四个初稿均失配样本分析及[六方向控制与限幅诊断](results/M2_PORTRAIT_MOTION.md#六方向控制与限幅诊断)。

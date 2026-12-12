@@ -737,3 +737,56 @@ cat "$report/evaluation/weighted.csv" "$report/evaluation/paired.csv"
 ```bash
 "$py" -m scripts.portrait_val.swap_blind --responses /path/to/ratings.json
 ```
+
+## 冻结 M3 可靠性诊断
+
+[结果和分母](results/M3_RELIABILITY.md)。只读 `ddf156e` 的 FER-2013 Test 历史预测、Pins Val 原图归档和已封存的 384 行。复测与独立盲评另需对应的 Val 源图、几何、已有 A PNG，复测仅载入冻结 scratch。沿用主环境，不调用生成器。代码 `2753153` 使用仓库现有的身份配对重采样实现，新增两份 completion 文件的固定 SHA-256、五模型历史混淆和五组清单核验。所有路径相对 `outputs/reports/val/`。
+
+| 输入 | SHA-256 |
+|---|---|
+| 附件 M3-reliability-kit.zip | `fa5858ca8929e0bac9af0d25bb03d535ecba9b1a3cef496a00b25db34c5100c1` |
+| m3_external_v2/completion.json | `8d4c10d5db8997fc29908f41858fce045c792956f1872064ec0e0621c2ff810f` |
+| m3_external_v2/predictions/fer_test.npz | `1f3d9de23e153bcccc9fd5d0321593ea311639976080bd5a9207effedbb3ebdb` |
+| m3_external_v2/predictions/pins_val.npz | `1dd3bb39ef187252fc1b872aabc0ac67bcba7dc4a9ba8b55a9e61c20379a020a` |
+| portrait_val384_swap224/evaluation/completion.json | `4e62727d05bf7b50217b54c5deab7607c9016609d932af5355501be6c6ae596b` |
+| portrait_val384_swap224/evaluation/predictions.npz | `971fd5d5f231e5d623db7c41fb880200a43f2425699a872eaaa18bb550860005` |
+| scratch epoch 49 | `9c2bb4d17094ad5e2692d1f64df4c8ee10150dc922dfcbd3b3a13e7e168625de` |
+
+实测仓库版输出为 `m3_reliability_ddf156e/2753153/`。复现时使用新目录。无扰动重放若发生 Top-1 改判，命令停止，先看 `controls/replay.json`。不要修改阈值或丢弃改判样本。
+
+```bash
+set -eu
+cd /root/autodl-tmp/facial-recog-homework
+source scripts/geoanon/environment.sh
+umask 077
+export PYTHONPATH="$PWD:$PWD/src:${PYTHONPATH:-}" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+py=/root/miniconda3/bin/python
+reports="$PWD/outputs/reports/val"
+dst=$(mktemp -d "$reports/m3_reliability_XXXXXXXX")
+p=scripts.eval.m3_reliability
+"$py" -m ruff check src tests scripts
+"$py" -m pytest -q -o addopts="" tests/test_m3_audit.py tests/test_m3_controls.py
+"$py" -m pytest -q -o addopts=""
+"$py" -B -m "$p.m3_audit" --reports "$reports" --out "$dst/audit"
+"$py" -B -m "$p.m3_controls" --reports "$reports" --out "$dst/controls"
+"$py" -B -m "$p.m3_review" prepare --reports "$reports" --out "$dst/review"
+```
+
+附件原脚本在数据盘临时目录解压，原版输出保留于 `m3_reliability_ddf156e/{audit,controls,review}`。原命令等效重放如下，依赖上面的环境变量。
+
+```bash
+pkg=/root/autodl-tmp/tmp/m3_handoff_ddf156e/m3_handoff
+orig=$(mktemp -d "$reports/m3_kit_XXXXXXXX")
+"$py" -B -m unittest discover -s "$pkg" -p 'test_*.py' -v
+"$py" -B "$pkg/m3_audit.py" --reports "$reports" --out "$orig/audit"
+"$py" -B "$pkg/m3_controls.py" --reports "$reports" --out "$orig/controls"
+"$py" -B "$pkg/m3_review.py" prepare --reports "$reports" --out "$orig/review"
+```
+
+`review/review.html` 是含人脸的单文件离线页，仅供项目授权范围内使用。标注者只接触页面，三人分别使用独立浏览器资料和代号。密钥 `private_key.json` 留在算力机由分析者保管。本轮没有答卷，未执行真人统计。收齐同一题组的三份真实答卷并在对应目录命名为 R1、R2、R3 后才运行下列命令。
+
+```bash
+v="$reports/m3_reliability_ddf156e/2753153/review"
+"$py" -B -m scripts.eval.m3_reliability.m3_review tally --key "$v/private_key.json" \
+  --responses "$v/R1.json" "$v/R2.json" "$v/R3.json" --output "$v/human_summary.json"
+```
