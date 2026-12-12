@@ -25,7 +25,7 @@ from facial_recog.evaluation.joint import (
 )
 from facial_recog.evaluation.privacy import (
     calibrate_far_threshold,
-    closed_set_topk,
+    closed_set_hits,
     paired_cosine,
 )
 from facial_recog.evaluation.utility import expression_consistency
@@ -242,8 +242,9 @@ def _row(
     confidence_thresholds: tuple[float, ...],
     active_threshold: float,
     latency: float,
-) -> tuple[dict[str, Any], dict[str, Any], np.ndarray]:
-    closed = closed_set_topk(features, labels, gallery, gallery_labels, topk=topk)
+) -> tuple[dict[str, Any], dict[str, Any], np.ndarray, dict[str, np.ndarray]]:
+    hits = closed_set_hits(features, labels, gallery, gallery_labels, topk=topk)
+    closed = {key: float(values.mean()) for key, values in hits.items()}
     cosines = paired_cosine(original_features, features)
     utility = expression_consistency(
         original_probabilities,
@@ -282,7 +283,7 @@ def _row(
         "mean_latency_ms": latency,
         "pareto": False,
     }
-    return details, flattened, cosines
+    return details, flattened, cosines, hits
 
 
 def evaluate(args: argparse.Namespace) -> dict[str, Any]:
@@ -404,7 +405,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         float(value) for value in config["utility"]["confidence_thresholds"]
     )
     active_threshold = float(config["utility"]["active_class_threshold"])
-    original_details, original_row, _ = _row(
+    original_details, original_row, _, original_hits = _row(
         name="original",
         method="original",
         strength=0.0,
@@ -428,6 +429,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "labels": labels,
         "original_features": original_features,
         "original_probabilities": original_probabilities,
+        **{f"original_{key}_hits": values for key, values in original_hits.items()},
     }
     generated_strengths: dict[str, list[float]] = {"cgan": [], "controlnet": []}
     generated_cosines: dict[str, list[np.ndarray]] = {"cgan": [], "controlnet": []}
@@ -456,7 +458,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         )
         if not np.array_equal(labels, run_labels):
             raise ValueError(f"Label order changed in anonymized run {run_name}")
-        run_details, run_row, run_cosines = _row(
+        run_details, run_row, run_cosines, hits = _row(
             name=run_name,
             method=str(manifest["method"]),
             strength=float(manifest["strength"]),
@@ -478,6 +480,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         if getattr(args, "predictions", None):
             predictions[run_name + "_cosine"] = run_cosines
             predictions[run_name + "_probabilities"] = probabilities
+            predictions.update({f"{run_name}_{key}_hits": values for key, values in hits.items()})
         method = str(manifest["method"])
         if method in generated_strengths:
             generated_strengths[method].append(float(manifest["strength"]))

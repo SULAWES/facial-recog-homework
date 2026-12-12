@@ -20,13 +20,14 @@ def paired_cosine(original: np.ndarray, anonymized: np.ndarray) -> np.ndarray:
     return np.sum(left * right, axis=1)
 
 
-def closed_set_topk(
+def closed_set_hits(
     probes: np.ndarray,
     probe_labels: np.ndarray,
     gallery: np.ndarray,
     gallery_labels: np.ndarray,
     topk: tuple[int, ...] = (1, 5),
-) -> dict[str, float]:
+) -> dict[str, np.ndarray]:
+    """Retain one hit per probe so paired uncertainty uses the same gallery rankings."""
     probe_features = l2_normalize(probes)
     gallery_features = l2_normalize(gallery)
     labels = np.asarray(probe_labels)
@@ -40,11 +41,20 @@ def closed_set_topk(
     order = np.take_along_axis(order, np.argsort(-order_scores, axis=1), axis=1)
     predicted_labels = gallery_ids[order]
     return {
-        f"top{k}": float(
-            np.mean(np.any(predicted_labels[:, : min(k, max_k)] == labels[:, None], axis=1))
-        )
+        f"top{k}": np.any(predicted_labels[:, : min(k, max_k)] == labels[:, None], axis=1)
         for k in topk
     }
+
+
+def closed_set_topk(
+    probes: np.ndarray,
+    probe_labels: np.ndarray,
+    gallery: np.ndarray,
+    gallery_labels: np.ndarray,
+    topk: tuple[int, ...] = (1, 5),
+) -> dict[str, float]:
+    hits = closed_set_hits(probes, probe_labels, gallery, gallery_labels, topk)
+    return {name: float(values.mean()) for name, values in hits.items()}
 
 
 def calibrate_far_threshold(negative_scores: np.ndarray, far_target: float = 0.01) -> float:

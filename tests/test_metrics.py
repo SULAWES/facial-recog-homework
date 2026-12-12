@@ -4,6 +4,7 @@ import pytest
 from facial_recog.evaluation.joint import monotonic_decrease_summary
 from facial_recog.evaluation.privacy import (
     calibrate_far_threshold,
+    closed_set_hits,
     closed_set_topk,
     paired_cosine,
     verification_at_threshold,
@@ -21,6 +22,18 @@ def test_privacy_metrics() -> None:
     result = verification_at_threshold(np.array([0.8, 0.9]), negatives, threshold)
     assert result["tar"] == 1.0
     assert result["far"] <= 0.02
+
+
+def test_paired_closed_set_hits_reproduce_aggregates():
+    gallery = np.eye(3)
+    probes = gallery[[0, 2, 1, 0]]
+    labels = np.array([0, 1, 2, 0])
+    hits = closed_set_hits(probes, labels, gallery, np.arange(3))
+    assert hits["top1"].tolist() == [True, False, False, True]
+    assert hits["top5"].all()
+    assert {k: v.mean() for k, v in hits.items()} == closed_set_topk(
+        probes, labels, gallery, np.arange(3)
+    )
 
 
 def test_expression_consistency_includes_collapse_diagnostics() -> None:
