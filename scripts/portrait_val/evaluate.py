@@ -138,16 +138,20 @@ def reference(rows, full, ix):
         )
 
 
-def predictions(rows, original):
+def predictions(rows, original, *, candidates=CAND):
+    width = len(rows[0]["candidates"]) + int("self" in rows[0])
     m1, models, specs = load_models()
     entries = []
     batch = []
     chips = []
     for i, row in enumerate(rows):
-        for j, r in enumerate([*row["candidates"], row["self"]]):
+        files = row["candidates"] + ([row["self"]] if "self" in row else [])
+        if len(files) != width:
+            raise ValueError("Inconsistent candidate width")
+        for j, r in enumerate(files):
             if "png" not in r:
                 continue
-            rgb = load_png(CAND / r["png"], r["sha256"])
+            rgb = load_png(candidates / r["png"], r["sha256"])
             batch.append((rgb, tuple(row["box"])))
             chips.append(align_five_points(rgb, row["five"], 112))
             entries.append((i, j))
@@ -173,7 +177,7 @@ def predictions(rows, original):
     for key, v in values.items():
         if not np.isfinite(v).all() or len(v) != len(entries):
             raise ValueError("Invalid evaluator output")
-        result[key] = np.zeros((len(rows), 9, *v.shape[1:]), dtype=v.dtype)
+        result[key] = np.zeros((len(rows), width, *v.shape[1:]), dtype=v.dtype)
         result[key][ix, slot] = v
     result["pred_cls"] = np.stack([result[m].argmax(-1) for m in MODELS], axis=-1)
     return result, m1, gallery
@@ -182,17 +186,18 @@ def predictions(rows, original):
 def pilot(rows, pred):
     ok = np.array([[r["valid"] for r in row["candidates"]] for row in rows])
     passed = np.array([[r.get("passed", False) for r in row["candidates"]] for row in rows])
+    width = ok.shape[1]
     out = dict(
         paths=np.array([row["input"] for row in rows]),
         threshold=TAU,
         models=np.array(MODELS),
         valid=ok,
         passed=passed,
-        proxy=np.array([row["proxies"] * 2 for row in rows]),
+        proxy=np.array([row["proxies"] * (width // 4) for row in rows]),
         png_sha256=np.array([[r.get("sha256", "") for r in row["candidates"]] for row in rows]),
     )
     for k in ("top1_hit", "cosine", "pred_cls"):
-        out[k] = pred[k][:, :8].copy()
+        out[k] = pred[k][:, :width].copy()
         out[k][~ok] = 0
     return out
 
@@ -220,16 +225,16 @@ def interval(values, labels):
     return dict(mean=float(np.mean(values)), ci95=np.percentile(sample, [2.5, 97.5]).tolist())
 
 
-def arm(key, rows, records, pred, original, m1, gallery, detector):
+def arm(key, rows, records, pred, original, m1, gallery, detector, *, candidates=CAND, output=EVAL):
     indices = np.arange(len(rows))
     slots = np.array([8 if key == "self" else r["choices"][key]["slot"] for r in rows])
-    folder = EVAL / key
+    folder = output / key
     items = []
     for row, slot in zip(rows, slots, strict=True):
         r = row["self"] if slot == 8 else row["candidates"][slot]
         dest = folder / Path(row["input"]).with_suffix(".png")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.symlink_to((CAND / r["png"]).resolve())
+        dest.symlink_to((candidates / r["png"]).resolve())
         check(dest, r["sha256"])
         items.append(dict(input=row["input"], slot=int(slot), sha256=r["sha256"]))
     write(folder / "manifest.json", dict(split="val", items=items))
