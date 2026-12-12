@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from facial_recog.core.config import load_runtime_config
 from scripts.eval import cgan_expression_scale as scale
@@ -147,3 +148,17 @@ def test_pairing_audit_refuses_tampered_proxy_file(tmp_path, monkeypatch):
     (tmp_path / "proxy_pairing.json").write_text("{}")
     with pytest.raises(ValueError, match="proxy assignment"):
         scale.audit_pairing("val", tmp_path, tmp_path)
+
+
+def test_replayed_pngs_compare_decoded_pixels_across_compression_levels(tmp_path):
+    old, new = tmp_path / "source", tmp_path / "paired"
+    old.mkdir()
+    new.mkdir()
+    pixels = np.zeros((256, 256, 3), dtype=np.uint8)
+    Image.fromarray(pixels).save(old / "example.png", compress_level=0)
+    Image.fromarray(pixels).save(new / "example.png", compress_level=9)
+    assert scale.verify_pngs(old, new, ["example.jpg"]) == 1
+    pixels[127, 128, 0] = 1
+    Image.fromarray(pixels).save(new / "example.png")
+    with pytest.raises(AssertionError, match="example.png"):
+        scale.verify_pngs(old, new, ["example.jpg"])

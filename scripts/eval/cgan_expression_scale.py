@@ -19,6 +19,7 @@ from PIL import Image
 from facial_recog.cli import benchmark_anonymizers, eval_joint, eval_quality, generate_cgan
 from facial_recog.core.config import load_runtime_config
 from facial_recog.core.utils import write_json
+from facial_recog.datasets.manifest import write_manifest
 from facial_recog.evaluation.external_metrics import cluster_interval
 from facial_recog.evaluation.utility import expression_consistency
 from scripts.eval import compare_cgan_v4_v5 as paired
@@ -278,12 +279,24 @@ def audit_pairing(split, images, reports):
     return arrays, np.array([r.label for r in selected])
 
 
+def verify_pngs(reference, current, paths):
+    """Accept differences in PNG compression only when all decoded pixels agree."""
+    for name in paths:
+        relative = Path(name).with_suffix(".png")
+        old, new = reference / relative, current / relative
+        if old.read_bytes() == new.read_bytes():
+            continue
+        with Image.open(old) as a, Image.open(new) as b:
+            np.testing.assert_array_equal(np.asarray(a), np.asarray(b), err_msg=str(relative))
+    return len(paths)
+
+
 def summary(split, images, reports):
     destination = reports / "comparison.json"
     if destination.exists():
         raise FileExistsError(destination)
     au, ids = audit_pairing(split, images, reports)
-    metrics, arrays = {}, {}
+    metrics, arrays, replayed = {}, {}, {}
     for label in LABELS:
         folder = reports / "joint"
         if load_runtime_config(folder / f"{label}.yaml", "joint_eval") != joint_config(
@@ -331,7 +344,12 @@ def summary(split, images, reports):
         if label == "v6_best" or (split == "test" and label == "v8_best"):
             template = (TEMPLATE[split] if label == "v6_best" else
                         Path("configs/eval/joint_cgan_v8_best_paired_v6_v8.yaml"))
-            previous = read(Path(load_runtime_config(template, "joint_eval")["output"]["report"]))
+            old_config = load_runtime_config(template, "joint_eval")
+            old_root = Path(old_config["anonymized"]["root"])
+            replayed[label] = sum(
+                verify_pngs(old_root / key, images / label / key, au["paths"]) for key in RUNS
+            )
+            previous = read(Path(old_config["output"]["report"]))
             for old, new in zip(previous["runs"], report["runs"], strict=True):
                 if old["privacy"] != new["privacy"] or old["utility"] != new["utility"]:
                     raise ValueError(f"Historical score replay failed for {label} {new['run']}")
@@ -367,6 +385,7 @@ def summary(split, images, reports):
     result = dict(
         split=split, samples=len(ids), identities=len(np.unique(ids)), threshold=threshold,
         commit=paired.git_commit(Path.cwd()), reference_replayed=True,
+        historical_pixel_parity=replayed,
         evaluator_sha256=verify_evaluators(split),
         arrays_sha256={k: paired.sha256(reports / "joint" / f"{k}.npz") for k in LABELS},
         candidate=candidate, comparisons=comparisons, draws=5000, seed=42,
@@ -378,7 +397,7 @@ def summary(split, images, reports):
 
 def smoke(images, reports):
     """Check the native generation route against shared-tensor scoring on Pins Val only."""
-    count = 96
+    count = 256
     native = reports / "native"
     torch.cuda.reset_peak_memory_stats()
     paired.main(["--comparison", "expression-scale", "--split", "val", "--limit", str(count),
@@ -393,11 +412,33 @@ def smoke(images, reports):
         for m, run in zip(manifests, RUNS, strict=True):
             if m["count"] != count:
                 raise ValueError("Unexpected smoke count")
-            for item in m["items"]:
-                relative = Path(label) / run / item["output"]
-                with Image.open(native / relative) as left, Image.open(images / relative) as right:
-                    np.testing.assert_array_equal(np.asarray(left), np.asarray(right))
+            verify_pngs(
+                native / label / run, images / label / run, [i["input"] for i in m["items"]]
+            )
+    verify_evaluators("val")
+    config = joint_config("val", images, reports, LABELS[-1])
+    path = save_config(reports, "joint_smoke", config, "joint_eval")
+    joint_report = eval_joint.evaluate(argparse.Namespace(
+        config=path, device="cuda", project_root=None, limit=count,
+        predictions=str(reports / "joint_smoke.npz"),
+    ))
+    data = config["data"]
+    rows, _ = eval_joint._eligible_records(
+        Path(data["manifest"]), Path(data["geometry_root"]), "val", "skip", count
+    )
+    subset = reports / "smoke_val.csv"
+    write_manifest(subset, rows)
+    config = quality_config("val", images, reports)
+    config["data"]["manifest"] = str(subset)
+    config["runs"] = [config["runs"][-1]]
+    path = save_config(reports, "quality_smoke", config, "quality_eval")
+    quality_report = eval_quality.evaluate(argparse.Namespace(
+        config=path, device="cuda", project_root=None,
+    ))
+    if joint_report["samples"] != count or quality_report["samples"] != count:
+        raise ValueError("Reduced evaluation set changed")
     result = dict(native_parity_images=count * len(LABELS) * len(RUNS),
+                  joint_samples=count, quality_samples=count,
                   allocated_gib=torch.cuda.max_memory_allocated() / 2**30,
                   reserved_gib=torch.cuda.max_memory_reserved() / 2**30)
     write_json(reports / "parity.json", result)
