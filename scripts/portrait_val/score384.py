@@ -171,15 +171,16 @@ def redetection(det, w):
     )
 
 
-def comparison(rows):
+def comparison(rows, *, output=EVAL, extra=()):
+    labels = ["Source", "First", "Pick 4", *[key.title() for key in extra]]
     tile = 174
-    sheet = Image.new("RGB", (3 * tile, 10 * tile + 22), "white")
+    sheet = Image.new("RGB", (len(labels) * tile, len(rows) * tile + 22), "white")
     draw = ImageDraw.Draw(sheet)
-    for j, label in enumerate(["Source", "First", "Pick 4"]):
+    for j, label in enumerate(labels):
         draw.text((j * tile + 4, 4), label, fill="black")
     for i, row in enumerate(rows):
         images = [source(row["input"])[0]]
-        for key in ARMS:
+        for key in (*ARMS, *extra):
             c = row["candidates"][row["choices"][key]["slot"]]
             images.append(load_png(CAND / c["png"], c["sha256"]))
         for j, x in enumerate(images):
@@ -187,7 +188,7 @@ def comparison(rows):
                 Image.fromarray(x).resize((tile, tile), Image.Resampling.LANCZOS),
                 (j * tile, 22 + i * tile),
             )
-    sheet.save(EVAL / "comparison.png")
+    sheet.save(output / "comparison.png")
 
 
 @torch.inference_mode()

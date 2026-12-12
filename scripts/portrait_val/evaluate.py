@@ -90,8 +90,7 @@ def sealed():
     return data, full, fifty
 
 
-def load_models():
-    cfg = load_runtime_config("configs/eval/external_val.yaml", "external_eval")
+def load_identity():
     check(HISTORY / "assets.json", read(HISTORY / "completion.json")["lock"])
     assets = read(HISTORY / "assets.json")["files"]
     rt = load_runtime_config("configs/eval/joint_geoanon_v1.yaml", "joint_eval")["models"][
@@ -112,8 +111,14 @@ def load_models():
     m1.load_state_dict(
         torch.load(rt["checkpoint"], map_location="cpu", weights_only=False)["model"]
     )
+    return m1.eval().cuda().requires_grad_(False)
+
+
+def load_models():
+    m1 = load_identity()
+    cfg = load_runtime_config("configs/eval/external_val.yaml", "external_eval")
     models = {n: build_evaluator(n, cfg["evaluators"][n]) for n in MODELS}
-    return m1.eval().cuda().requires_grad_(False), models, cfg["evaluators"]
+    return m1, models, cfg["evaluators"]
 
 
 def reference(rows, full, ix):
@@ -225,6 +230,20 @@ def interval(values, labels):
     return dict(mean=float(np.mean(values)), ci95=np.percentile(sample, [2.5, 97.5]).tolist())
 
 
+def per_image_metrics(pred, original, take):
+    hit = pred["top1_hit"][take]
+    tar = pred["cosine"][take] >= TAU
+    agree = pred["pred_cls"][take] == original["probabilities"].argmax(-1)
+    return dict(
+        top1=hit,
+        tar=tar,
+        scratch=agree[:, 0],
+        mean_ecr=agree.mean(1),
+        private_and_retained=~hit & ~tar & agree[:, 0],
+        pyfeat_au=np.abs(pred["au"][take] - original["au"]).mean(-1),
+    )
+
+
 def arm(key, rows, records, pred, original, m1, gallery, detector, *, candidates=CAND, output=EVAL):
     indices = np.arange(len(rows))
     slots = np.array([8 if key == "self" else r["choices"][key]["slot"] for r in rows])
@@ -244,18 +263,8 @@ def arm(key, rows, records, pred, original, m1, gallery, detector, *, candidates
     labels = original["labels"]
     take = (indices, slots)
     top = closed_set_topk(pred["features"][take], labels, gallery, np.arange(len(gallery)))
-    hit = pred["top1_hit"][take]
-    np.testing.assert_allclose(hit.mean(), top["top1"])
-    tar = pred["cosine"][take] >= TAU
-    agree = pred["pred_cls"][take] == original["probabilities"].argmax(-1)
-    metrics = dict(
-        top1=hit,
-        tar=tar,
-        scratch=agree[:, 0],
-        mean_ecr=agree.mean(1),
-        private_and_retained=~hit & ~tar & agree[:, 0],
-        pyfeat_au=np.abs(pred["au"][take] - original["au"]).mean(-1),
-    )
+    metrics = per_image_metrics(pred, original, take)
+    np.testing.assert_allclose(metrics["top1"].mean(), top["top1"])
     m3 = {}
     for j, n in enumerate(MODELS):
         info = expression_consistency(original["probabilities"][:, j], pred[n][take])
