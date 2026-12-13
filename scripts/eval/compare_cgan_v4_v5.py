@@ -58,8 +58,9 @@ CONFIGS = {
     "expression_scale": "configs/anonymizer/cgan_expression_scale.yaml",
     "expression_balance": "configs/anonymizer/cgan_expression_balance.yaml",
     "expression_fidelity": "configs/anonymizer/cgan_expression_fidelity.yaml",
+    "expression_privacy": "configs/anonymizer/cgan_expression_privacy.yaml",
 }
-EXPRESSION_VARIANTS = ("expression_scale", "expression_balance", "expression_fidelity")
+EXPRESSION_VARIANTS = tuple(key for key in CONFIGS if key.startswith("expression_"))
 EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
 VAL_CURVE = tuple(i / 10 for i in range(11))
 
@@ -108,13 +109,18 @@ def verify_expression_trial(reference, candidate, variant):
             "inference_root": f"outputs/anonymized_cgan_{variant}",
         },
     }
-    if variant == "expression_balance":
-        require(candidate == expected, "Unexpected change in the AU weight ablation")
-    elif variant == "expression_fidelity":
+    if variant in {"expression_fidelity", "expression_privacy"}:
         expected["guidance"] = {**reference["guidance"], "eye_mouth_weight": 2.5}
         expected["model"] = {**reference["model"], "discriminator_layers": 5}
         expected["losses"]["adversarial_weight"] = 2.0
-        require(candidate == expected, "Unexpected change in the fidelity trial")
+    if variant == "expression_privacy":
+        expected["losses"].update(push_mode="condition_cosine", push_weight=4.0)
+    trial = {
+        "expression_balance": "AU weight ablation",
+        "expression_fidelity": "fidelity trial",
+        "expression_privacy": "privacy trial",
+    }
+    require(candidate == expected, f"Unexpected change in the {trial[variant]}")
 
 
 def verify_training_setup(configs):
@@ -294,6 +300,22 @@ def verify_guidance_loss(metrics, settings, alpha=None):
     return expected
 
 
+def verify_condition_push(metrics, alpha=None):
+    """Check the recorded hinge against its per-image reduction and source cosine."""
+    bound = metrics["push_upper_bound"]
+    fraction = metrics["push_violation_fraction"]
+    push = metrics["push"]
+    require(0 <= bound <= 1 and 0 <= fraction <= 1, "Invalid condition push statistics")
+    # Each excess is at most one and inactive images contribute zero to the mean.
+    require(0 <= push <= fraction + 1e-6, "Invalid condition push reduction")
+    if alpha == 0:
+        require(push == fraction == 0 and math.isclose(bound, 1.0, abs_tol=1e-6),
+                "Condition push must be inactive at zero")
+    elif alpha is not None:
+        require(push + 1e-6 >= metrics["source_cosine"] - bound,
+                "Condition push below mean excess")
+
+
 def audit(root, configs, teacher, report_root):
     report = {"verification_commit": git_commit(root), "versions": {}}
     verify_training_setup(configs)
@@ -349,6 +371,8 @@ def audit(root, configs, teacher, report_root):
                 for level, metrics in [(None, row["train"]), *val["by_alpha"].items()]:
                     weights = config["losses"]
                     guidance = 0.0
+                    if weights.get("push_mode") == "condition_cosine":
+                        verify_condition_push(metrics, None if level is None else float(level))
                     if "guidance" in config:
                         guidance = verify_guidance_loss(
                             metrics, config["guidance"], None if level is None else float(level)

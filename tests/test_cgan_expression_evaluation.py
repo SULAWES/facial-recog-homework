@@ -310,3 +310,49 @@ def test_privacy_budget_uses_both_limits_no_fer_and_no_interpolation():
     assert scale.privacy_budget_points(anchors, alternatives) == {"0.5": 0.7, "1": None}
     alternatives.append(row(0.8, 0.2, 0.05))
     assert scale.privacy_budget_points(anchors, alternatives) == {"0.5": 0.7, "1": 0.8}
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("model", "discriminator_layers", 4), ("losses", "push_mode", "endpoint"),
+    ("losses", "push_weight", 8.0), ("guidance", "privacy_weight", 4.0),
+    ("output", "checkpoint_dir", "checkpoints/anonymizer/cgan_expression_fidelity"),
+])
+def test_privacy_trial_preserves_training_protocol(section, key, value):
+    models = configs()
+    models.pop("expression_scale")
+    variant = "expression_privacy"
+    candidate = load_runtime_config(paired.CONFIGS[variant], "cgan")
+    models[variant] = candidate
+    paired.verify_training_setup(models)
+    assert paired.model_contract(candidate)["training_objective"] == {
+        "push_mode": "condition_cosine",
+        "push_bound": "clamp(cosine(source,slerp_condition),0,1)",
+        "push_reduction": "batch_mean_zero_at_alpha_zero",
+        "push_active_above": 1e-6,
+        "push_weight": 4.0,
+        "selection_metric": "non_adv_total",
+    }
+    assert set(scale.prior_validation_runs("val", variant)) == {
+        "expression_scale_best", "expression_balance_best", "expression_fidelity_best",
+    }
+    assert scale.prior_validation_runs("test", variant) == {}
+    candidate[section][key] = value
+    with pytest.raises(ValueError, match="privacy trial"):
+        paired.verify_training_setup(models)
+
+
+def test_verify_identity_hinge_reduction():
+    metrics = dict(push_upper_bound=.1, push_violation_fraction=.4, push=.13, source_cosine=.2)
+    paired.verify_condition_push(metrics)
+    paired.verify_condition_push(metrics, 1.0)
+    paired.verify_condition_push(
+        dict(metrics, push_upper_bound=1., push_violation_fraction=0, push=0), 0.0
+    )
+    with pytest.raises(ValueError, match="inactive"):
+        paired.verify_condition_push(metrics, 0.0)
+    with pytest.raises(ValueError, match="mean excess"):
+        paired.verify_condition_push(dict(metrics, push=.05), .5)
+    with pytest.raises(ValueError, match="statistics"):
+        paired.verify_condition_push(dict(metrics, push_upper_bound=1.5))
+    with pytest.raises(ValueError, match="reduction"):
+        paired.verify_condition_push(dict(metrics, push_violation_fraction=.1))
