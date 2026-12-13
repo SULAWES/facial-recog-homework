@@ -65,3 +65,39 @@ def test_external_replay_checks_history_digest_and_probabilities(tmp_path, monke
     np.savez(path, **current)
     with pytest.raises(ValueError, match="Historical"):
         external.replay_val("pins_val", current, accepted)
+
+
+def test_strong_diagnostics_distinguish_threshold_ties_and_closed_set_hits():
+    original, anonymous = sample(), sample()
+    original["labels"] = np.array([1, 1, 2])
+    anonymous["scratch_fer"] = np.eye(7)[[1, 2, 3]]
+    cosines = np.array([0.3, 0.4, 0.5])
+    hits = np.array([False, False, False])
+    result, events = external.strong_diagnostics(original, anonymous, cosines, hits, 0.4)
+    assert events.tolist() == [True, False, False]
+    assert result["rate"] == pytest.approx(1/3)
+    assert result["identity_tar"]["mean"] == 0.75
+    assert result["identity_tar"]["above_half"] == 1
+    assert result["kappa"]["scratch"] == pytest.approx(0.5)
+    assert result["original_agreement"]["scratch_ecr"] == pytest.approx(2/3)
+    hits[0] = True
+    changed, _ = external.strong_diagnostics(original, anonymous, cosines, hits, 0.4)
+    assert changed["count"] == 0
+    with pytest.raises(ValueError, match="privacy predictions"):
+        external.strong_diagnostics(original, anonymous, cosines[:, None], hits, 0.4)
+
+
+def test_supported_subset_depends_only_on_originals():
+    original, anonymous = sample(), sample()
+    for key in ("poster_fer", "emotieff_fer"):
+        original[key] = np.eye(7)[[0, 0, 2]]
+    original["pretrained_fer"][2] = np.eye(7)[3]  # four agree
+    anonymous["scratch_fer"][2] = np.eye(7)[0]
+    rest = (np.zeros(3), np.zeros(3, dtype=bool), 0.4)
+    result, _ = external.strong_diagnostics(original, anonymous, *rest)
+    support = result["original_agreement"]
+    assert support["samples"] == 1 and support["scratch_ecr"] == 0
+    assert support["counts"] == [0, 0, 1, 0, 0, 0, 0]
+    original["poster_fer"][2] = np.eye(7)[3]
+    result, _ = external.strong_diagnostics(original, anonymous, *rest)
+    assert result["original_agreement"]["scratch_ecr"] is None

@@ -16,6 +16,7 @@ import torch
 
 from facial_recog.cli.eval_joint import _eligible_records
 from facial_recog.core.config import load_runtime_config
+from facial_recog.evaluation.external_metrics import agreement
 from facial_recog.evaluation.external_models import AUS, CLASSES, build_evaluator, digest
 from facial_recog.models.anonymizer.au import AU_ORDER
 from scripts.eval import cgan_expression_scale as scale
@@ -178,11 +179,98 @@ def evaluate(split, variant):
     print("EXTERNAL_OK", split, len(ids), flush=True)
 
 
+def strong_diagnostics(original, anonymous, cosine, hits, threshold):
+    """Same-image outcomes, identity heterogeneity and chance-adjusted agreement."""
+    labels = original["labels"]
+    if (
+        hits.shape != (len(labels),) or hits.dtype != np.bool_
+        or cosine.shape != hits.shape or not np.isfinite(cosine).all()
+        or not np.isfinite(threshold)
+    ):
+        raise ValueError("Invalid per-image privacy predictions")
+    source = original["scratch_fer"].argmax(1)
+    same = source == anonymous["scratch_fer"].argmax(1)
+    verified = cosine >= threshold
+    overlap = same & ~verified & ~hits
+    _, groups = np.unique(labels, return_inverse=True)
+    rates = np.bincount(groups, weights=verified) / np.bincount(groups)
+    kappa = {}
+    support = np.zeros(len(labels), dtype=int)
+    for name in EVALUATORS:
+        key = name + "_fer"
+        kappa[name] = agreement(original[key], anonymous[key])["kappa"]
+        support += original[key].argmax(1) == source
+    # Select once by the original image only. Never compare to a majority label.
+    mask = support >= 4
+    return dict(
+        count=int(overlap.sum()), rate=float(overlap.mean()), kappa=kappa,
+        identity_tar=dict(mean=float(rates.mean()), median=float(np.median(rates)),
+                          p90=float(np.quantile(rates, 0.9)), maximum=float(rates.max()),
+                          above_half=int((rates > 0.5).sum())),
+        original_agreement=dict(samples=int(mask.sum()), coverage=float(mask.mean()),
+                                counts=np.bincount(source[mask], minlength=7).tolist(),
+                                scratch_ecr=float(same[mask].mean()) if mask.any() else None),
+    ), overlap
+
+
+def diagnose(split, variant):
+    """Read verified archives only. The three-way intersection is supplementary."""
+    labels = scale.labels_for(variant)
+    _, reports = scale.locations(split, variant=variant)
+    destination = reports / "external/strong_diagnostics.json"
+    if destination.exists():
+        raise FileExistsError(destination)
+    reference = run.read(reports / "comparison.json")
+    ext = run.read(reports / "external/comparison.json")
+    if (
+        reference["candidate"] != labels[-1] or reference["evaluator_sha256"] != scale.FROZEN
+        or not reference["reference_replayed"] or ext["classes"] != list(CLASSES)
+        or any(d["split"] != split or d["samples"] != scale.PINS_COUNTS[split][0]
+               for d in (reference, ext))
+    ):
+        raise ValueError("Mismatched evaluation protocol")
+
+    def archived(key):
+        return scale.verified_archive(
+            reports / "external/predictions" / f"{key}.npz", ext["arrays_sha256"][key]
+        )
+
+    original = archived(f"pins_{split}")
+    threshold = reference["threshold"]
+    results, events = {}, {}
+    for label in labels:
+        a = scale.verified_archive(
+            reports / "joint" / f"{label}.npz", reference["arrays_sha256"][label]
+        )
+        check_archive(original, a["paths"], a["labels"], original["boxes"],
+                      a["original_probabilities"])
+        anon = archived(label + "__cgan_alpha1")
+        check_archive(anon, a["paths"], a["labels"], original["boxes"],
+                      a["cgan_alpha1_probabilities"])
+        results[label], events[label] = strong_diagnostics(
+            original, anon, a["cgan_alpha1_cosine"], a["cgan_alpha1_top1_hits"], threshold
+        )
+    comparisons = {
+        key: scale.compare_means(events[key], events[labels[-1]], original["labels"])
+        for key in labels[:-1]
+    }
+    run.save(destination, dict(
+        split=split, alpha=1.0, candidate=labels[-1], threshold=threshold, classes=CLASSES,
+        event="scratch expression unchanged, M1 rejected, M1 Top-1 incorrect",
+        results=results, comparisons=comparisons, commit=scale.paired.git_commit(Path.cwd()),
+        source_reports={key: digest(reports / key)
+                        for key in ("comparison.json", "external/comparison.json")},
+    ))
+    print("DIAGNOSTICS_OK", split, labels[-1], comparisons, flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=("val", "test"), required=True)
     parser.add_argument(
         "--variant", choices=scale.paired.EXPRESSION_VARIANTS, default=scale.DEFAULT
     )
+    parser.add_argument("--diagnostics-only", action="store_true", help="Reuse scored archives")
     args = parser.parse_args()
-    evaluate(args.split, args.variant)
+    action = diagnose if args.diagnostics_only else evaluate
+    action(args.split, args.variant)
