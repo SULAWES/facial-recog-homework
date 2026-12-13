@@ -28,6 +28,7 @@ from facial_recog.models.anonymizer.protocol import (
     build_cgan_generator,
     configured_contract,
     render_cgan,
+    verify_guided_checkpoint,
 )
 from facial_recog.preprocessing.face_geometry import organ_condition, save_geometry
 
@@ -262,8 +263,20 @@ def test_train_val_resume_and_native_contract(tmp_path, use_band, push_mode):
         assert trainer.conditioning != configured_contract(config)
     trainer.save_preview(loader, 1)
     checkpoint = tmp_path / "state.pt"
-    torch.save(trainer._checkpoint_state(1, {}), checkpoint)
-    trainer_for_test(tmp_path, guidance=aux, **opts).resume(checkpoint)
+    metadata = {"experiment": config["experiment"]}
+    state = trainer._checkpoint_state(1, metadata)
+    assert state["metadata"]["adversarial_weight"] == 1.0
+    assert "adversarial_weight" not in metadata
+    torch.save(state, checkpoint)
+    restored = trainer_for_test(tmp_path, guidance=aux, **opts)
+    restored.resume(checkpoint, experiment=config["experiment"])
+    with pytest.raises(ValueError, match="experiment"):
+        restored.resume(checkpoint, experiment="different-trial")
+    with pytest.raises(ValueError, match="adversarial weight"):
+        verify_guided_checkpoint(state, config["experiment"], 2.0)
+    verify_guided_checkpoint({"metadata": metadata}, config["experiment"], 1.0)
+    with pytest.raises(ValueError, match="experiment"):
+        verify_guided_checkpoint({"metadata": metadata}, "different-trial", 1.0)
     override = {"eye_mouth_weight": 1.0} if use_band else {"privacy_margin": 0.1}
     other = ExpressionGuidance({**cfg, **override}, FakeViT(), FakeGlint())
     with pytest.raises(ValueError, match="conditioning"):

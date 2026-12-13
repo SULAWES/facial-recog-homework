@@ -27,6 +27,7 @@ from facial_recog.models.anonymizer.protocol import (
     render_cgan,
     uses_au_condition,
     uses_spatial_au,
+    verify_guided_checkpoint,
 )
 
 
@@ -90,6 +91,10 @@ def generate(args: argparse.Namespace) -> list[dict[str, Any]]:
     contract = configured_contract(config)
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Generator conditioning/evaluation contract differs from checkpoint")
+    if "guidance" in config:
+        verify_guided_checkpoint(
+            checkpoint, config["experiment"], config["losses"]["adversarial_weight"]
+        )
     au_teacher = None
     if au_conditioned:
         au_config = config["aux_au"]

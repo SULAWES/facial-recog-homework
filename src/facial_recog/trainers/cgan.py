@@ -32,6 +32,7 @@ from facial_recog.models.anonymizer.protocol import (
     EVALUATION_PROTOCOL,
     conditioning_contract,
     render_cgan,
+    verify_guided_checkpoint,
 )
 from facial_recog.trainers.cgan_diagnostics import EpochDiagnosticGate
 
@@ -693,6 +694,8 @@ class ConditionalGANTrainer:
         }
 
     def _checkpoint_state(self, epoch: int, metadata: dict[str, Any]) -> dict[str, Any]:
+        if self.guidance is not None:
+            metadata = {**metadata, "adversarial_weight": self.loss_weights["adversarial"]}
         return {
             "epoch": epoch,
             "generator": self.generator.state_dict(),
@@ -799,7 +802,7 @@ class ConditionalGANTrainer:
             torch.cat(rows).float(), directory / f"epoch_{epoch:03d}.png", nrow=len(original)
         )
 
-    def resume(self, path: str | Path) -> None:
+    def resume(self, path: str | Path, *, experiment: str | None = None) -> None:
         checkpoint = torch.load(path, map_location=self.device, weights_only=False)
         statistic_definition = checkpoint.get("ada_statistic_definition")
         state_version = checkpoint.get("ada_state_version")
@@ -816,6 +819,8 @@ class ConditionalGANTrainer:
             )
         if checkpoint.get("selection_metric", "total") != self.selection_metric:
             raise ValueError("Checkpoint selection metric differs")
+        if self.guidance is not None:
+            verify_guided_checkpoint(checkpoint, experiment, self.loss_weights["adversarial"])
         gate_contract = self.diagnostic_gate.contract if self.diagnostic_gate else None
         if checkpoint.get("diagnostic_gate") != gate_contract:
             raise ValueError("Checkpoint diagnostic gate differs")

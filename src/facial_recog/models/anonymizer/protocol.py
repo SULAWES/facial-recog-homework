@@ -216,6 +216,18 @@ def configured_contract(config: dict[str, Any]) -> dict[str, Any] | None:
     )
 
 
+def verify_guided_checkpoint(
+    checkpoint: dict[str, Any], experiment: str | None, adversarial_weight: float,
+) -> None:
+    """Guided trials can share every conditioning tensor but train with different G losses."""
+    metadata = checkpoint.get("metadata", {})
+    if experiment is not None and metadata.get("experiment") != experiment:
+        raise ValueError("Guided checkpoint experiment differs from configuration")
+    # The initial guided trials recorded their experiment but not the adversarial weight.
+    if "adversarial_weight" in metadata and metadata["adversarial_weight"] != adversarial_weight:
+        raise ValueError("Guided checkpoint adversarial weight differs from configuration")
+
+
 def render_cgan(
     generator: ConditionalUNetGenerator,
     batch: dict[str, Tensor],

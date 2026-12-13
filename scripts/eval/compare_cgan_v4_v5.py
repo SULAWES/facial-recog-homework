@@ -42,6 +42,7 @@ from facial_recog.models.anonymizer.protocol import (
     configured_contract,
     render_cgan,
     uses_spatial_au,
+    verify_guided_checkpoint,
 )
 from facial_recog.trainers.cgan import ADA_STATE_VERSION, ADA_STATISTIC_DEFINITION
 from facial_recog.trainers.cgan_diagnostics import EpochDiagnosticGate
@@ -440,6 +441,9 @@ def audit(root, configs, teacher, report_root):
             )
             require(0 <= state["ada_probability"] <= 1, "Invalid ADA probability")
             if "guidance" in config:
+                verify_guided_checkpoint(
+                    state, config["experiment"], config["losses"]["adversarial_weight"]
+                )
                 build_cgan_generator(config).load_state_dict(state["generator"], strict=True)
                 PatchDiscriminator(
                     config["model"]["discriminator_base_channels"],

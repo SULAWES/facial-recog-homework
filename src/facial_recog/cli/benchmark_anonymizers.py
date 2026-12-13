@@ -32,6 +32,7 @@ from facial_recog.models.anonymizer.protocol import (
     render_cgan,
     uses_au_condition,
     uses_spatial_au,
+    verify_guided_checkpoint,
 )
 
 
@@ -231,6 +232,10 @@ def benchmark(args: argparse.Namespace) -> dict[str, Any]:
     contract = configured_contract(cgan_config)
     if checkpoint.get("conditioning_contract") != contract:
         raise ValueError("Benchmark conditioning/evaluation differs from checkpoint")
+    if "guidance" in cgan_config:
+        verify_guided_checkpoint(
+            checkpoint, cgan_config["experiment"], cgan_config["losses"]["adversarial_weight"]
+        )
     au_teacher = None
     if au_conditioned:
         au = cgan_config["aux_au"]

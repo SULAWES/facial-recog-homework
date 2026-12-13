@@ -326,7 +326,7 @@ def train(args: argparse.Namespace) -> None:
     if trainer.conditioning is not None:
         print(f"Conditioning/evaluation: {trainer.conditioning}")
     if args.resume:
-        trainer.resume(project_path(args.resume, root))
+        trainer.resume(project_path(args.resume, root), experiment=config["experiment"])
     trainer.fit(
         train_loader,
         validation_loader,
