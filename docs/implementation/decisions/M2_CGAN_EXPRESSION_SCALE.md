@@ -35,3 +35,13 @@
 3. 保留 Val FAR=1% 标定和原图锁框预处理。差值按身份配对重抽 5,000 次，seed 42，按图加权，报告百分位 95% 区间。Macro-ECR 在每次重抽中按原图预测类别等权平均。区间反映身份抽样波动，不覆盖训练随机性。ECR 衡量预测一致性，Pins 没有逐图人工表情真值。
 4. [既有复评](../results/M3_EXTERNAL_VAL_RESULTS.md)中评测器选择会影响排序。本实验在同一批 PNG 上另列预训练 R34、EmotiEff、POSTER++ 和 Py-Feat，独立复核 Py-Feat 20 维 AU、与 LibreFace 同名的 12 维 AU 以及效价与唤醒度。所有模型复用原图框，scratch 逐图概率必须与联合评测精确相等。Val 原图和 v6 三档还要与历史五模型数组重放一致。通过 Val 后只对已固定的候选做一次 Test 复核，不改变既有 M3 Val 报告或训练选择。外部模型有共同训练域，不能把投票当成人工真值。
 5. Clean-FID、再检测率和速度分别列出。计时使用 Val 前 384 张和强档 alpha，比较 batch 1/96，预热 5 批，计算用 20 批，含读图、几何和写盘的串行流程用 5 批。生成 manifest 不含完整条件计算时间。详见[运行手册](../REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
+
+## Val 后的 AU 权重对照
+
+首组 `expression_scale` 的强档 ECR 相对 v6 提高 7.57 个百分点，TAR 降低 6.11 个百分点。逐类核对发现，2,604 张中净增的 197 张一致预测包括中性净增 219 张、非中性净减 22 张。AU25 误差从 0.0569 上升至 0.0804，POSTER++ 将 714 张判为惊讶，原图仅 137 张。Clean-FID 从 45.17 升至 59.75。仅靠总体 ECR 不能判断表情和画质是否同步改善。
+
+为判断 AU 监督的相对强度，对首组 best 执行只读梯度探针。取固定 CelebA-HQ 训练划分的前 96 张，关闭翻转与 D 增强，以每 16 张一批计算 G 参数梯度范数。强档下，六批的中位数为 AU 2.77、表情蒸馏 7.98、Glint 7.08、总梯度 12.19。将 AU 权重从 8 增至 24，对应约 8.31，接近表情蒸馏项。探针只反映首组收敛点附近的梯度规模。代码与报告保留在数据盘 `tmp/expression_gradient_probe.py` 和项目 `outputs/reports/validation/cgan_expression_scale_gradient_probe/gradients.json`。
+
+据此增加[单变量对照 expression_balance](../../../configs/anonymizer/cgan_expression_balance.yaml)。除名称与独立产物目录，唯一改动是 `losses.au_weight`。相同 seed 从头训练 40 轮，仍按各自的内部验证最小非对抗损失选模，两个实验的损失绝对值不可直接排序。
+
+两组只在 Pins Val 选择。先要求强档 ECR 提高、TAR 降低，且相对 v6 的两项配对区间都不跨零。若两者均通过，优先看是否同时改善两项。若存在取舍，以相对首组的 ECR 降幅和 TAR 升幅各不超过 2 个百分点作为工程容限，再看非中性 ECR、外部表情读数、AU、FID 及中档。这个容限不表示统计等效。若仍存在大幅质量损失，在使用 Test 前继续核查成因。只有最终确定的候选进入 Test。
