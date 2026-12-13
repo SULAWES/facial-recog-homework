@@ -365,6 +365,34 @@ def test_stronger_glint_only_changes_second_recognizer_schedule():
             paired.verify_expression_trial(base, {**candidate, "guidance": settings}, variant)
 
 
+def test_adversarial_trial_only_restores_the_original_gan_weight():
+    models = configs()
+    base = models.pop("expression_scale")
+    variant = "expression_adversarial"
+    candidate = load_runtime_config(paired.CONFIGS[variant], "cgan")
+    models[variant] = candidate
+    paired.verify_training_setup(models)
+    prior = load_runtime_config(paired.CONFIGS["expression_glint"], "cgan")
+    assert candidate["losses"] == {**prior["losses"], "adversarial_weight": 1.0}
+    for key in prior.keys() - {"experiment", "output", "losses"}:
+        assert candidate[key] == prior[key]
+    assert paired.model_contract(prior) == paired.model_contract(candidate)
+    old = {"metadata": {"experiment": prior["experiment"]}}
+    with pytest.raises(ValueError, match="experiment"):
+        paired.verify_guided_checkpoint(old, candidate["experiment"], 1.0)
+    assert set(scale.prior_validation_runs("val", variant)) == {
+        *scale.prior_validation_runs("val", "expression_glint"), "expression_glint_best",
+    }
+    assert scale.prior_validation_runs("test", variant) == {}
+    for section, key, value in (
+        ("losses", "adversarial_weight", 2.0), ("model", "discriminator_layers", 4),
+        ("guidance", "eye_mouth_weight", 1.0), ("guidance", "privacy_power", 2.5),
+    ):
+        changed = {**candidate, section: {**candidate[section], key: value}}
+        with pytest.raises(ValueError, match="adversarial weight trial"):
+            paired.verify_expression_trial(base, changed, variant)
+
+
 def test_verify_identity_hinge_reduction():
     metrics = dict(push_upper_bound=.1, push_violation_fraction=.4, push=.13, source_cosine=.2)
     paired.verify_condition_push(metrics)
