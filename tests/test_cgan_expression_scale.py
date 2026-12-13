@@ -17,7 +17,7 @@ from facial_recog.core.config import load_runtime_config
 from facial_recog.datasets.anonymizer import AnonymizationDataset
 from facial_recog.datasets.manifest import ImageRecord, write_manifest
 from facial_recog.models.anonymizer import guidance
-from facial_recog.models.anonymizer.cgan import ConditionalUNetGenerator
+from facial_recog.models.anonymizer.cgan import ConditionalUNetGenerator, spherical_interpolate
 from facial_recog.models.anonymizer.guidance import (
     ExpressionGuidance,
     build_guidance,
@@ -215,9 +215,12 @@ def test_masked_rgb_and_distinct_guidance_inputs():
         render_cgan(generator, batch, condition, align_color=False, au_condition=au)
 
 
-@pytest.mark.parametrize("use_band", [False, True])
-def test_train_val_resume_and_native_contract(tmp_path, use_band):
+@pytest.mark.parametrize("use_band,push_mode", [
+    (False, "endpoint"), (True, "endpoint"), (True, "condition_cosine"),
+])
+def test_train_val_resume_and_native_contract(tmp_path, use_band, push_mode):
     config = settings()
+    config["losses"]["push_mode"] = push_mode
     cfg = config["guidance"]
     if use_band:
         cfg["eye_mouth_weight"] = 2.5
@@ -226,7 +229,7 @@ def test_train_val_resume_and_native_contract(tmp_path, use_band):
     aux = ExpressionGuidance(cfg, FakeViT(), FakeGlint())
     opts = dict(expression_scale=True, expression_scope="alpha_decay",
                 expression_decay=config["losses"]["expression_decay"],
-                selection_metric="non_adv_total")
+                selection_metric="non_adv_total", push_mode=push_mode)
     trainer = trainer_for_test(tmp_path, guidance=aux, **opts)
     assert trainer.conditioning == configured_contract(config)
     loader = DataLoader([sample(), sample()], batch_size=2)
@@ -250,6 +253,13 @@ def test_train_val_resume_and_native_contract(tmp_path, use_band):
     assert val["by_alpha"]["1.0"]["glint_recovery"] == 0
     for metrics in val["by_alpha"].values():
         assert ("eye_mouth" in metrics) == use_band
+        assert ("push_upper_bound" in metrics) == (push_mode == "condition_cosine")
+    if push_mode == "condition_cosine":
+        zero = val["by_alpha"]["0.0"]
+        assert zero["push_upper_bound"] == pytest.approx(1.0)
+        assert zero["push"] == zero["push_violation_fraction"] == 0
+        config["losses"]["push_weight"] *= 2
+        assert trainer.conditioning != configured_contract(config)
     trainer.save_preview(loader, 1)
     checkpoint = tmp_path / "state.pt"
     torch.save(trainer._checkpoint_state(1, {}), checkpoint)
@@ -258,6 +268,68 @@ def test_train_val_resume_and_native_contract(tmp_path, use_band):
     other = ExpressionGuidance({**cfg, **override}, FakeViT(), FakeGlint())
     with pytest.raises(ValueError, match="conditioning"):
         trainer_for_test(tmp_path, guidance=other, **opts).resume(checkpoint)
+    if push_mode == "condition_cosine":
+        with pytest.raises(ValueError, match="conditioning"):
+            previous = trainer_for_test(tmp_path, guidance=aux, **{**opts, "push_mode": "endpoint"})
+            previous.resume(checkpoint)
+
+
+@pytest.mark.parametrize("mode,weight", [
+    ("condition_cosine", 0), ("condition_cosine", True), ("condition_cosine", -1),
+    ("condition_cosine", float("inf")), ("typo", 1),
+])
+def test_invalid_identity_objective(tmp_path, mode, weight):
+    config = settings()
+    config["losses"].update(push_mode=mode, push_weight=weight)
+    path = tmp_path / "invalid.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="push"):
+        load_runtime_config(path, "cgan")
+    with pytest.raises(ValueError, match="push"):
+        configured_contract(config)
+
+
+def test_condition_cosine_rejects_unrelated_generators(tmp_path):
+    config = load_runtime_config(CONFIG.with_name("cgan_alpha_v8_capacity64.yaml"), "cgan")
+    config["losses"]["push_mode"] = "condition_cosine"
+    path = tmp_path / "invalid.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match="Condition cosine"):
+        load_runtime_config(path, "cgan")
+    with pytest.raises(ValueError, match="Condition cosine"):
+        configured_contract(config)
+
+
+def test_condition_push_uses_individual_slerp_targets_and_batch_mean(tmp_path):
+    config = settings()
+    trainer = trainer_for_test(
+        tmp_path, expression_scale=True, expression_scope="alpha_decay",
+        expression_decay=config["losses"]["expression_decay"], selection_metric="non_adv_total",
+        push_mode="condition_cosine",
+        guidance=ExpressionGuidance(config["guidance"], FakeViT(), FakeGlint()),
+    )
+    batch = next(iter(DataLoader([sample()] * 5, batch_size=5)))
+    au = trainer._prepare_targets(batch)
+    source = torch.tensor([[1., 0., 0.]]).repeat(5, 1)
+    proxy = torch.tensor([
+        [0., 1., 0.], [0., 1., 0.], [.6, .8, 0.], [-.6, .8, 0.], [.6, .8, 0.],
+    ])
+    alpha = torch.tensor([0., .5, 1., 1., 1.])
+    target = spherical_interpolate(source, proxy, alpha).requires_grad_()
+    rgb = torch.tensor([[.8, .6, 0.]] * 4 + [[.3, .4, .8]])
+    final = rgb[:, :, None, None].expand(-1, -1, 256, 256).clone().requires_grad_()
+    result = trainer._generator_losses(
+        final, batch["image"], batch["mask"], batch["contour"], batch["aux_theta"],
+        source, target, alpha, augment_adversarial=False,
+        au_quad=batch["au_quad"], au_target=au, guidance_batch=batch,
+    )
+    bound = 0.5 ** 0.5
+    assert result["push_upper_bound"] == pytest.approx((1 + bound + .6 + 0 + .6) / 5)
+    assert result["push_violation_fraction"] == pytest.approx(3 / 5)
+    assert result["push"].item() == pytest.approx((.8 - bound + .2 + .8) / 5, abs=1e-6)
+    result["push"].backward()
+    assert target.grad is None
+    assert (final.grad.abs().sum((1, 2, 3)) > 0).tolist() == [False, True, True, True, False]
 
 
 def test_eye_mouth_matches_independent_filters_and_per_image_reduction():

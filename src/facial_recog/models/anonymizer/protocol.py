@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from torch import Tensor
@@ -19,6 +20,11 @@ from facial_recog.preprocessing.au_regions import (
 EVALUATION_PROTOCOL = "all_alphas_path_proxy_v1"
 STRUCTURE_RGB_GENERATOR = "conditional_unet_structure_rgb_au"
 EXPRESSION_SCALE_GENERATOR = "conditional_unet_expression_scale"
+PUSH_BOUNDS = {
+    "endpoint": "calibrated_margin_at_alpha_one",
+    "continuous_linear": "1-alpha+alpha*calibrated_margin",
+    "condition_cosine": "clamp(cosine(source,slerp_condition),0,1)",
+}
 
 
 def uses_spatial_au(config: dict[str, Any]) -> bool:
@@ -75,11 +81,18 @@ def conditioning_contract(
     skip_gate: str = "none",
     rgb_semantic_channels: int | None = None,
     push_mode: str = "endpoint",
+    push_weight: float | None = None,
     selection_metric: str = "total",
     guidance: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    if push_mode not in {"endpoint", "continuous_linear"}:
+    if push_mode not in PUSH_BOUNDS:
         raise ValueError("Unsupported push mode")
+    if push_mode == "condition_cosine":
+        if guidance is None:
+            raise ValueError("Condition cosine push requires expression guidance")
+        if (isinstance(push_weight, bool) or not isinstance(push_weight, (int, float))
+                or not math.isfinite(push_weight) or push_weight <= 0):
+            raise ValueError("Condition cosine push requires a finite positive push_weight")
     if selection_metric not in {"total", "non_adv_total"}:
         raise ValueError("Unsupported checkpoint selection metric")
     if rgb_semantic_channels is not None:
@@ -168,12 +181,15 @@ def conditioning_contract(
         contract["version"] = 6
         contract["training_objective"] = {
             "push_mode": push_mode,
-            "push_bound": ("1-alpha+alpha*calibrated_margin" if push_mode == "continuous_linear"
-                           else "calibrated_margin_at_alpha_one"),
-            "push_reduction": ("batch_mean_zero_at_alpha_zero" if push_mode == "continuous_linear"
-                               else "active_endpoints_mean"),
+            "push_bound": PUSH_BOUNDS[push_mode],
+            "push_reduction": ("active_endpoints_mean" if push_mode == "endpoint"
+                               else "batch_mean_zero_at_alpha_zero"),
             "selection_metric": selection_metric,
         }
+        if push_mode == "condition_cosine":
+            contract["training_objective"].update(
+                push_weight=float(push_weight), push_active_above=1e-6,
+            )
     if guidance is not None:
         contract["version"] = 7
         contract["guidance"] = guidance_contract(guidance)
@@ -194,6 +210,7 @@ def configured_contract(config: dict[str, Any]) -> dict[str, Any] | None:
         skip_gate=model.get("skip_gate", "none"),
         rgb_semantic_channels=model.get("rgb_semantic_channels"),
         push_mode=losses.get("push_mode", "endpoint"),
+        push_weight=losses.get("push_weight"),
         selection_metric=config["training"].get("selection_metric", "total"),
         guidance=config.get("guidance"),
     )

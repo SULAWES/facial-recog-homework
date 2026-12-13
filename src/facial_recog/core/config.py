@@ -870,7 +870,10 @@ def _validate_cgan(config: dict[str, Any]) -> None:
     )
     for key, value in losses.items():
         if key == "push_mode":
-            _choice(value, {"endpoint", "continuous_linear"}, "cgan.losses.push_mode")
+            _choice(value, {"endpoint", "continuous_linear", "condition_cosine"},
+                    "cgan.losses.push_mode")
+            if value == "condition_cosine" and "guidance" not in config:
+                raise ValueError("Condition cosine push requires the expression-scale generator")
         elif key == "expression_scope":
             _choice(value, {"all", "alpha_zero", "alpha_decay"}, "cgan.losses.expression_scope")
         elif key == "expression_decay":
@@ -885,6 +888,8 @@ def _validate_cgan(config: dict[str, Any]) -> None:
             number = _positive(value, f"cgan.losses.{key}", allow_zero=True)
             if not math.isfinite(number):
                 raise ValueError(f"cgan.losses.{key} must be finite")
+    if losses.get("push_mode") == "condition_cosine" and losses["push_weight"] <= 0:
+        raise ValueError("Condition cosine push requires a positive push_weight")
     if losses.get("expression_scope") == "alpha_decay":
         decay = losses["expression_decay"]
         if (

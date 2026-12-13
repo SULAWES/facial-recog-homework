@@ -146,8 +146,6 @@ class ConditionalGANTrainer:
         self.expression_scope = expression_scope
         self.expression_decay = None if expression_decay is None else dict(expression_decay)
         self.evaluation = evaluation
-        if push_mode not in {"endpoint", "continuous_linear"}:
-            raise ValueError("Unsupported push mode")
         if selection_metric not in {"total", "non_adv_total"}:
             raise ValueError("Unsupported checkpoint selection metric")
         if push_mode == "continuous_linear" and not -1 <= push_margin < 1:
@@ -171,6 +169,7 @@ class ConditionalGANTrainer:
             skip_gate=getattr(generator, "skip_gate", "none"),
             rgb_semantic_channels=getattr(generator, "rgb_semantic_channels", None),
             push_mode=push_mode,
+            push_weight=push_weight,
             selection_metric=selection_metric,
             guidance=None if guidance is None else guidance.settings,
         )
@@ -265,17 +264,26 @@ class ConditionalGANTrainer:
         source_similarity = F.cosine_similarity(generated_embedding, original_embedding)
         full_anonymous = alpha >= 1.0 - 1e-6
         push_metrics = {}
-        if self.push_mode == "continuous_linear":
+        if self.push_mode in {"continuous_linear", "condition_cosine"}:
             if alpha.shape != source_similarity.shape or not torch.isfinite(alpha).all():
                 raise ValueError("Continuous push requires finite alpha shaped [B]")
             if ((alpha < 0) | (alpha > 1)).any():
                 raise ValueError("Continuous push requires alpha in [0, 1]")
-            upper = 1.0 - alpha.float() * (1.0 - self.push_margin)
+            if self.push_mode == "condition_cosine":
+                # Enforce the actual requested angular displacement. Once the target
+                # is orthogonal, do not ask G to manufacture negative similarity.
+                upper = F.cosine_similarity(
+                    original_embedding.detach().float(), condition.detach().float(),
+                ).clamp(0.0, 1.0)
+                active = alpha > 1e-6
+            else:
+                upper = 1.0 - alpha.float() * (1.0 - self.push_margin)
+                active = alpha > 0
             excess = F.relu(source_similarity.float() - upper)
-            push = torch.where(alpha > 0, excess, torch.zeros_like(excess)).mean()
+            push = torch.where(active, excess, torch.zeros_like(excess)).mean()
             push_metrics = {
                 "push_upper_bound": upper.mean(),
-                "push_violation_fraction": ((alpha > 0) & (excess > 0)).float().mean(),
+                "push_violation_fraction": (active & (excess > 0)).float().mean(),
             }
         elif bool(full_anonymous.any()):
             push = F.relu(source_similarity[full_anonymous] - self.push_margin).mean()
