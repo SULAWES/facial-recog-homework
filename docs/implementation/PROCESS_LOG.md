@@ -444,3 +444,5 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 2026-12-13，`569b8d4` 完成 `expression_balance` 的 40 轮训练，best/last 均为第 40 轮。`2cb50ee` 通过 335 项目标测试和 479 项全量测试后，重放 Val 并核对五模型、独立 AU、质量和速度。强档 ECR 55.26%，TAR 15.94%，AU 0.03119，Clean-FID 54.048。相对首组 AU 和 FID 改善，但 TAR 回升 1.96 个百分点。基于[分区与训练集诊断](decisions/M2_CGAN_EXPRESSION_SCALE.md)，加入眼口结构监督 `e85a368`、画质对照配置 `f50ffe4` 与严格核验 `a789f03`，`91fd826` 单独支持 Val 十一档对照。
 
 2026-12-13，`742d0cb` 完成 `expression_fidelity` 训练，best/last 均为第 40 轮。`fe6b64a` 通过 361 项目标测试、505 项全量测试，完成 Val 三档联合评测、五模型复核、质量和计时。强档 ECR 55.30%，非中性 ECR 62.29%，Clean-FID 37.511。五套 Macro-ECR 相对 v6 均提高，但 TAR 升至 21.89%，未通过隐私要求。由此增加逐图 CASIA 约束 `004e5d3`、配置 `5ae65ee` 与评测检查 `9f6b184`。[完整结果](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[训练集诊断](decisions/M2_CGAN_EXPRESSION_SCALE.md)单列不同口径。
+
+2026-12-13，`5d4d13a` 的 `expression_privacy` 通过 381 项目标测试和 525 项全量测试。完成 40 轮训练、三档 Val、五模型复核、质量和计时。best/last 均为第 40 轮。强档 ECR 54.45%，Macro-ECR 38.48%，五模型的总体和宏平均一致率均高于 v6，Clean-FID 降至 38.972。强档 TAR 20.24% 与 v6 基本持平，中档 TAR 57.76% 显著上升。对齐扰动未提高 Glint 与 M1 的相关性，下一组仅改变 Glint 约束的权重和中档衰减，见配置 `2fc6889` 与校验 `e46f83f`。

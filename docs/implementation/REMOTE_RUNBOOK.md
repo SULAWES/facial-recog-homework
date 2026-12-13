@@ -47,7 +47,7 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance`、`expression_fidelity` 和 `expression_privacy`。后续组的配对区间需要之前各组保存的 Val 逐图预测。
+先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance`、`expression_fidelity`、`expression_privacy` 和 `expression_glint`。后续组的配对区间需要之前各组保存的 Val 逐图预测。
 
 ```bash
 export PATH="/root/miniconda3/bin:$PATH"
