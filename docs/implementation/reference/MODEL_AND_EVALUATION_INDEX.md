@@ -46,6 +46,7 @@ M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径
 | 逐图身份推远 | `cgan_expression_privacy` | 40 | Val 强档五套 ECR 提高，TAR 与 v6 持平，中档泄露增加 |
 | Glint 加权 | `cgan_expression_glint` | 40 | Val 强档 ECR 55.68%，中档与强档 TAR 与 v6 基本持平 |
 | 对抗权重对照 | `cgan_expression_adversarial` | 40 | Val 强档 ECR 56.95%，非中性 ECR 60.44%，TAR 降幅的区间跨零 |
+| 眼口纹理损失消融 | `cgan_expression_contour` | 40 | 保留轮廓条件，中档 TAR 48.77%，强档 ECR 54.34%、TAR 16.13%，强档 TAR 略超相对首组的容限 |
 
 结构/RGB 和表情引导扩容系列采用 `non_adv_total` 选 best，其余上表模型沿用各自原始 `total` 规则。结构/RGB 的 best/last 同为 epoch 30，文件状态各自保留。v1/v2 与旧 P0–P3 使用错误 ADA 统计，属于 legacy。历史实测数据和修复分析见[结果索引](../README.md#实验结果)。
 
@@ -69,7 +70,7 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | 四检查点 Pins Val 联合 | `configs/eval/joint_val_{v6_best,v6_last,structure_rgb_best,structure_rgb_last}.yaml` | `outputs/reports/val/joint/<label>.json` |
 | 十二组 Val 质量 | `configs/eval/quality_cgan_val.yaml` | `outputs/reports/val/quality/cgan.json` |
 | 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
-| [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_{expression_scale,expression_balance,expression_fidelity,expression_privacy,expression_glint,expression_adversarial}_paired_val/` |
+| [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_{expression_scale,expression_balance,expression_fidelity,expression_privacy,expression_glint,expression_adversarial,expression_contour}_paired_val/` |
 | cGAN 双 M3 同图 Test / Val | `scripts/eval/compare_cgan_m3_evaluators.py`；`configs/eval/joint_cgan_{v6_best,structure_rgb_best}_{test,val}_m3_pretrained.yaml` | `outputs/reports/validation/cgan_m3_evaluator_comparison/`（逐图概率、双评测器报告及完成审计） |
 | ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
 | ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |

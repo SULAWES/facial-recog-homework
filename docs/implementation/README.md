@@ -1,6 +1,6 @@
 # 实施文档索引
 
-`main` 保留 v6 best 为 cGAN 主结果。本分支在原有训练、几何与评测协议上开展表情引导扩容。旧文档中的建议属于各阶段的研究背景。
+`main` 保留 v6 best 为 cGAN 主结果。本分支沿用原有几何画布与评测器，记录[表情引导扩容的同图比较](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)。旧文档中的建议属于各阶段的研究背景。
 
 ## 当前工作入口
 
@@ -11,7 +11,7 @@
 
 ## 实验结果
 
-- [cGAN 表情引导扩容](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[路线选择和消融标准](decisions/M2_CGAN_EXPRESSION_SCALE.md)记录 v6、v8 及扩容模型在同批路径代理下的隐私、五模型表情一致性、AU、Clean-FID 与推理耗时。
+- [cGAN 表情引导扩容](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[路线选择和消融标准](decisions/M2_CGAN_EXPRESSION_SCALE.md)记录 v6、v8 与七组扩容模型在相同 Pins Val 图像和代理下的隐私、五模型表情一致性、AU、Clean-FID 与推理耗时。
 
 - [M3 可靠性与 LivePortrait 表情保持](results/M3_RELIABILITY.md)分开检查 FER 准确率、Pins 原判稳定性、同图跨模型差异和候选损失，附逐类汇总、[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)、[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)和[复测命令](REMOTE_RUNBOOK.md#冻结-m3-可靠性诊断)。
 - [同预算 LivePortrait 与 SimSwap 对照](results/M2_PORTRAIT_SWAP.md)记录固定四槽混合、隐私代价、104 张难例归因与离线盲评。

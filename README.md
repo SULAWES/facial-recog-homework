@@ -42,6 +42,8 @@
 
 [完整 cGAN Val](docs/implementation/results/M2_CGAN_VAL_RESULTS.md)覆盖 Pins Val 2,604 张、四检查点×三档共 31,248 张。v6 best 三档 FID 为 28.989/35.316/45.167，再检测率为 99.92%/99.88%/99.39%；这些是 **Val** 指标，不与上表 Test 混成一套结果。结构/RGB 的 FID 更低，但中间档身份泄露更多、强匿名表情未改善，不替换 v6。
 
+[表情引导扩容的七组对照](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)使用相同的 2,604 张 **Pins Val**。强档 `expression_balance` 相对同批 v6 的 ECR 从 48.20% 升至 55.26%，配对 TAR 从 20.08% 降至 15.94%。收益主要来自中性表情，Clean-FID 从 45.167 升至 54.048。扩容模型尚无独立 Test 结论。
+
 [ControlNet](docs/implementation/results/M2_CORE2_RESULTS.md)已完成五档 Test、FID、再检测和延迟，strength=0.75 暂作均衡展示点。旧 v1/v2 ADA 及原始变尺寸结果只作历史材料；本项目不宣称完全匿名、无损表情或所有样本连续单调。
 
 [ControlNet Val 与八档扫描](docs/implementation/results/M2_CONTROLNET_VAL_RESULTS.md)也已完成：同一 2,604 张，0.80 档与 v6 alpha=0.5 的 TAR 接近（51.96% / 52.76%），FID 较低（15.755 / 35.316），但 ECR 较低（50.81% / 53.15%）、AU 误差高 45.00%。八点平均身份相似度严格下降、逐样本完全单调率仅 35.56%，不将扫描结果表述为模型升级。
@@ -154,7 +156,25 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 
 ## cGAN 当前复现入口
 
-cGAN 当前只做冻结权重推理或评测，不自动启动新训练。以下用 v6 best 在一个新目录生成三档 Pins Test；目录存在即停止，避免覆盖。两个 cGAN CLI 的历史默认配置仍为 v3，复现主结果应显式指定 v6 YAML。
+生成和评测只读已训练权重。两个 cGAN CLI 的历史默认配置仍为 v3，复现下列模型时均须显式选择 YAML。运行环境需具备算力机上对应的权重、代理校准和几何缓存。
+
+### 本分支的表情引导扩容
+
+以下命令以 AU 权重对照为例，在新目录生成一批 Pins Val 的三档成品。只需这一组的权重和依赖。切换到其他扩容实验时，按[模型索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md#cgan-实验登记)替换 `model` 的值。各组参数、取舍和完整评测见[配对结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[运行手册](docs/implementation/REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
+
+```bash
+model=cgan_expression_balance
+out="outputs/reproductions/${model}_val96"
+test ! -e "$out" && \
+fr-generate-cgan \
+  --config "configs/anonymizer/${model}.yaml" \
+  --checkpoint "checkpoints/anonymizer/${model}/best.pt" \
+  --split val --limit 96 --batch-size 96 --workers 8 --output "$out"
+```
+
+### 主分支的 v6
+
+以下用 v6 best 在一个新目录生成三档 Pins Test。目录存在即停止，避免覆盖。
 
 ```bash
 test ! -e outputs/reproductions/cgan_v6_best_test && \
@@ -171,6 +191,6 @@ CelebA-HQ Train 中 26,941 张有几何缓存，固定留出 1,500 张作内部 
 
 ## 验证与数据边界
 
-合入前的实现已通过远端 Ruff、完整 282 项测试、GPU 冒烟、原生输出一致性与完整 Val 审计。主分支合并保留原有提交和实验合同；后续模型显式选择各自 YAML，不能混用 checkpoint。具体训练、选模与性能结论以各专项报告为准。
+表情引导扩容分支通过远端 Ruff、551 项完整测试和 6 项子测试，并按正式 batch 96 完成 GPU 冒烟。主分支合入早期 cGAN 时的 282 项测试记录另存于[实施状态](docs/implementation/STATUS.md)。各组使用各自的 YAML 和 checkpoint，训练、选模与评测结果见专项报告。
 
 数据、几何缓存、checkpoint、匿名图和评测 JSON/CSV/NPZ 仅保存在远端，不纳入 Git；本地与远端同步源码、配置、测试和文档。`docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 按用户要求保持未提交，历史技术方案不代替已验证实现。

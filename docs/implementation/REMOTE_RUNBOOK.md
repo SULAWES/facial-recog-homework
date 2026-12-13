@@ -86,6 +86,10 @@ python -u -m scripts.eval.cgan_expression_scale quality --split "$split" --varia
 python -u -m scripts.eval.cgan_expression_scale latency --split val --variant "$variant"
 ```
 
+### 可选的 Test 与十一档曲线
+
+本次表情引导扩容的结果仅覆盖三档 Pins Val。以下 Test、十一档 Val 和 Buffalo S 复核均未执行。
+
 验收 Val 并固定候选后，仅对该候选将 `split=val` 改为 `split=test`，执行至 `quality`。Test 无需重复 smoke 和计时。每一步只运行一次。验证结果保存在 `outputs/reports/validation/cgan_${variant}_paired_val/`，Test 目录去掉末尾 `_val`。同名匿名图目录使用 `outputs/anonymized_` 前缀。报告中 `comparison.json` 为配对差及区间，`external/comparison.json` 为跨表情评测器复核，`external/strong_diagnostics.json` 仅用已归档的预测核对强档交集和各身份差异，`quality/results.json` 包含 Clean-FID 与单独再检测结果。生成 manifest 的计时只涵盖 G 和融合，主计时取 `latency/`。
 
 固定最终模型后，以下命令只在 Val 补充 11 档曲线，另开 `cgan_${variant}_curve_val` 目录。三档选模合同保持不变。脚本先以 256 张原生生成核对扩展档位，完整评测时再核对 0、0.5、1 三档的 PNG 和逐图预测。报告单列十一点评测的单调率和满足 v6 双重身份上限的最小正 alpha。
@@ -103,7 +107,7 @@ done
 
 只在最终候选完成三档 Test 和五模型复核后，使用已登记的 Buffalo S 权重做额外的身份评测。该编码器未用于本支 cGAN 的训练、代理分配、选模或阈值调优。读取已落盘的 Test 原图与成品，按外部表情评测存档逐文件校验哈希，和主评测共用画布与原图五点变换。按每个身份平均 Pins Train 的单位向量并归一化作为闭集底库。只在 Val 原图上按与 M1 相同的规则标定 FAR 1% 阈值。两套识别器任一通过的比例单列，该并集没有 1% 的标称 FAR。
 
-算力机使用独立环境已有的 CPU 版 ONNX Runtime 1.20.1。把主环境包目录放在前面，保持主环境的 NumPy 和图像处理版本。原始分数与汇总保存在 Test 报告的 `external/buffalo_s.{npz,json}`。不保存新识别器的原始特征向量。
+算力机使用独立环境已有的 CPU 版 ONNX Runtime 1.20.1。把主环境包目录放在前面，保持主环境的 NumPy 和图像处理版本。执行后，原始分数与汇总将保存在 Test 报告的 `external/buffalo_s.{npz,json}`。不保存新识别器的原始特征向量。
 
 ```bash
 ort=/root/autodl-tmp/geoanon/diagnostic_assets/crop_env/lib/python3.12/site-packages
