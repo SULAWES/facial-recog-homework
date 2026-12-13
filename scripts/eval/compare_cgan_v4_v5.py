@@ -59,6 +59,7 @@ CONFIGS = {
     "expression_balance": "configs/anonymizer/cgan_expression_balance.yaml",
     "expression_fidelity": "configs/anonymizer/cgan_expression_fidelity.yaml",
     "expression_privacy": "configs/anonymizer/cgan_expression_privacy.yaml",
+    "expression_glint": "configs/anonymizer/cgan_expression_glint.yaml",
 }
 EXPRESSION_VARIANTS = tuple(key for key in CONFIGS if key.startswith("expression_"))
 EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
@@ -109,16 +110,19 @@ def verify_expression_trial(reference, candidate, variant):
             "inference_root": f"outputs/anonymized_cgan_{variant}",
         },
     }
-    if variant in {"expression_fidelity", "expression_privacy"}:
+    if variant in {"expression_fidelity", "expression_privacy", "expression_glint"}:
         expected["guidance"] = {**reference["guidance"], "eye_mouth_weight": 2.5}
         expected["model"] = {**reference["model"], "discriminator_layers": 5}
         expected["losses"]["adversarial_weight"] = 2.0
-    if variant == "expression_privacy":
+    if variant in {"expression_privacy", "expression_glint"}:
         expected["losses"].update(push_mode="condition_cosine", push_weight=4.0)
+    if variant == "expression_glint":
+        expected["guidance"].update(privacy_weight=16.0, privacy_power=3.5)
     trial = {
         "expression_balance": "AU weight ablation",
         "expression_fidelity": "fidelity trial",
         "expression_privacy": "privacy trial",
+        "expression_glint": "Glint trial",
     }
     require(candidate == expected, f"Unexpected change in the {trial[variant]}")
 

@@ -341,6 +341,30 @@ def test_privacy_trial_preserves_training_protocol(section, key, value):
         paired.verify_training_setup(models)
 
 
+def test_stronger_glint_only_changes_second_recognizer_schedule():
+    models = configs()
+    base = models.pop("expression_scale")
+    variant = "expression_glint"
+    candidate = load_runtime_config(paired.CONFIGS[variant], "cgan")
+    models[variant] = candidate
+    paired.verify_training_setup(models)
+    prior = load_runtime_config(paired.CONFIGS["expression_privacy"], "cgan")
+    assert candidate["guidance"] == {
+        **prior["guidance"], "privacy_weight": 16.0, "privacy_power": 3.5,
+    }
+    assert candidate["losses"] == prior["losses"]
+    assert paired.model_contract(prior) != paired.model_contract(candidate)
+    assert set(scale.prior_validation_runs("val", variant)) == {
+        "expression_scale_best", "expression_balance_best",
+        "expression_fidelity_best", "expression_privacy_best",
+    }
+    assert scale.prior_validation_runs("test", variant) == {}
+    for key in ("privacy_weight", "privacy_power"):
+        settings = {**candidate["guidance"], key: prior["guidance"][key]}
+        with pytest.raises(ValueError, match="Glint trial"):
+            paired.verify_expression_trial(base, {**candidate, "guidance": settings}, variant)
+
+
 def test_verify_identity_hinge_reduction():
     metrics = dict(push_upper_bound=.1, push_violation_fraction=.4, push=.13, source_cosine=.2)
     paired.verify_condition_push(metrics)
