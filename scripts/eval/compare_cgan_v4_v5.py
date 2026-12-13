@@ -62,6 +62,7 @@ CONFIGS = {
     "expression_privacy": "configs/anonymizer/cgan_expression_privacy.yaml",
     "expression_glint": "configs/anonymizer/cgan_expression_glint.yaml",
     "expression_adversarial": "configs/anonymizer/cgan_expression_adversarial.yaml",
+    "expression_contour": "configs/anonymizer/cgan_expression_contour.yaml",
 }
 EXPRESSION_VARIANTS = tuple(key for key in CONFIGS if key.startswith("expression_"))
 EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
@@ -112,24 +113,26 @@ def verify_expression_trial(reference, candidate, variant):
             "inference_root": f"outputs/anonymized_cgan_{variant}",
         },
     }
-    stronger_glint = variant in {"expression_glint", "expression_adversarial"}
+    original_gan_weight = variant in {"expression_adversarial", "expression_contour"}
+    stronger_glint = original_gan_weight or variant == "expression_glint"
     per_image_push = stronger_glint or variant == "expression_privacy"
     if per_image_push or variant == "expression_fidelity":
-        expected["guidance"] = {**reference["guidance"], "eye_mouth_weight": 2.5}
+        expected["guidance"] = dict(reference["guidance"])
+        if variant != "expression_contour":
+            expected["guidance"]["eye_mouth_weight"] = 2.5
         expected["model"] = {**reference["model"], "discriminator_layers": 5}
-        expected["losses"]["adversarial_weight"] = 2.0
+        expected["losses"]["adversarial_weight"] = 1.0 if original_gan_weight else 2.0
     if per_image_push:
         expected["losses"].update(push_mode="condition_cosine", push_weight=4.0)
     if stronger_glint:
         expected["guidance"].update(privacy_weight=16.0, privacy_power=3.5)
-    if variant == "expression_adversarial":
-        expected["losses"]["adversarial_weight"] = 1.0
     trial = {
         "expression_balance": "AU weight ablation",
         "expression_fidelity": "fidelity trial",
         "expression_privacy": "privacy trial",
         "expression_glint": "Glint trial",
         "expression_adversarial": "adversarial weight trial",
+        "expression_contour": "eye/mouth loss ablation",
     }
     require(candidate == expected, f"Unexpected change in the {trial[variant]}")
 

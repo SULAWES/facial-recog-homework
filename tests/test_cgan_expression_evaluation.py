@@ -393,6 +393,31 @@ def test_adversarial_trial_only_restores_the_original_gan_weight():
             paired.verify_expression_trial(base, changed, variant)
 
 
+def test_contour_trial_removes_only_eye_mouth_supervision():
+    models = configs()
+    reference = models.pop("expression_scale")
+    variant = "expression_contour"
+    candidate = load_runtime_config(paired.CONFIGS[variant], "cgan")
+    prior = load_runtime_config(paired.CONFIGS["expression_adversarial"], "cgan")
+    paired.verify_training_setup({**models, variant: candidate})
+    assert candidate["guidance"] == {
+        k: v for k, v in prior["guidance"].items() if k != "eye_mouth_weight"
+    }
+    assert "eye_mouth" not in paired.model_contract(candidate)["guidance"]
+    assert paired.model_contract(prior) != paired.model_contract(candidate)
+    for key in prior.keys() - {"experiment", "output", "guidance"}:
+        assert candidate[key] == prior[key]
+    assert set(scale.prior_validation_runs("val", variant)) == {
+        *scale.prior_validation_runs("val", "expression_adversarial"),
+        "expression_adversarial_best",
+    }
+    assert scale.prior_validation_runs("test", variant) == {}
+    with pytest.raises(ValueError, match="eye/mouth loss ablation"):
+        paired.verify_expression_trial(
+            reference, {**candidate, "guidance": prior["guidance"]}, variant
+        )
+
+
 def test_verify_identity_hinge_reduction():
     metrics = dict(push_upper_bound=.1, push_violation_fraction=.4, push=.13, source_cosine=.2)
     paired.verify_condition_push(metrics)
