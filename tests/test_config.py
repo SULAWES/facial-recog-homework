@@ -58,6 +58,7 @@ RUNTIME_CONFIGS = {
     "configs/face_id/pretrained_r50_imagenet.yaml": "face_id",
     "configs/fer/scratch_r18_cbam.yaml": "fer",
     "configs/fer/pretrained_r34_imagenet.yaml": "fer",
+    "configs/fer/m3_plus_v1.yaml": "ferplus",
     "configs/anonymizer/baselines.yaml": "baseline",
     "configs/anonymizer/cgan_alpha.yaml": "cgan",
     "configs/anonymizer/cgan_alpha_v2.yaml": "cgan",
