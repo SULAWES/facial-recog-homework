@@ -74,7 +74,7 @@ python -m ruff check src tests scripts
 python -m pytest -q
 ```
 
-ControlNet 另需 `python -m pip install -e '.[diffusion]'`。AU 分支要求 `timm==1.0.9` 与登记的 LibreFace 权重/hash；外部资产见[依赖登记](docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml)。只有网络下载确实受阻时才显式启用 `source /etc/network_turbo`。
+表情引导扩容另需 `python -m pip install -e '.[expression]'` 和登记的 ViT 权重。Glint 只在训练和内部验证时使用。ControlNet 另需 `python -m pip install -e '.[diffusion]'`。AU 分支要求 `timm==1.0.9` 与登记的 LibreFace 权重/hash；外部资产见[依赖登记](docs/implementation/reference/EXTERNAL_DEPENDENCIES.yaml)。只有网络下载确实受阻时才显式启用 `source /etc/network_turbo`。
 
 ## 数据布局
 

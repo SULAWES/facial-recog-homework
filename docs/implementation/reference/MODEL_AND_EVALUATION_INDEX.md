@@ -1,6 +1,6 @@
 # 模型与评测索引
 
-更新至 2026-12-13。仓库保存实现、配置、测试和实验摘要。数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。主分支的 cGAN 选模与权重不变，新实验位于 `codex/m2-cgan-expression-scale`。ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
+更新至 2026-12-14。仓库保存实现、配置、测试和实验摘要。数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。主分支的 cGAN 选模与权重不变，新实验位于 `codex/m2-cgan-expression-scale`。ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
 
 后续六组轻量采样消融位于 `codex/controlnet-sampling-ablations`，继续复用同一 ControlNet 第 12 轮 best。`configs/anonymizer/controlnet_sampling_cfg4p5.yaml` 是单 strength=0.80 的整体 ECR 优先候选，未改变默认模型；没有新 checkpoint，实际生成须显式指定 `checkpoints/anonymizer/controlnet_v1/best`。
 
@@ -27,7 +27,7 @@ M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径
 
 ## cGAN 实验登记
 
-下表“目录名”同时用于 `configs/anonymizer/<目录名>.yaml` 和远端 `checkpoints/anonymizer/<目录名>/`。各目录保留 `best.pt`、`last.pt`、`history.json`；v4 之后列出的实验均完成 30 轮，last 为 epoch 30。训练总损失随实验定义不同，不能直接跨行比较。
+下表“目录名”同时用于 `configs/anonymizer/<目录名>.yaml` 和远端 `checkpoints/anonymizer/<目录名>/`。各目录保留 `best.pt`、`last.pt`、`history.json`。v4 至结构/RGB 分离组的训练均为 30 轮，表情引导扩容系列均为 40 轮。训练总损失随实验定义不同，不能直接跨行比较。
 
 | 实验 | 目录名 | best epoch | 保留理由与结论 |
 |---|---|---:|---|
@@ -44,6 +44,7 @@ M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径
 | AU 权重对照 | `cgan_expression_balance` | 40 | AU 权重 24，Val 主 ECR、隐私、五套 Macro-ECR 及独立 AU 均好于 v6 |
 | 眼口结构和判别器扩容 | `cgan_expression_fidelity` | 40 | Val 强档非中性 ECR 和 FID 有改善，TAR 和身份 Top-1 上升 |
 | 逐图身份推远 | `cgan_expression_privacy` | 40 | Val 强档五套 ECR 提高，TAR 与 v6 持平，中档泄露增加 |
+| Glint 加权 | `cgan_expression_glint` | 40 | Val 强档 ECR 55.68%，中档与强档 TAR 与 v6 基本持平 |
 
 结构/RGB 和表情引导扩容系列采用 `non_adv_total` 选 best，其余上表模型沿用各自原始 `total` 规则。结构/RGB 的 best/last 同为 epoch 30，文件状态各自保留。v1/v2 与旧 P0–P3 使用错误 ADA 统计，属于 legacy。历史实测数据和修复分析见[结果索引](../README.md#实验结果)。
 
@@ -55,7 +56,7 @@ M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径
 | Pins Val 共同子集 | 2,604 / 2,616 张，105 身份 | 本轮联合、AU、FID、再检测；12 张无几何 | 独立 Test；FAR 阈值也由该 Val 标定 |
 | Pins Test 共同子集 | 2,585 / 2,591 张，105 身份 | 冻结 M1/M3 的正式外部比较；6 张无几何 | 未触碰测试集或训练种子稳健性；历史 Test 已多次分析 |
 
-Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应坐标。内部 source/target cosine 来自 CASIA 辅助编码器；Pins 配对 cosine/TAR 来自 scratch M1。AU 是冻结 LibreFace 一致性，ECR/Macro-ECR 是冻结 M3 预测一致性；没有 Pins 人工表情真值。
+Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应坐标。内部 source/target cosine 来自 CASIA 辅助编码器，Glint 源余弦单列。Pins 主评测的配对 cosine/TAR 来自 scratch M1。AU 是冻结 LibreFace 一致性，ECR/Macro-ECR 是冻结 M3 预测一致性；没有 Pins 人工表情真值。
 
 ## 当前正式报告入口
 
@@ -67,7 +68,7 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | 四检查点 Pins Val 联合 | `configs/eval/joint_val_{v6_best,v6_last,structure_rgb_best,structure_rgb_last}.yaml` | `outputs/reports/val/joint/<label>.json` |
 | 十二组 Val 质量 | `configs/eval/quality_cgan_val.yaml` | `outputs/reports/val/quality/cgan.json` |
 | 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
-| [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_{expression_scale,expression_balance,expression_fidelity,expression_privacy}_paired_val/` |
+| [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_{expression_scale,expression_balance,expression_fidelity,expression_privacy,expression_glint}_paired_val/` |
 | cGAN 双 M3 同图 Test / Val | `scripts/eval/compare_cgan_m3_evaluators.py`；`configs/eval/joint_cgan_{v6_best,structure_rgb_best}_{test,val}_m3_pretrained.yaml` | `outputs/reports/validation/cgan_m3_evaluator_comparison/`（逐图概率、双评测器报告及完成审计） |
 | ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
 | ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |

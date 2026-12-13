@@ -47,7 +47,7 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance`、`expression_fidelity`、`expression_privacy` 和 `expression_glint`。后续组的配对区间需要之前各组保存的 Val 逐图预测。
+先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance`、`expression_fidelity`、`expression_privacy`、`expression_glint` 和 `expression_adversarial`。后续组的配对区间需要之前各组保存的 Val 逐图预测。
 
 ```bash
 export PATH="/root/miniconda3/bin:$PATH"
@@ -97,6 +97,19 @@ python -u -m scripts.eval.compare_cgan_v4_v5 --comparison "${variant//_/-}" --sp
 for action in joint summary quality; do
   python -u -m scripts.eval.cgan_expression_scale "$action" --split val --variant "$variant" --val-curve
 done
+```
+
+### 冻结后的独立身份复核
+
+只在最终候选完成三档 Test 和五模型复核后，使用已登记的 Buffalo S 权重做额外的身份评测。该编码器未用于本支 cGAN 的训练、代理分配、选模或阈值调优。读取已落盘的 Test 原图与成品，按外部表情评测存档逐文件校验哈希，和主评测共用画布与原图五点变换。按每个身份平均 Pins Train 的单位向量并归一化作为闭集底库。只在 Val 原图上按与 M1 相同的规则标定 FAR 1% 阈值。两套识别器任一通过的比例单列，该并集没有 1% 的标称 FAR。
+
+算力机使用独立环境已有的 CPU 版 ONNX Runtime 1.20.1。把主环境包目录放在前面，保持主环境的 NumPy 和图像处理版本。原始分数与汇总保存在 Test 报告的 `external/buffalo_s.{npz,json}`。不保存新识别器的原始特征向量。
+
+```bash
+ort=/root/autodl-tmp/geoanon/diagnostic_assets/crop_env/lib/python3.12/site-packages
+PYTHONPATH="$PWD/src:$PWD:/root/miniconda3/lib/python3.12/site-packages:$ort" \
+  OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" \
+  python -u -m scripts.eval.external.cgan_identity_transfer --variant "$variant"
 ```
 
 ## 常用命令
