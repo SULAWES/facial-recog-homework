@@ -32,6 +32,7 @@ from facial_recog.datasets.transforms import save_png
 from facial_recog.models.anonymizer.au import AU_ORDER, LibreFaceAUTeacher
 from facial_recog.models.anonymizer.cgan import (
     AuxiliaryFaceEncoder,
+    PatchDiscriminator,
     select_path_proxy_embeddings,
     spherical_interpolate,
 )
@@ -56,8 +57,9 @@ CONFIGS = {
     "structure_rgb": "configs/anonymizer/cgan_structure_rgb_bottleneck.yaml",
     "expression_scale": "configs/anonymizer/cgan_expression_scale.yaml",
     "expression_balance": "configs/anonymizer/cgan_expression_balance.yaml",
+    "expression_fidelity": "configs/anonymizer/cgan_expression_fidelity.yaml",
 }
-EXPRESSION_VARIANTS = ("expression_scale", "expression_balance")
+EXPRESSION_VARIANTS = ("expression_scale", "expression_balance", "expression_fidelity")
 EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
 
 
@@ -91,20 +93,27 @@ def model_contract(config):
     return configured_contract(config)
 
 
-def verify_balance(reference, candidate):
-    """Only the AU coefficient may change between the two fresh training runs."""
+def verify_expression_trial(reference, candidate, variant):
+    """Restrict each trial to its stated differences from the initial scale run."""
+    require(variant in EXPRESSION_VARIANTS[1:], "Unknown expression trial")
     require(reference["losses"]["au_weight"] == 8.0, "Original AU weight changed")
     expected = {
         **reference,
-        "experiment": "M2-Core-1-cGAN-expression-balance",
+        "experiment": "M2-Core-1-cGAN-" + variant.replace("_", "-"),
         "losses": {**reference["losses"], "au_weight": 24.0},
         "output": {
             **reference["output"],
-            "checkpoint_dir": "checkpoints/anonymizer/cgan_expression_balance",
-            "inference_root": "outputs/anonymized_cgan_expression_balance",
+            "checkpoint_dir": f"checkpoints/anonymizer/cgan_{variant}",
+            "inference_root": f"outputs/anonymized_cgan_{variant}",
         },
     }
-    require(candidate == expected, "Unexpected change in the AU weight ablation")
+    if variant == "expression_balance":
+        require(candidate == expected, "Unexpected change in the AU weight ablation")
+    elif variant == "expression_fidelity":
+        expected["guidance"] = {**reference["guidance"], "eye_mouth_weight": 2.5}
+        expected["model"] = {**reference["model"], "discriminator_layers": 5}
+        expected["losses"]["adversarial_weight"] = 2.0
+        require(candidate == expected, "Unexpected change in the fidelity trial")
 
 
 def verify_training_setup(configs):
@@ -112,12 +121,13 @@ def verify_training_setup(configs):
         if variant not in configs:
             continue
         base, candidate = configs["v8"], configs[variant]
-        if variant == "expression_balance":
+        if variant != "expression_scale":
             reference = load_runtime_config(
                 Path(__file__).resolve().parents[2] / CONFIGS["expression_scale"], "cgan"
             )
-            verify_balance(reference, candidate)
-            base = {**base, "losses": {**base["losses"], "au_weight": 24.0}}
+            verify_expression_trial(reference, candidate, variant)
+            # Validate the shared settings of the original scale run against v8.
+            candidate = reference
         require(candidate.keys() == base.keys() | {"guidance"}, "Expression fields differ")
         for key in base.keys() - {"experiment", "model", "training", "output"}:
             require(base[key] == candidate[key], f"Expression comparison differs: {key}")
@@ -266,6 +276,11 @@ def verify_guidance_loss(metrics, settings, alpha=None):
         + settings["privacy_weight"] * metrics["glint_push"]
         + settings["recovery_weight"] * metrics["glint_recovery"]
     )
+    require(("eye_mouth" in metrics) == ("eye_mouth_weight" in settings),
+            "Eye/mouth supervision contract mismatch")
+    if "eye_mouth_weight" in settings:
+        require(0 <= metrics["eye_mouth"] <= 2, "Invalid eye/mouth error")
+        expected += settings["eye_mouth_weight"] * metrics["eye_mouth"]
     require(math.isclose(expected, metrics["guidance_weighted"], abs_tol=1e-5),
             "Guidance loss mismatch")
     if alpha is not None:
@@ -397,6 +412,10 @@ def audit(root, configs, teacher, report_root):
             require(0 <= state["ada_probability"] <= 1, "Invalid ADA probability")
             if "guidance" in config:
                 build_cgan_generator(config).load_state_dict(state["generator"], strict=True)
+                PatchDiscriminator(
+                    config["model"]["discriminator_base_channels"],
+                    config["model"]["discriminator_layers"],
+                ).load_state_dict(state["discriminator"], strict=True)
                 for network in ("generator", "discriminator"):
                     scheduler = state[network + "_scheduler"]
                     require(scheduler["last_epoch"] == epoch and scheduler["T_max"] == epochs,

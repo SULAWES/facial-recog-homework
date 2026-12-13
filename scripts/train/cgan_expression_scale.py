@@ -25,7 +25,7 @@ from scripts.eval.compare_cgan_v4_v5 import (
     finite_tree,
     git_commit,
     sha256,
-    verify_balance,
+    verify_expression_trial,
 )
 
 EXPECTED = {
@@ -77,8 +77,9 @@ def launch(config, inputs, variant="expression_scale"):
     source, report, smoke = run_paths(variant)
     if load_runtime_config(source, "cgan") != config:
         raise ValueError("Training configuration differs from the selected variant")
-    if variant == "expression_balance":
-        verify_balance(load_runtime_config(CONFIGS["expression_scale"], "cgan"), config)
+    if variant != "expression_scale":
+        reference = load_runtime_config(CONFIGS["expression_scale"], "cgan")
+        verify_expression_trial(reference, config, variant)
     if config["training"]["batch_size"] != 96 or config["training"]["epochs"] != 40:
         raise ValueError("Unexpected training batch size or epoch count")
     if subprocess.check_output(["git", "status", "--porcelain"]):

@@ -80,10 +80,14 @@ def locations(split, smoke=False, *, variant=DEFAULT):
 
 
 def prior_validation_runs(split, variant):
-    """Compare additional trials with the initial one, without generating it on Test."""
-    if split == "val" and variant != DEFAULT:
-        return {labels_for()[-1]: locations("val")[1]}
-    return {}
+    """Reuse all earlier Val predictions while keeping the Test comparison fixed."""
+    if split != "val":
+        return {}
+    index = paired.EXPRESSION_VARIANTS.index(variant)
+    return {
+        labels_for(v)[-1]: locations("val", variant=v)[1]
+        for v in paired.EXPRESSION_VARIANTS[:index]
+    }
 
 
 def verified_archive(path, expected):

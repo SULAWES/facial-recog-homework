@@ -223,3 +223,44 @@ def test_replayed_pngs_compare_decoded_pixels_across_compression_levels(tmp_path
     Image.fromarray(pixels).save(new / "example.png")
     with pytest.raises(AssertionError, match="example.png"):
         scale.verify_pngs(old, new, ["example.jpg"])
+
+
+def test_audit_requires_the_configured_eye_mouth_objective():
+    base = configs()["expression_scale"]["guidance"]
+    settings = {**base, "eye_mouth_weight": 2.5}
+    m = dict(emotion_kl=0.2, glint_push=0.1, glint_recovery=0, guidance_weighted=1.6)
+    assert paired.verify_guidance_loss({**m, "eye_mouth": 0.2}, settings) == pytest.approx(1.6)
+    with pytest.raises(ValueError, match="supervision contract"):
+        paired.verify_guidance_loss(m, settings)
+    with pytest.raises(ValueError, match="supervision contract"):
+        paired.verify_guidance_loss({**m, "eye_mouth": 0}, base)
+    with pytest.raises(ValueError, match="Guidance loss"):
+        paired.verify_guidance_loss({**m, "eye_mouth": 0.3}, settings)
+    with pytest.raises(ValueError, match="Invalid eye/mouth"):
+        paired.verify_guidance_loss({**m, "eye_mouth": -1}, settings)
+
+
+@pytest.mark.parametrize("section,key,value", [
+    ("model", "discriminator_layers", 4),
+    ("losses", "adversarial_weight", 1.0),
+    ("losses", "au_weight", 8.0),
+    ("guidance", "eye_mouth_weight", 1.5),
+    ("guidance", "temperature", 3.0),
+    ("training", "selection_metric", "total"),
+    ("output", "checkpoint_dir", "checkpoints/anonymizer/cgan_expression_balance"),
+])
+def test_fidelity_trial_controls_and_prior_archives(section, key, value):
+    models = configs()
+    prior = models.pop("expression_scale")
+    variant = "expression_fidelity"
+    candidate = load_runtime_config(paired.CONFIGS[variant], "cgan")
+    models[variant] = candidate
+    paired.verify_training_setup(models)
+    assert paired.model_contract(prior) != paired.model_contract(candidate)
+    assert set(scale.prior_validation_runs("val", variant)) == {
+        "expression_scale_best", "expression_balance_best",
+    }
+    assert scale.prior_validation_runs("test", variant) == {}
+    candidate[section][key] = value
+    with pytest.raises(ValueError, match="fidelity trial"):
+        paired.verify_training_setup(models)
