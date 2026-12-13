@@ -18,6 +18,7 @@ from facial_recog.evaluation.ferplus import (
 )
 from facial_recog.evaluation.utility import mean_js_divergence
 from scripts.eval import m3_plus
+from scripts.eval.m3_plus_by_label import by_label
 
 
 def example():
@@ -69,6 +70,25 @@ def test_constant_baseline_and_grouped_bootstrap():
         delta = float((base[k] - model[k]).mean())
         assert gains[k]["reduction"] == pytest.approx(delta)
         np.testing.assert_allclose(gains[k]["ci95"], [delta, delta])
+
+
+def test_within_label_diagnostic_groups_by_original_truth():
+    votes, y, p = example()
+    rows = []
+    for label, name in enumerate(CLASSES[:7]):
+        for i in range(len(y)):
+            row = {"label": str(label), "class_name": name}
+            for key, values in (("votes", votes), ("target", y), ("prediction", p)):
+                row.update({f"{key}_{c}": str(values[i, j]) for j, c in enumerate(CLASSES)})
+            rows.append(row)
+    result = by_label(rows)
+    assert result["fear"]["n"] == len(y)
+    assert result["angry"]["target_mean"]["neutral"] == pytest.approx(y[:, 4].mean())
+    assert result["happy"]["unknown"]["spearman"] == pytest.approx(1.0)
+    assert result["sad"]["contempt"]["pearson"] == pytest.approx(1.0)
+    rows[0]["class_name"] = "unknown"
+    with pytest.raises(ValueError, match="FER-2013"):
+        by_label(rows)
 
 
 def test_calibration_includes_boundaries_and_uses_fractional_votes():
