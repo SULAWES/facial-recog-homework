@@ -2,13 +2,14 @@
 
 本页是技术方案 v2 的当前执行快照。精确实验数字以远端 JSON 报告为准；Git 只保存源码、配置和文档，不保存数据、匿名图或 checkpoint。
 
-`main` 已合入完整 cGAN 分支（合并提交 `3e68e55`）。当前 cGAN 主结果为 v6 best epoch 21；后续架构保留为可复现实验，cGAN 迭代已结束。配置、权重和各类报告的对应关系见[模型与评测索引](reference/MODEL_AND_EVALUATION_INDEX.md)。原训练提交与权重不随合并变化，提案 PDF / TeX 保持未提交。
+`main` 已合入早期 cGAN 实验（合并提交 `3e68e55`），主结果为 v6 best epoch 21。表情引导扩容位于独立分支 `codex/m2-cgan-expression-scale`。配置、权重和报告见[模型与评测索引](reference/MODEL_AND_EVALUATION_INDEX.md)。原训练提交与权重不变，提案 PDF / TeX 保持未提交。
 
 ## 总体进度
 
 | 工作项 | 状态 | 当前结论 |
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
+| M2 cGAN 表情引导扩容 | 首组训练和 Pins Val 已完成，AU 权重对照在训 | 首组强档相对 v6 的 ECR 提高 7.57 个百分点，TAR 降低 6.11 个百分点。非中性保持、POSTER++ 和 FID 仍有损失。[配对结果](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
 | M2 同预算局部换脸 | 已完成 Pins Val 384 张五组，保留 A | SimSwap 四选一主 ECR 68.98%，Top-1 27.09% 未达标。Mix4 只选中 15 张 S，主 ECR 52.60%，低于 A 的 57.12%。盲评页已生成，未收集人工答卷。[配对结果与诊断](results/M2_PORTRAIT_SWAP.md) |
 | M2 固定上限 C+ | 已完成 Pins Val 384 张，保留 A，停止扩大 | C+ 相对 C 的成品辅助 AU 残差能量降幅增加 12.34 个百分点，独立 AU 误差基本持平。主 ECR 提高 1.47 个百分点，95% 区间 [−0.49, +3.42]。非中性净减 1 张。[配对实测](results/M2_PORTRAIT_CPLUS.md) |
@@ -250,7 +251,7 @@ outputs/reports/joint/m2_core0_scratch_v1.png
 
 外部 M3 协议已在 Pins Val 固定并验收。五套共用 2,604 张、105 个身份和 62,496 张已有 PNG，M1 完整隐私记录逐组相同。下一项优先工作是核实人工标签集的访问与重叠、校准各类判断，并盲评匿名后表情。三套外部模型均接触过 AffectNet；Pins Test 的扩展待决定。[数据与实验方案](reference/M3_EXTERNAL_DATASETS.md)
 
-用户已结束 cGAN 迭代。下列历史实验的改进建议仅作限制记录，不代表继续训练的计划；本轮仅补齐 v6 与结构/RGB best/last 的 Val，详见[完整 Val 结果](results/M2_CGAN_VAL_RESULTS.md)。
+下列历史实验的限制与建议对应各自训练版本。v6 与结构/RGB best/last 见[完整 Val 结果](results/M2_CGAN_VAL_RESULTS.md)，本分支的新实验按[表情引导与扩容方案](decisions/M2_CGAN_EXPRESSION_SCALE.md)单独评测。
 
 v4 AU 已完成训练与三点验收，结论为 AU 一致性改善伴随隐私代价；保留 v3 对照，不宣称整体替代。权重 8 未经消融，后续权重/多种子与等隐私水平比较应使用验证集；质量评测和稠密扫描仍未补跑。可微裁剪采用零填充与双线性近似，并非官方 PIL 预处理的逐像素复现。
 

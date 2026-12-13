@@ -47,42 +47,45 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下命令均从项目根目录执行。
+先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，后续将 `variant` 改为 `expression_balance`。消融的配对区间需要首组保存的 Val 逐图预测。
 
 ```bash
 export PATH="/root/miniconda3/bin:$PATH"
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MPLBACKEND=Agg
 git status -sb
 git rev-parse HEAD
-python -m scripts.train.cgan_expression_scale check
+variant=expression_scale
+python -m scripts.train.cgan_expression_scale check --variant "$variant"
 ```
 
-`check` 只读核对训练清单、有效几何、seed 42 划分顺序和代理校准文件。首次训练提交 `5959ac6` 使用数据盘 `tmp/run_expression_scale.sh`，正式 batch 冒烟脚本为 `tmp/expression_scale_smoke.py`。分支内的复训入口 `b49cfcf` 适用于保留依赖和历史基线的全新计算目录。它要求工作树干净且本实验的 smoke、checkpoint、生成和报告目录均不存在，先跑两步 batch 96 并检查两份权重，再从头训练 40 轮。日志用独占写入。
+`check` 只读核对训练清单、有效几何、seed 42 划分顺序和代理校准文件。首次训练提交 `5959ac6` 使用数据盘 `tmp/run_expression_scale.sh`，正式 batch 冒烟脚本为 `tmp/expression_scale_smoke.py`。分支内的复训入口 `scripts/train/cgan_expression_scale.py` 适用于保留依赖和历史基线的全新计算目录。它要求工作树干净且本实验的 smoke、checkpoint、生成和报告目录均不存在，先跑两步 batch 96 并检查两份权重，再从头训练 40 轮。日志用独占写入。
 
 ```bash
 mkdir -p outputs/logs
-screen -dmS m2_cgan_expression_scale bash -c \
-  'set -C; exec python -u -m scripts.train.cgan_expression_scale train >outputs/logs/m2_cgan_expression_scale.log 2>&1'
+screen -dmS "m2_cgan_${variant}" bash -c '
+  set -C
+  exec python -u -m scripts.train.cgan_expression_scale train --variant "$1" >"outputs/logs/m2_cgan_${1}.log" 2>&1
+' _ "$variant"
 ```
 
-检查 `outputs/reports/validation/cgan_expression_scale_training/process_exit.json` 为成功退出。先在独立目录完成 Val 冒烟，复核训练历史、最佳与末轮 checkpoint，再逐像素比较原生和配对推理。正式评测保留 v6、v8 权重、历史图像及报告，用于验证重放。单独复评五套表情模型的子进程使用隔离版 timm，其余命令用项目环境。
+检查 `outputs/reports/validation/cgan_${variant}_training/process_exit.json` 为成功退出。先在独立目录完成 Val 冒烟，复核训练历史、最佳与末轮 checkpoint，再逐像素比较原生和配对推理。正式评测保留 v6、v8 权重、历史图像及报告，用于验证重放。单独复评五套表情模型的子进程使用隔离版 timm，其余命令用项目环境。
 
 ```bash
 set -e
-python -u -m scripts.eval.cgan_expression_scale smoke --split val
+python -u -m scripts.eval.cgan_expression_scale smoke --split val --variant "$variant"
 split=val
-python -u -m scripts.eval.compare_cgan_v4_v5 --comparison expression-scale --split "$split"
-python -u -m scripts.eval.cgan_expression_scale joint --split "$split"
-python -u -m scripts.eval.cgan_expression_scale summary --split "$split"
+python -u -m scripts.eval.compare_cgan_v4_v5 --comparison "${variant//_/-}" --split "$split"
+python -u -m scripts.eval.cgan_expression_scale joint --split "$split" --variant "$variant"
+python -u -m scripts.eval.cgan_expression_scale summary --split "$split" --variant "$variant"
 assets=/root/autodl-tmp/m3_external_assets
 PYTHONPATH="$PWD/src:$PWD:$assets/vendor_v2:$assets/timm0916" \
   OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  python -u -m scripts.eval.external.cgan_expression_scale --split "$split"
-python -u -m scripts.eval.cgan_expression_scale quality --split "$split"
-python -u -m scripts.eval.cgan_expression_scale latency --split val
+  python -u -m scripts.eval.external.cgan_expression_scale --split "$split" --variant "$variant"
+python -u -m scripts.eval.cgan_expression_scale quality --split "$split" --variant "$variant"
+python -u -m scripts.eval.cgan_expression_scale latency --split val --variant "$variant"
 ```
 
-验收 Val 并固定候选后，再执行 `split=test` 至 `quality` 对应的命令。Test 无需重复 smoke 和计时。每一步只运行一次。验证结果保存在 `outputs/reports/validation/cgan_expression_scale_paired_val/`，Test 目录去掉末尾 `_val`。同名匿名图目录使用 `outputs/anonymized_` 前缀。报告中 `comparison.json` 为配对差及区间，`external/comparison.json` 为跨表情评测器复核，`quality/results.json` 包含 Clean-FID 与单独再检测结果。生成 manifest 的计时只涵盖 G 和融合，主计时取 `latency/`。
+验收 Val 并固定候选后，仅对该候选将 `split=val` 改为 `split=test`，执行至 `quality`。Test 无需重复 smoke 和计时。每一步只运行一次。验证结果保存在 `outputs/reports/validation/cgan_${variant}_paired_val/`，Test 目录去掉末尾 `_val`。同名匿名图目录使用 `outputs/anonymized_` 前缀。报告中 `comparison.json` 为配对差及区间，`external/comparison.json` 为跨表情评测器复核，`quality/results.json` 包含 Clean-FID 与单独再检测结果。生成 manifest 的计时只涵盖 G 和融合，主计时取 `latency/`。
 
 ## 常用命令
 
@@ -447,7 +450,7 @@ PY
 
 ## cGAN Val 补齐
 
-用户已结束 cGAN 迭代；此入口只评测冻结的 v6 与结构/RGB 模型 best/last，不训练。先运行独立 GPU 冒烟，再冻结资产和启动正式生成：
+本节仅复现冻结的 v6 与结构/RGB 模型 best/last，表情引导扩容见[单独入口](#cgan-表情引导扩容)。先运行独立 GPU 冒烟，再冻结资产和启动正式生成：
 
 ```bash
 python scripts/eval/audit_cgan_val.py preflight

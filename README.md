@@ -4,7 +4,7 @@
 
 当前状态见 [`STATUS.md`](docs/implementation/STATUS.md)，配置、权重和报告对应关系见
 [模型与评测索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md)。
-`main` 已合入完整 cGAN 实现、实验配置、测试及结果记录。cGAN 迭代已结束，保留 **v6 best（epoch 21）** 为当前主结果；后续模型作为可复现实验保留。完整记录从[实施文档索引](docs/implementation/README.md)进入。
+`main` 保留 **v6 best（epoch 21）** 为 cGAN 主结果。本分支 `codex/m2-cgan-expression-scale` 从 v8 的遮挡式生成器出发，增加解码深度、表情条件和独立身份约束。见[路线选择](docs/implementation/decisions/M2_CGAN_EXPRESSION_SCALE.md)、[配对实验结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)和[实施文档索引](docs/implementation/README.md)。
 
 ## 当前里程碑
 
@@ -30,7 +30,7 @@
 | M3-Core-1 | ResNet-18 + CBAM（scratch） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
 | M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
-传统匿名化的 8 档已在 Pins 共同 Test 2,585 张上按 256×256 几何画布生成，共 20,680 张。cGAN v6 完成 30 轮，best epoch 21 / last epoch 30；当前主结果采用固定代理的三档评测：
+传统匿名化的 8 档已在 Pins 共同 Test 2,585 张上按 256×256 几何画布生成，共 20,680 张。主分支 cGAN v6 完成 30 轮，best epoch 21 / last epoch 30。下表采用固定代理的三档评测。
 
 | v6 best，Pins Test | 身份 Top-1 | 配对 TAR@Val FAR=1% | ECR | raw AU L1 |
 |---|---:|---:|---:|---:|

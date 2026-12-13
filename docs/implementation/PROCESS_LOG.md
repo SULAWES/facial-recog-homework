@@ -436,3 +436,7 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 ## 单人人工标注参考
 
 2026-12-13，按原题组核对一份个人答卷。标注者反馈多题难以确定，仅将汇总列入[诊断参考](results/M3_RELIABILITY.md#单人人工标注参考)。68 对双端有效，单人和 scratch 各保持 25 对，共同保持 10 对。此前 AI 保持而 scratch 改判的 14 对中，单人也认为保持 10 对，其中 8 对与 AI 的具体类别相同。未合并 AI 票，未执行多人计票，未修改正式结果。
+
+## 遮挡式 cGAN 的表情引导扩容
+
+2026-12-13，从 `3359042` 建立 `codex/m2-cgan-expression-scale`。在 v8 基础上增加残差解码、分区轮廓、ViT 表情蒸馏及 Glint 身份约束。训练提交 `5959ac6`，两步 batch 96 冒烟后从头训练 40 轮，best/last 均为第 40 轮。评测提交 `ec0561b`，Pins Val 2,604 张逐图共享代理，三档共生成 23,436 张，v6 的 7,812 张精确重放。强档 ECR 和隐私改善，但中性贡献超过全部净增，FID 上升，跨模型表情结论分化。按[训练集梯度诊断](decisions/M2_CGAN_EXPRESSION_SCALE.md)增加仅将 AU 权重从 8 改为 24 的对照。见[配对结果与产物](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)。
