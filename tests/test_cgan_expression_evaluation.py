@@ -264,3 +264,49 @@ def test_fidelity_trial_controls_and_prior_archives(section, key, value):
     candidate[section][key] = value
     with pytest.raises(ValueError, match="fidelity trial"):
         paired.verify_training_setup(models)
+
+
+def test_curve_is_val_only_and_keeps_anchor_configs_unchanged(tmp_path):
+    variant = "expression_scale"
+    for split, comparison in [("test", "expression-scale"), ("val", "v6-v8")]:
+        with pytest.raises(SystemExit):
+            paired.main(["--comparison", comparison, "--split", split, "--val-curve"])
+    with pytest.raises(ValueError, match="restricted"):
+        scale.locations("test", curve=True)
+    with pytest.raises(ValueError, match="restricted"):
+        scale.level_names("test", True)
+    locations = [
+        path for curve in (False, True) for smoke in (False, True)
+        for path in scale.locations("val", smoke, variant=variant, curve=curve)
+    ]
+    assert len(set(locations)) == 8
+    images, reports = scale.locations("val", variant=variant, curve=True)
+    assert images.name == "anonymized_cgan_expression_scale_curve_val"
+    assert reports.name == "cgan_expression_scale_curve_val"
+    cfg = scale.quality_config("val", images, reports, variant, curve=True)
+    scale.save_config(tmp_path, "quality_curve", cfg, "quality_eval")
+    assert len(cfg["runs"]) == 3 * 11
+    quality = {row["root"]: row["strength"] for row in cfg["runs"]}
+    for label in scale.labels_for(variant):
+        joint = scale.joint_config("val", images, reports, label, variant, curve=True)
+        scale.save_config(tmp_path, label, joint, "joint_eval")
+        names = joint["anonymized"]["runs"]
+        assert [quality[str(images / label / k)] for k in names] == [i / 10 for i in range(11)]
+        assert tuple(names[::5]) == scale.RUNS
+        model = load_runtime_config(paired.CONFIGS[label.removesuffix("_best")], "cgan")
+        assert paired.model_contract(model)["evaluation"]["alphas"] == list(scale.LEVELS)
+
+
+def test_privacy_budget_uses_both_limits_no_fer_and_no_interpolation():
+    def row(level, tar, top1):
+        return dict(run=str(level), strength=level, privacy=dict(
+            paired_tar_at_val_far=tar, closed_set=dict(top1=top1),
+        ))
+    anchors = [row(0, 0.8, 0.4), row(0.5, 0.5, 0.2), row(1, 0.2, 0.05)]
+    alternatives = [
+        row(0, 0.12, 0.02), row(0.5, 0.49, 0.21), row(0.6, 0.51, 0.15),
+        row(0.7, 0.4, 0.19), row(0.9, 0.17, 0.06), row(1, 0.21, 0.03),
+    ]
+    assert scale.privacy_budget_points(anchors, alternatives) == {"0.5": 0.7, "1": None}
+    alternatives.append(row(0.8, 0.2, 0.05))
+    assert scale.privacy_budget_points(anchors, alternatives) == {"0.5": 0.7, "1": 0.8}

@@ -61,6 +61,7 @@ CONFIGS = {
 }
 EXPRESSION_VARIANTS = ("expression_scale", "expression_balance", "expression_fidelity")
 EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
+VAL_CURVE = tuple(i / 10 for i in range(11))
 
 
 def sha256(path: Path) -> str:
@@ -567,6 +568,10 @@ def generate(args, root, configs, teacher, audit_report, runs):
         models[label] = model.eval()
         del state
     alphas = [float(a) for a in config["output"]["alphas"]]
+    if getattr(args, "val_curve", False):
+        # The checkpoint's three training/selection levels remain unchanged.
+        require(args.split == "val" and alphas == [0, 0.5, 1], "Invalid Val curve protocol")
+        alphas = list(VAL_CURVE)
     items = {(label, a): [] for label in runs for a in alphas}
     predictions = {key: [] for key in items}
     paths, assignments, source_parts, proxy_parts, target_parts = [], [], [], [], []
@@ -753,6 +758,7 @@ def main(argv=None):
         default="v4-v5",
     )
     parser.add_argument("--split", choices=("val", "test"))
+    parser.add_argument("--val-curve", action="store_true", help="Evaluate 11 levels on Val only")
     parser.add_argument("--output-root")
     parser.add_argument("--report-root")
     parser.add_argument("--batch-size", type=int, default=96)
@@ -763,11 +769,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.comparison in EXPRESSION_COMPARISONS and args.split is None:
         parser.error("--split is required for expression comparisons")
+    if args.val_curve and (args.split != "val" or args.comparison not in EXPRESSION_COMPARISONS):
+        parser.error("--val-curve requires an expression comparison and --split val")
     args.split = args.split or "test"
     if args.comparison in EXPRESSION_COMPARISONS:
         variant = EXPRESSION_COMPARISONS[args.comparison]
         runs = {f"{v}_best": (v, "best") for v in ("v6", "v8", variant)}
-        directory = f"cgan_{variant}_paired"
+        directory = f"cgan_{variant}_" + ("curve" if args.val_curve else "paired")
     elif args.comparison == "structure-rgb":
         runs = {
             f"{version}_{name}": (version, name)
