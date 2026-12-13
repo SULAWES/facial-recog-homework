@@ -113,3 +113,24 @@
 | 1 | 0.0552 | 0/96 | 82/96 | 1.888 |
 
 如果保持原来的权重 4，强档对应约 7.55，接近同批表情蒸馏项的 7.29。Glint、CASIA 目标对齐项和 AU 项分别为 5.23、5.69、5.66。以上只用于判断新项能否提供训练信号。中档没有触发仅适用于这批图与此检查点。脚本为数据盘 `tmp/expression_push_gradient.py`，原始报告在 `outputs/reports/validation/cgan_expression_balance_push_probe/gradients.json`。
+
+## 生成器如何使用两路表情条件
+
+对同一 `expression_balance` 权重，在 CelebA-HQ 训练划分前 192 张做强档干预。关闭增强，CPU FP32，每批 8 张。保持原图、几何、代理和强度不变，仅将指定条件向量在批内循环移动一位。对合成结果重算训练教师输出，统计其与原图的一致性。
+
+| 输入变化 | ViT 保持原判 | LibreFace AU 误差 | CASIA 目标余弦 |
+|---|---:|---:|---:|
+| 正常 | 172/192 | 0.01766 | 0.9155 |
+| 移动 AU | 159/192 | 0.06009 | 0.9102 |
+| 移动 ViT 概率 | 89/192 | 0.01917 | 0.9134 |
+| 同时移动 | 70/192 | 0.06310 | 0.9100 |
+
+两张原图的 ViT 类别不同的 125 对中，正常输入有 5 张跟随移入类别，仅移动 ViT 概率后有 84 张跟随。两路输入均能影响成品，影响侧重不同。错配条件可能超出训练分布，该实验只能说明固定模型对输入的敏感性，不能据此推断移除某路后重训的收益或独立 ECR。脚本为数据盘 `tmp/expression_condition_shift.py`，报告在 `outputs/reports/validation/cgan_expression_balance_condition_probe/condition_transfer.json`。
+
+## 逐图身份推远对照
+
+画质组强档 Val 的五套 Macro-ECR 相对 v6 都有改善，非中性 ECR 提高 4.63 个百分点。但闭集身份 Top-1 提高 1.46 个百分点，配对 TAR 达到 21.89%，不满足隐私要求。保留画质组作起点，增加[单变量对照 expression_privacy](../../../configs/anonymizer/cgan_expression_privacy.yaml)。
+
+唯一变动是将 `losses.push_mode` 从默认 `endpoint` 改为 `condition_cosine`。令 x 为原图身份特征，c 为当前 α 的 Slerp 条件，z 为成品的 CASIA 特征。对 α > 1e−6 的样本计算 `max(0, cos(z,x) − clip(cos(x,c), 0, 1))`，其余取零，按整批平均后乘原权重 4。上限停止梯度，截断负值避免要求负相关。与之前的端点平均相比，激活范围、上限和归一化均变化。CASIA 目标对齐、代理筛选、Glint、AU、ViT、眼口损失、五层判别器、训练轮数与选模规则不变。推理不增加计算或候选筛选。
+
+继续使用前文的 ECR、TAR 主标准、相对首组的容限与交叉评测。该约束直接针对 CASIA，能否降低 M1 泄露取决于独立 Val 实测，测试集保持封闭。
