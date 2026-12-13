@@ -47,7 +47,7 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，后续将 `variant` 改为 `expression_balance`。消融的配对区间需要首组保存的 Val 逐图预测。
+先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance` 和 `expression_fidelity`。后续组的配对区间需要之前各组保存的 Val 逐图预测。
 
 ```bash
 export PATH="/root/miniconda3/bin:$PATH"
@@ -86,6 +86,17 @@ python -u -m scripts.eval.cgan_expression_scale latency --split val --variant "$
 ```
 
 验收 Val 并固定候选后，仅对该候选将 `split=val` 改为 `split=test`，执行至 `quality`。Test 无需重复 smoke 和计时。每一步只运行一次。验证结果保存在 `outputs/reports/validation/cgan_${variant}_paired_val/`，Test 目录去掉末尾 `_val`。同名匿名图目录使用 `outputs/anonymized_` 前缀。报告中 `comparison.json` 为配对差及区间，`external/comparison.json` 为跨表情评测器复核，`quality/results.json` 包含 Clean-FID 与单独再检测结果。生成 manifest 的计时只涵盖 G 和融合，主计时取 `latency/`。
+
+固定最终模型后，以下命令只在 Val 补充 11 档曲线，另开 `cgan_${variant}_curve_val` 目录。三档选模合同保持不变。脚本先以 256 张原生生成核对扩展档位，完整评测时再核对 0、0.5、1 三档的 PNG 和逐图预测。报告单列十一点评测的单调率和满足 v6 双重身份上限的最小正 alpha。
+
+```bash
+set -e
+python -u -m scripts.eval.cgan_expression_scale smoke --split val --variant "$variant" --val-curve
+python -u -m scripts.eval.compare_cgan_v4_v5 --comparison "${variant//_/-}" --split val --val-curve
+for action in joint summary quality; do
+  python -u -m scripts.eval.cgan_expression_scale "$action" --split val --variant "$variant" --val-curve
+done
+```
 
 ## 常用命令
 

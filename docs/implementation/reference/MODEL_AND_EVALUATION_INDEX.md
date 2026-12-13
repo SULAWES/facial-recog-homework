@@ -41,6 +41,7 @@ M1/M3 表中的 Val 是各自训练时的选模记录，独立 Test 报告路径
 | 内脸跳接门控 | `cgan_full_rgb_gated_skips` | 15 | 强匿名隐私改善但表情损失，中间档仍复制身份 |
 | 结构/RGB 分离 | `cgan_structure_rgb_bottleneck` | 30 | 路径、损失、选模定义修复；性能仍未全面优于 v6 |
 | 表情引导扩容 | `cgan_expression_scale` | 40 | 残差解码、三通道轮廓、ViT 和 Glint，强档隐私与 ECR 提升，FID 上升 |
+| AU 权重对照 | `cgan_expression_balance` | 40 | AU 权重 24，Val 主 ECR、隐私、五套 Macro-ECR 及独立 AU 均好于 v6 |
 
 结构/RGB 和表情引导扩容系列采用 `non_adv_total` 选 best，其余上表模型沿用各自原始 `total` 规则。结构/RGB 的 best/last 同为 epoch 30，文件状态各自保留。v1/v2 与旧 P0–P3 使用错误 ADA 统计，属于 legacy。历史实测数据和修复分析见[结果索引](../README.md#实验结果)。
 
@@ -64,7 +65,7 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | 四检查点 Pins Val 联合 | `configs/eval/joint_val_{v6_best,v6_last,structure_rgb_best,structure_rgb_last}.yaml` | `outputs/reports/val/joint/<label>.json` |
 | 十二组 Val 质量 | `configs/eval/quality_cgan_val.yaml` | `outputs/reports/val/quality/cgan.json` |
 | 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
-| [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_expression_scale_paired_val/` |
+| [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_{expression_scale,expression_balance}_paired_val/` |
 | cGAN 双 M3 同图 Test / Val | `scripts/eval/compare_cgan_m3_evaluators.py`；`configs/eval/joint_cgan_{v6_best,structure_rgb_best}_{test,val}_m3_pretrained.yaml` | `outputs/reports/validation/cgan_m3_evaluator_comparison/`（逐图概率、双评测器报告及完成审计） |
 | ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
 | ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |
