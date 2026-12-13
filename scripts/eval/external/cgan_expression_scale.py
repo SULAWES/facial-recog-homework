@@ -88,6 +88,14 @@ def compare(original, before, after):
     return scores
 
 
+def prediction_lock(inventory, sources):
+    """Bind the ordered final files to the accepted external evaluation inventory."""
+    lock = hashlib.sha256(inventory.encode())
+    for source in sources:
+        lock.update(digest(source).encode())
+    return lock.hexdigest()
+
+
 def evaluate(split, variant):
     labels = scale.labels_for(variant)
     torch.set_num_threads(1)
@@ -112,10 +120,8 @@ def evaluate(split, variant):
     files = {}
 
     def predict(key, dataset, sources):
-        lock = hashlib.sha256(accepted["lock"].encode())
-        for source in sources:
-            lock.update(digest(source).encode())
-        result = run.shard(key, dataset, models, cfg, lock.hexdigest(), report_dir=output)
+        lock = prediction_lock(accepted["lock"], sources)
+        result = run.shard(key, dataset, models, cfg, lock, report_dir=output)
         files[key] = digest(output / "predictions" / f"{key}.npz")
         if split == "val" and (key == "pins_val" or key.startswith("v6_best__")):
             replay_val(key, result, accepted)
