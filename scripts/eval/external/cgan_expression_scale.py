@@ -87,18 +87,22 @@ def compare(original, before, after):
     return scores
 
 
-def evaluate(split):
+def evaluate(split, variant):
+    labels = scale.labels_for(variant)
     torch.set_num_threads(1)
     cv2.setNumThreads(0)
-    images, reports = scale.locations(split)
+    images, reports = scale.locations(split, variant=variant)
     output = reports / "external"
     destination = output / "comparison.json"
     if destination.exists():
         raise FileExistsError(destination)
     reference = run.read(reports / "comparison.json")
-    if reference["split"] != split or reference["evaluator_sha256"] != scale.FROZEN:
+    if (
+        reference["split"] != split or reference["evaluator_sha256"] != scale.FROZEN
+        or reference["candidate"] != labels[-1]
+    ):
         raise ValueError("Scratch evaluation protocol changed")
-    au, ids = scale.audit_pairing(split, images, reports)
+    au, ids = scale.audit_pairing(split, images, reports, variant)
     cfg, accepted = frozen_config()
     data = load_runtime_config(scale.TEMPLATE[split], "joint_eval")["data"]
     geo = Path(data["geometry_root"])
@@ -122,7 +126,7 @@ def evaluate(split):
         for path in (original.root / r.path, geo / Path(r.path).with_suffix(".npz"))
     ))
     predictions = {}
-    for label in scale.LABELS:
+    for label in labels:
         archive = reports / "joint" / f"{label}.npz"
         if digest(archive) != reference["arrays_sha256"][label]:
             raise ValueError(f"Joint predictions have changed for {label}")
@@ -140,17 +144,34 @@ def evaluate(split):
                     values, au["paths"], ids, orig["boxes"], joint[level + "_probabilities"]
                 )
                 predictions[label, level] = values
+    prior = scale.prior_validation_runs(split, variant)
+    for label, folder in prior.items():
+        previous = run.read(folder / "external/comparison.json")
+        if previous["split"] != split or previous["accepted_inventory"] != accepted["lock"]:
+            raise ValueError("Prior external validation inventory differs")
+        archived = run.read(folder / "comparison.json")
+        joint = scale.verified_archive(
+            folder / "joint" / f"{label}.npz", archived["arrays_sha256"][label]
+        )
+        for level in scale.RUNS:
+            key = f"{label}__{level}"
+            values = scale.verified_archive(
+                folder / "external/predictions" / f"{key}.npz", previous["arrays_sha256"][key]
+            )
+            check_archive(values, au["paths"], ids, orig["boxes"], joint[level + "_probabilities"])
+            predictions[label, level] = values
     comparisons = {}
-    for label in scale.LABELS[:-1]:
+    for label in (*labels[:-1], *prior):
         comparisons[label] = {}
         for level in scale.RUNS:
-            result = compare(orig, predictions[label, level], predictions[scale.LABELS[-1], level])
-            for metric in ("ecr", "macro_ecr"):
+            result = compare(orig, predictions[label, level], predictions[labels[-1], level])
+            for metric in ("ecr", "macro_ecr", "non_neutral_ecr"):
                 if result["scratch"][metric] != reference["comparisons"][label][level][metric]:
                     raise ValueError(f"Scratch paired score differs for {label}/{level}")
             comparisons[label][level] = result
     run.save(destination, dict(
         split=split, samples=len(ids), identities=len(np.unique(ids)), classes=CLASSES,
+        candidate=labels[-1],
         accepted_inventory=accepted["lock"], arrays_sha256=files, comparisons=comparisons,
         common_aus=AU_ORDER, seed=42, draws=5000, commit=scale.paired.git_commit(Path.cwd()),
     ))
@@ -160,4 +181,8 @@ def evaluate(split):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=("val", "test"), required=True)
-    evaluate(parser.parse_args().split)
+    parser.add_argument(
+        "--variant", choices=scale.paired.EXPRESSION_VARIANTS, default=scale.DEFAULT
+    )
+    args = parser.parse_args()
+    evaluate(args.split, args.variant)

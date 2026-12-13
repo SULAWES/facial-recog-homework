@@ -97,18 +97,45 @@ def test_verify_evaluators_rejects_different_weights(monkeypatch):
         scale.verify_evaluators("val")
 
 
+def test_trial_paths_and_prior_validation_never_select_an_extra_test_candidate():
+    variant = "expression_balance"
+    images, reports = scale.locations("val", variant=variant)
+    assert images.name == "anonymized_cgan_expression_balance_paired_val"
+    assert reports.name == "cgan_expression_balance_paired_val"
+    assert scale.prior_validation_runs("val", variant) == {
+        "expression_scale_best": scale.locations("val")[1],
+    }
+    assert scale.prior_validation_runs("test", variant) == {}
+    assert scale.prior_validation_runs("val", scale.DEFAULT) == {}
+    with pytest.raises(ValueError, match="label"):
+        scale.joint_config("val", images, reports, "expression_scale_best", variant)
+    with pytest.raises(ValueError, match="variant"):
+        scale.locations("val", variant="typo")
+
+
+def test_archive_integrity_guard(tmp_path):
+    path = tmp_path / "arrays.npz"
+    np.savez(path, hits=[0, 1])
+    digest = paired.sha256(path)
+    assert scale.verified_archive(path, digest)["hits"].tolist() == [0, 1]
+    np.savez(path, hits=[1, 1])
+    with pytest.raises(ValueError, match="Changed prediction"):
+        scale.verified_archive(path, digest)
+
+
+@pytest.mark.parametrize("variant", paired.EXPRESSION_VARIANTS)
 @pytest.mark.parametrize("split", ["val", "test"])
-def test_strict_joint_and_quality_protocols_match_frozen_template(tmp_path, split):
+def test_strict_joint_and_quality_protocols_match_frozen_template(tmp_path, split, variant):
     reports, images = tmp_path / "reports", tmp_path / "images"
     base = load_runtime_config(scale.TEMPLATE[split], "joint_eval")
-    quality = scale.quality_config(split, images, reports)
+    quality = scale.quality_config(split, images, reports, variant)
     filename = scale.save_config(reports, "quality", quality, "quality_eval")
     assert load_runtime_config(filename, "quality_eval") == quality
     assert quality["data"]["split"] == split
-    assert len(quality["runs"]) == len(scale.RUNS) * len(scale.LABELS)
+    assert len(quality["runs"]) == len(scale.RUNS) * len(scale.labels_for(variant))
     roots = {row["root"] for row in quality["runs"]}
-    for label in scale.LABELS:
-        cfg = scale.joint_config(split, images, reports, label)
+    for label in scale.labels_for(variant):
+        cfg = scale.joint_config(split, images, reports, label, variant)
         scale.save_config(reports, label, cfg, "joint_eval")
         for key in ("models", "privacy", "utility", "data"):
             assert cfg[key] == base[key]
@@ -123,7 +150,8 @@ def test_strict_joint_and_quality_protocols_match_frozen_template(tmp_path, spli
         scale.save_config(reports, "new_quality", quality, "quality_eval")
 
 
-def test_latency_uses_only_best_models_on_same_val_subset(tmp_path, monkeypatch):
+@pytest.mark.parametrize("variant", paired.EXPRESSION_VARIANTS)
+def test_latency_uses_only_best_models_on_same_val_subset(tmp_path, monkeypatch, variant):
     seen = []
 
     def run(args):
@@ -137,8 +165,8 @@ def test_latency_uses_only_best_models_on_same_val_subset(tmp_path, monkeypatch)
         return {"rows": [{"method": "cgan", "batch_size": size} for size in (1, 96)]}
 
     monkeypatch.setattr(scale.benchmark_anonymizers, "benchmark", run)
-    scale.latency(tmp_path)
-    assert seen == [paired.CONFIGS[key] for key in ("v6", "v8", "expression_scale")]
+    scale.latency(tmp_path, variant)
+    assert seen == [paired.CONFIGS[key] for key in ("v6", "v8", variant)]
 
 
 def test_identity_bootstrap_is_paired_and_macro_uses_original_classes():
@@ -157,6 +185,20 @@ def test_identity_bootstrap_is_paired_and_macro_uses_original_classes():
         scale.compare_means([0], [0, 1], labels)
     with pytest.raises(ValueError, match="Non-finite"):
         scale.compare_means(labels, [0, 0, np.nan, 0], labels)
+
+
+def test_non_neutral_uses_original_predictions_only():
+    labels = np.array([1, 2, 3, 3])
+    original = np.eye(7)[[4, 4, 0, 3]]
+    before = np.eye(7)[[1, 3, 0, 3]]
+    after = np.eye(7)[[4, 4, 4, 3]]
+    result = scale.compare_expressions(original, before, after, labels)
+    assert result["ecr"]["delta"] == 0.25
+    subset = result["non_neutral_ecr"]
+    assert subset["delta"] == -0.5
+    assert subset["samples"] == 2 and subset["identities"] == 1
+    neutral = np.eye(7)[[4] * len(labels)]
+    assert scale.compare_expressions(neutral, before, after, labels)["non_neutral_ecr"] is None
 
 
 def test_pairing_audit_refuses_tampered_proxy_file(tmp_path, monkeypatch):

@@ -21,11 +21,12 @@ from facial_recog.core.config import load_runtime_config
 from facial_recog.core.utils import write_json
 from facial_recog.datasets.manifest import write_manifest
 from facial_recog.evaluation.external_metrics import cluster_interval
+from facial_recog.evaluation.external_models import CLASSES
 from facial_recog.evaluation.utility import expression_consistency
 from scripts.eval import compare_cgan_v4_v5 as paired
 from scripts.eval.external.paired_audit import interval, macro_draws
 
-LABELS = ("v6_best", "v8_best", "expression_scale_best")
+DEFAULT = "expression_scale"
 RUNS = ("cgan_alpha0", "cgan_alpha0p5", "cgan_alpha1")
 LEVELS = (0.0, 0.5, 1.0)
 PINS_COUNTS = {"val": (2604, 12), "test": (2585, 6)}
@@ -61,21 +62,44 @@ def save_config(folder, name, config, kind):
     return str(filename)
 
 
-def locations(split, smoke=False):
+def labels_for(variant=DEFAULT):
+    if variant not in paired.EXPRESSION_VARIANTS:
+        raise ValueError("Unknown expression variant")
+    return "v6_best", "v8_best", variant + "_best"
+
+
+def locations(split, smoke=False, *, variant=DEFAULT):
+    labels_for(variant)
     if split not in PINS_COUNTS or (smoke and split != "val"):
         raise ValueError("Expected val or test, with smoke restricted to val")
     suffix = "_val" if split == "val" else ""
-    name = "cgan_expression_scale_paired" + suffix
+    name = f"cgan_{variant}_paired" + suffix
     if smoke:
         return Path("outputs/smoke") / name, Path("outputs/reports/validation") / (name + "_smoke")
     return Path("outputs/anonymized_" + name), Path("outputs/reports/validation") / name
 
 
-def joint_config(split, images, reports, label):
+def prior_validation_runs(split, variant):
+    """Compare additional trials with the initial one, without generating it on Test."""
+    if split == "val" and variant != DEFAULT:
+        return {labels_for()[-1]: locations("val")[1]}
+    return {}
+
+
+def verified_archive(path, expected):
+    if paired.sha256(path) != expected:
+        raise ValueError(f"Changed prediction archive at {path}")
+    with np.load(path) as f:
+        return dict(f)
+
+
+def joint_config(split, images, reports, label, variant=DEFAULT):
     config = load_runtime_config(TEMPLATE[split], "joint_eval")
     if config["data"]["split"] != split or tuple(config["anonymized"]["runs"]) != RUNS:
         raise ValueError("Unexpected joint template")
-    config["experiment"] = f"cGAN-expression-scale-{split}-{label}"
+    if label not in labels_for(variant):
+        raise ValueError("Checkpoint label does not belong to this comparison")
+    config["experiment"] = f"cGAN-{variant.replace('_', '-')}-{split}-{label}"
     config["anonymized"]["root"] = str(images / label)
     config["output"] = {
         key: str(reports / "joint" / f"{label}.{extension}")
@@ -92,10 +116,10 @@ def verify_evaluators(split):
     return weights
 
 
-def joint(split, images, reports):
+def joint(split, images, reports, variant):
     verify_evaluators(split)
-    for label in LABELS:
-        config = joint_config(split, images, reports, label)
+    for label in labels_for(variant):
+        config = joint_config(split, images, reports, label, variant)
         predictions = reports / "joint" / f"{label}.npz"
         if predictions.exists():
             raise FileExistsError(predictions)
@@ -107,15 +131,15 @@ def joint(split, images, reports):
         print("JOINT_OK", split, label, result["samples"], flush=True)
 
 
-def quality_config(split, images, reports):
+def quality_config(split, images, reports, variant=DEFAULT):
     cfg = load_runtime_config("configs/eval/quality_cgan_val.yaml", "quality_eval")
-    cfg["experiment"] = f"cGAN-expression-scale-quality-{split}"
+    cfg["experiment"] = f"cGAN-{variant.replace('_', '-')}-quality-{split}"
     cfg["data"]["split"] = split
     cfg["data"]["reference_cache"] = str(reports / "quality/reference")
     cfg["detection"]["cache_root"] = str(reports / "quality/detections")
     cfg["runs"] = [
         dict(name=f"{label}_{run}", method="cgan", strength=level, root=str(images / label / run))
-        for label in LABELS for run, level in zip(RUNS, LEVELS, strict=True)
+        for label in labels_for(variant) for run, level in zip(RUNS, LEVELS, strict=True)
     ]
     cfg["output"] = {
         "report": str(reports / "quality/results.json"),
@@ -124,8 +148,8 @@ def quality_config(split, images, reports):
     return cfg
 
 
-def quality(split, images, reports):
-    config = quality_config(split, images, reports)
+def quality(split, images, reports, variant):
+    config = quality_config(split, images, reports, variant)
     path = save_config(reports / "quality", "protocol", config, "quality_eval")
     args = argparse.Namespace(config=path, project_root=None, device="cuda")
     result = eval_quality.evaluate(args)
@@ -140,11 +164,11 @@ def quality(split, images, reports):
         raise ValueError("Invalid quality evaluation")
 
 
-def latency_config(reports, label):
+def latency_config(reports, label, variant=DEFAULT):
     config = load_runtime_config("configs/eval/latency.yaml", "latency_benchmark")
     source = paired.CONFIGS[label.removesuffix("_best")]
     model = load_runtime_config(source, "cgan")
-    config["experiment"] = f"cGAN-expression-scale-latency-val-{label}"
+    config["experiment"] = f"cGAN-{variant.replace('_', '-')}-latency-val-{label}"
     config["data"]["split"] = "val"
     config["cgan"] = {
         "config": source,
@@ -160,9 +184,9 @@ def latency_config(reports, label):
     return config
 
 
-def latency(reports):
-    for label in LABELS:
-        config = latency_config(reports, label)
+def latency(reports, variant=DEFAULT):
+    for label in labels_for(variant):
+        config = latency_config(reports, label, variant)
         path = save_config(reports / "latency", label, config, "latency_benchmark")
         args = argparse.Namespace(config=path, project_root=None, cgan_only=True)
         result = benchmark_anonymizers.benchmark(args)
@@ -189,9 +213,13 @@ def compare_expressions(original, before, after, labels):
     if original.shape != (len(labels), 7):
         raise ValueError("Expected one seven-class prediction per identity label")
     predictions = original.argmax(1)
-    agreement = compare_means(
-        before.argmax(1) == predictions, after.argmax(1) == predictions, labels
-    )
+    left, right = (p.argmax(1) == predictions for p in (before, after))
+    agreement = compare_means(left, right, labels)
+    mask = predictions != CLASSES.index("neutral")
+    non_neutral = None
+    if mask.any():
+        non_neutral = compare_means(left[mask], right[mask], labels[mask])
+        non_neutral.update(samples=int(mask.sum()), identities=len(np.unique(labels[mask])))
     _, group = np.unique(labels, return_inverse=True)
     n = int(group.max()) + 1
     draws = np.random.default_rng(42).integers(n, size=(5000, n))
@@ -201,12 +229,13 @@ def compare_expressions(original, before, after, labels):
     macro = [macro_draws(original, x, group, weights) for x in (before, after)]
     return {
         "ecr": agreement,
+        "non_neutral_ecr": non_neutral,
         "macro_ecr": dict(baseline=scores[0], candidate=scores[1], delta=scores[1] - scores[0],
                           **interval(macro[1] - macro[0])),
     }
 
 
-def audit_pairing(split, images, reports):
+def audit_pairing(split, images, reports, variant=DEFAULT):
     """Tie every generated image and proxy to the same historical paths and checkpoints."""
     pairing = read(reports / "proxy_pairing.json")
     meta = read(reports / "pins_au_comparison.json")
@@ -247,7 +276,7 @@ def audit_pairing(split, images, reports):
     np.testing.assert_array_equal(arrays["proxy_indices"], assignments)
     training = read(reports / "training_completion.json")["versions"]
     old_training = read(HISTORY[split] / "training_completion.json")["versions"]
-    for label in LABELS:
+    for label in labels_for(variant):
         version = label.removesuffix("_best")
         checkpoint = training[version]["checkpoints"]["best"]
         if version in old_training and (
@@ -291,16 +320,17 @@ def verify_pngs(reference, current, paths):
     return len(paths)
 
 
-def summary(split, images, reports):
+def summary(split, images, reports, variant):
+    labels = labels_for(variant)
     destination = reports / "comparison.json"
     if destination.exists():
         raise FileExistsError(destination)
-    au, ids = audit_pairing(split, images, reports)
+    au, ids = audit_pairing(split, images, reports, variant)
     metrics, arrays, replayed = {}, {}, {}
-    for label in LABELS:
+    for label in labels:
         folder = reports / "joint"
         if load_runtime_config(folder / f"{label}.yaml", "joint_eval") != joint_config(
-            split, images, reports, label
+            split, images, reports, label, variant
         ):
             raise ValueError(f"Joint configuration changed for {label}")
         report = read(folder / f"{label}.json")
@@ -315,7 +345,7 @@ def summary(split, images, reports):
             or [r["run"] for r in report["runs"]] != ["original", *RUNS]
         ):
             raise ValueError(f"Invalid split or evaluator at {label}")
-        if metrics and report["far_calibration"] != metrics[LABELS[0]]["far_calibration"]:
+        if metrics and report["far_calibration"] != metrics[labels[0]]["far_calibration"]:
             raise ValueError("M1 calibration mismatch")
         metrics[label] = report
         with np.load(folder / f"{label}.npz") as f:
@@ -325,7 +355,7 @@ def summary(split, images, reports):
         np.testing.assert_array_equal(a["labels"], ids)
         for key in ("original_features", "original_probabilities",
                     "original_top1_hits", "original_top5_hits"):
-            np.testing.assert_array_equal(a[key], arrays[LABELS[0]][key])
+            np.testing.assert_array_equal(a[key], arrays[labels[0]][key])
         threshold = report["far_calibration"]["threshold"]
         for row in report["runs"][1:]:
             key = row["run"]
@@ -355,10 +385,36 @@ def summary(split, images, reports):
                     raise ValueError(f"Historical score replay failed for {label} {new['run']}")
             if previous["alpha_monotonicity"] != report["alpha_monotonicity"]:
                 raise ValueError(f"Historical monotonicity replay failed for {label}")
-    candidate = LABELS[-1]
+    candidate = labels[-1]
     after = arrays[candidate]
+    prior = prior_validation_runs(split, variant)
+    for label, folder in prior.items():
+        previous = read(folder / "comparison.json")
+        if (
+            previous["candidate"] != label or previous["split"] != split
+            or previous["evaluator_sha256"] != FROZEN or not previous["reference_replayed"]
+            or previous["threshold"] != threshold
+        ):
+            raise ValueError("Prior validation protocol changed")
+        metrics[label] = read(folder / "joint" / f"{label}.json")
+        arrays[label] = verified_archive(
+            folder / "joint" / f"{label}.npz", previous["arrays_sha256"][label]
+        )
+        for field in ("paths", "labels", "original_features", "original_probabilities"):
+            np.testing.assert_array_equal(arrays[label][field], after[field])
+        meta = read(folder / "pins_au_comparison.json")
+        if paired.sha256(reports / "proxy_pairing.json") != meta["proxy_pairing_sha256"]:
+            raise ValueError("Prior validation proxy assignment changed")
+        baseline = verified_archive(folder / "paired_predictions.npz", meta["arrays_sha256"])
+        for field in (
+            "paths", "proxy_indices", "source_embeddings", "proxy_embeddings", "target_au",
+        ):
+            np.testing.assert_array_equal(baseline[field], au[field])
+        for level in RUNS:
+            key = f"{label}_{level}_error"
+            au[key] = baseline[key]
     comparisons = {}
-    for label in LABELS[:-1]:
+    for label in (*labels[:-1], *prior):
         before = arrays[label]
         rows = {}
         for key in RUNS:
@@ -386,8 +442,9 @@ def summary(split, images, reports):
         split=split, samples=len(ids), identities=len(np.unique(ids)), threshold=threshold,
         commit=paired.git_commit(Path.cwd()), reference_replayed=True,
         historical_pixel_parity=replayed,
+        prior_reports={k: str(v) for k, v in prior.items()},
         evaluator_sha256=verify_evaluators(split),
-        arrays_sha256={k: paired.sha256(reports / "joint" / f"{k}.npz") for k in LABELS},
+        arrays_sha256={k: paired.sha256(reports / "joint" / f"{k}.npz") for k in labels},
         candidate=candidate, comparisons=comparisons, draws=5000, seed=42,
         unit="image-weighted means, identities resampled jointly",
     )
@@ -395,14 +452,17 @@ def summary(split, images, reports):
     print("PAIRED_CHECKS_OK", split, len(ids), comparisons["v6_best"]["cgan_alpha1"], flush=True)
 
 
-def smoke(images, reports):
+def smoke(images, reports, variant):
     """Check the native generation route against shared-tensor scoring on Pins Val only."""
+    labels = labels_for(variant)
     count = 256
     native = reports / "native"
     torch.cuda.reset_peak_memory_stats()
-    paired.main(["--comparison", "expression-scale", "--split", "val", "--limit", str(count),
-                 "--output-root", str(images), "--report-root", str(reports)])
-    for label in LABELS:
+    paired.main([
+        "--comparison", variant.replace("_", "-"), "--split", "val", "--limit", str(count),
+        "--output-root", str(images), "--report-root", str(reports),
+    ])
+    for label in labels:
         manifests = generate_cgan.generate(argparse.Namespace(
             project_root=None, config=paired.CONFIGS[label.removesuffix("_best")], device="cuda",
             input=None, manifest=None, geometry_root="data/processed/pins/geometry", split="val",
@@ -416,7 +476,7 @@ def smoke(images, reports):
                 native / label / run, images / label / run, [i["input"] for i in m["items"]]
             )
     verify_evaluators("val")
-    config = joint_config("val", images, reports, LABELS[-1])
+    config = joint_config("val", images, reports, labels[-1], variant)
     path = save_config(reports, "joint_smoke", config, "joint_eval")
     joint_report = eval_joint.evaluate(argparse.Namespace(
         config=path, device="cuda", project_root=None, limit=count,
@@ -428,7 +488,7 @@ def smoke(images, reports):
     )
     subset = reports / "smoke_val.csv"
     write_manifest(subset, rows)
-    config = quality_config("val", images, reports)
+    config = quality_config("val", images, reports, variant)
     config["data"]["manifest"] = str(subset)
     config["runs"] = [config["runs"][-1]]
     path = save_config(reports, "quality_smoke", config, "quality_eval")
@@ -437,7 +497,7 @@ def smoke(images, reports):
     ))
     if joint_report["samples"] != count or quality_report["samples"] != count:
         raise ValueError("Reduced evaluation set changed")
-    result = dict(native_parity_images=count * len(LABELS) * len(RUNS),
+    result = dict(native_parity_images=count * len(labels) * len(RUNS),
                   joint_samples=count, quality_samples=count,
                   allocated_gib=torch.cuda.max_memory_allocated() / 2**30,
                   reserved_gib=torch.cuda.max_memory_reserved() / 2**30)
@@ -449,16 +509,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("smoke", "joint", "quality", "summary", "latency"))
     parser.add_argument("--split", choices=("val", "test"), required=True)
+    parser.add_argument("--variant", choices=paired.EXPRESSION_VARIANTS, default=DEFAULT)
     args = parser.parse_args()
+    variant = args.variant
     if args.phase in {"smoke", "latency"} and args.split != "val":
         parser.error("Smoke and latency checks are restricted to Val")
     if args.phase == "smoke":
-        smoke(*locations("val", smoke=True))
+        smoke(*locations("val", smoke=True, variant=variant), variant)
     elif args.phase == "latency":
-        latency(locations("val")[1])
+        latency(locations("val", variant=variant)[1], variant)
     else:
         action = {"joint": joint, "quality": quality, "summary": summary}[args.phase]
-        action(args.split, *locations(args.split))
+        action(args.split, *locations(args.split, variant=variant), variant)
 
 
 if __name__ == "__main__":
