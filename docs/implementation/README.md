@@ -1,6 +1,6 @@
 # 实施文档索引
 
-`main` 保留 v6 best 为 cGAN 主结果。本分支沿用原有几何画布与评测器，记录[表情引导扩容的同图比较](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)。旧文档中的建议属于各阶段的研究背景。
+`codex/m3-plus-v1` 记录独立的 FER+ 投票分布实验。`main` 保留 v6 best 为 cGAN 主结果，沿用原有几何画布与评测器。旧文档中的建议属于各阶段的研究背景。
 
 ## 当前工作入口
 
@@ -11,6 +11,7 @@
 
 ## 实验结果
 
+- [M3+ v1 投票分布预测](results/M3_PLUS_V1_RESULTS.md)记录原始图片核验、40 轮训练、九维校准与恒定基线、少数类、歧义度和同图七分类。另见[评测口径](decisions/M3_PLUS_V1_PROTOCOL.md)和[复现命令](REMOTE_RUNBOOK.md#m3-v1-独立实验)。
 - [cGAN 表情引导扩容](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[路线选择和消融标准](decisions/M2_CGAN_EXPRESSION_SCALE.md)记录 v6、v8 与七组扩容模型在相同 Pins Val 图像和代理下的隐私、五模型表情一致性、AU、Clean-FID 与推理耗时。
 
 - [M3 可靠性与 LivePortrait 表情保持](results/M3_RELIABILITY.md)分开检查 FER 准确率、Pins 原判稳定性、同图跨模型差异和候选损失，附逐类汇总、[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)、[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)和[复测命令](REMOTE_RUNBOOK.md#冻结-m3-可靠性诊断)。

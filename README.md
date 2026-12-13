@@ -4,7 +4,9 @@
 
 当前状态见 [`STATUS.md`](docs/implementation/STATUS.md)，配置、权重和报告对应关系见
 [模型与评测索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md)。
-`main` 保留 **v6 best（epoch 21）** 为 cGAN 主结果。本分支 `codex/m2-cgan-expression-scale` 从 v8 的遮挡式生成器出发，增加解码深度、表情条件和独立身份约束。见[路线选择](docs/implementation/decisions/M2_CGAN_EXPRESSION_SCALE.md)、[配对实验结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)和[实施文档索引](docs/implementation/README.md)。
+本分支 `codex/m3-plus-v1` 新增独立的 [M3+ v1 投票分布实验](docs/implementation/results/M3_PLUS_V1_RESULTS.md)。在排除重复泄漏的 6,584 张 FER Test 上，九维软交叉熵为 **0.9277**，训练均值基线为 1.7994。同图七分类准确率为 59.08%，低于原 R34 的 68.12%。M2 仍使用冻结的原 M3。
+
+`main` 保留 **v6 best（epoch 21）** 为 cGAN 主结果。`codex/m2-cgan-expression-scale` 从 v8 的遮挡式生成器出发，增加解码深度、表情条件和独立身份约束。见[路线选择](docs/implementation/decisions/M2_CGAN_EXPRESSION_SCALE.md)、[配对实验结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)和[实施文档索引](docs/implementation/README.md)。
 
 ## 当前里程碑
 
@@ -158,7 +160,7 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 
 生成和评测只读已训练权重。两个 cGAN CLI 的历史默认配置仍为 v3，复现下列模型时均须显式选择 YAML。运行环境需具备算力机上对应的权重、代理校准和几何缓存。
 
-### 本分支的表情引导扩容
+### cGAN 表情引导扩容
 
 以下命令以 AU 权重对照为例，在新目录生成一批 Pins Val 的三档成品。只需这一组的权重和依赖。切换到其他扩容实验时，按[模型索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md#cgan-实验登记)替换 `model` 的值。各组参数、取舍和完整评测见[配对结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[运行手册](docs/implementation/REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
 

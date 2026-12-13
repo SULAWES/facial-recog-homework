@@ -45,6 +45,47 @@ data/processed/
 └── pins/{splits.csv,geometry/}
 ```
 
+## M3+ v1 独立实验
+
+先导出本页开头的数据盘环境变量，安装项目的 `data`、`eval`、`dev` 依赖。在全新实验目录复现时，保留原 FER JPEG、`splits.csv` 及冻结 M3 归档，将[两份指定 CSV](decisions/M3_PLUS_V1_PROTOCOL.md#数据来源与行序)放到 `data/raw/ferplus/`。不要重建划分。审计、训练和评测入口会拒绝覆盖各自的已有产物。
+
+```bash
+export PATH="/root/miniconda3/bin:$PATH"
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 MPLBACKEND=Agg
+git status -sb
+git rev-parse HEAD
+python -m scripts.preprocess.audit_ferplus
+python -m ruff check src tests scripts
+python -m pytest -q tests/test_ferplus.py tests/test_ferplus_eval.py tests/test_config.py
+python -m pytest -q
+mkdir -p outputs/logs
+set -C
+python -u -m scripts.train.m3_plus smoke --workers 4 >outputs/logs/m3_plus_v1_smoke.log 2>&1
+```
+
+核对 `outputs/reports/fer/m3_plus_v1/audit/audit.json` 已通过，Train / Val / Test 为 25,435 / 2,645 / 6,584，跨集合重复为零。检查 `smoke.json` 和冒烟日志中 batch 128 的有效更新。下一步从 ImageNet 初始化，使用干净工作树并记录提交。固定配置在 [m3_plus_v1.yaml](../../configs/fer/m3_plus_v1.yaml)。
+
+```bash
+screen -dmS m3_plus_v1 bash -c '
+  set -C
+  python -u -m scripts.train.m3_plus train --workers 4 >outputs/logs/m3_plus_v1.log 2>&1
+  code=$?
+  echo "$code" >outputs/logs/m3_plus_v1.exit
+  exit "$code"
+'
+```
+
+等训练退出后再核对 40 轮记录和两份 checkpoint。已有训练产物可单独运行 `verify`。评测只读使用 `outputs/reports/val/m3_external_v2/predictions/fer_test.npz` 及 `outputs/reports/fer/` 下两个原 M3 的 Test JSON。
+
+```bash
+test "$(cat outputs/logs/m3_plus_v1.exit)" = 0 &&
+  python -m scripts.train.m3_plus verify &&
+  python -u -m scripts.eval.m3_plus --workers 4 &&
+  python -m scripts.eval.m3_plus_by_label
+```
+
+审计、训练核验和逐图评测均在 `outputs/reports/fer/m3_plus_v1/`。最后一步只读取已有的预测，生成按原硬标签分组的 `by_label.json`。正式权重在 `checkpoints/fer/m3_plus_v1/`，冒烟目录另加 `_smoke`。该流程不调用 M2，也不修改联合评测配置。见[独立结果](results/M3_PLUS_V1_RESULTS.md)。
+
 ## cGAN 表情引导扩容
 
 先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance`、`expression_fidelity`、`expression_privacy`、`expression_glint`、`expression_adversarial` 和 `expression_contour`。后续组的配对区间需要之前各组保存的 Val 逐图预测。

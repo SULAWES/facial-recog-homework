@@ -8,6 +8,7 @@
 
 | 工作项 | 状态 | 当前结论 |
 |---|---|---|
+| M3+ v1 投票分布 | 独立训练 40 轮，best 第 15 轮，已完成 Test | 6,584 张上软交叉熵 0.9277，训练均值 1.7994。Contempt / Unknown 的 MSE 比基线低 16.83% / 20.96%。七分类 Accuracy 59.08%、Macro-F1 49.77%，低于原 M3，未用于 M2。[数据与结论](results/M3_PLUS_V1_RESULTS.md) |
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
 | M2 cGAN 表情引导扩容 | 七组 40 轮训练和三档 Pins Val 已完成，未跑 Test | AU 权重组强档 ECR 比 v6 高 7.07 个百分点、TAR 低 4.15 个百分点，但 FID 上升。眼口纹理消融组五套 ECR 均提升，主 ECR 54.34%，TAR 16.13%，FID 45.235。其 TAR 比首组高 2.15 个百分点，略超容限。保留 v6 主结果。[七组对照](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照) |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
@@ -46,6 +47,7 @@
 | Pins | 12,327 | 2,616 | 2,591 | 17,469/17,534；65 张未检出 |
 | CelebA-HQ | 27,000 | — | 3,000 | 29,929/30,000；71 张未检出 |
 | FER-2013 | 25,838 | 2,871 | 7,178 | 不适用 |
+| M3+ v1 独立子集 | 25,435 | 2,645 | 6,584 | [NF 过滤、对齐与隔离](decisions/M3_PLUS_V1_PROTOCOL.md) |
 
 Pins 的 Test 中有 2,585 张具备几何缓存、6 张缺失；Val 中有 2,604 张具备缓存、12 张缺失。正式联合比较应让所有匿名化方法使用同一集合的共同子集；不能让不同方法各自跳过不同样本。CelebA-HQ 的 26,941 张几何有效 Train 内部固定分为 25,441 张训练和 1,500 张 Val，不能与 Pins Val 混用。
 
@@ -251,7 +253,9 @@ outputs/reports/joint/m2_core0_scratch_v1.png
 
 外部 M3 协议已在 Pins Val 固定并验收。五套共用 2,604 张、105 个身份和 62,496 张已有 PNG，M1 完整隐私记录逐组相同。下一项优先工作是核实人工标签集的访问与重叠、校准各类判断，并盲评匿名后表情。三套外部模型均接触过 AffectNet；Pins Test 的扩展待决定。[数据与实验方案](reference/M3_EXTERNAL_DATASETS.md)
 
-下列历史实验的限制与建议对应各自训练版本。v6 与结构/RGB best/last 见[完整 Val 结果](results/M2_CGAN_VAL_RESULTS.md)，本分支的新实验按[表情引导与扩容方案](decisions/M2_CGAN_EXPRESSION_SCALE.md)单独评测。
+M3+ 在 FER+ 上能区分投票分歧，但高共识组的预测仍偏分散，原标签 Fear 的召回只有 5.93%。当前缺乏跨域人类投票参照，保留现有联合评测器，不将分布结果外推到 Pins。
+
+下列历史实验的限制与建议对应各自训练版本。v6 与结构/RGB best/last 见[完整 Val 结果](results/M2_CGAN_VAL_RESULTS.md)，cGAN 扩容按[表情引导与扩容方案](decisions/M2_CGAN_EXPRESSION_SCALE.md)单独评测。
 
 v4 AU 已完成训练与三点验收，结论为 AU 一致性改善伴随隐私代价；保留 v3 对照，不宣称整体替代。权重 8 未经消融，后续权重/多种子与等隐私水平比较应使用验证集；质量评测和稠密扫描仍未补跑。可微裁剪采用零填充与双线性近似，并非官方 PIL 预处理的逐像素复现。
 
