@@ -22,7 +22,7 @@ GLINT_WEIGHTS = "5f631718e783448b41631e15073bdc622eaeef56509bbad4e5085f23bd32db8
 
 def guidance_contract(settings: dict[str, Any]) -> dict[str, Any]:
     """Asset locations may move. Asset digests, input units and objectives may not."""
-    return {
+    contract = {
         "vit_config": VIT_CONFIG,
         "vit_weights": VIT_WEIGHTS,
         "vit_input": "locked_rgb_box_bilinear256_aa224_minus_one_to_one",
@@ -37,6 +37,9 @@ def guidance_contract(settings: dict[str, Any]) -> dict[str, Any]:
         "recovery": "one_minus_cosine_at_zero_batchmean",
         **{k: float(v) for k, v in settings.items() if k not in {"glint_root", "vit_dir"}},
     }
+    if "eye_mouth_weight" in settings:
+        contract["eye_mouth"] = "luma_dog1_7_3sigma_inner_square6_energy_ratio_1pct_region_mean"
+    return contract
 
 
 def _checked(path: Path, expected: str) -> Path:
@@ -105,6 +108,50 @@ def glint_input(canvas: Tensor, theta: Tensor) -> Tensor:
         return 2 * face - 1
 
 
+def _gaussian(y: Tensor, sigma: int) -> Tensor:
+    """Separable filter with symmetric support out to three standard deviations."""
+    r = 3 * sigma
+    axis = torch.arange(-r, r + 1, device=y.device, dtype=y.dtype)
+    kernel = (-0.5 * (axis / sigma).square()).softmax(0).reshape(1, 1, 1, -1)
+    row = F.conv2d(F.pad(y, (r, r, 0, 0), mode="reflect"), kernel)
+    return F.conv2d(F.pad(row, (0, 0, r, r), mode="reflect"), kernel.transpose(-2, -1))
+
+
+def _luma_band(rgb: Tensor) -> Tensor:
+    x = rgb.float()
+    y = 0.299 * x[:, 0:1] + 0.587 * x[:, 1:2] + 0.114 * x[:, 2:3]
+    return _gaussian(y, 1) - _gaussian(y, 7)
+
+
+def eye_mouth_loss(final: Tensor, original: Tensor, organs: Tensor, mask: Tensor) -> Tensor:
+    """Energy-normalized band error per region, then per image. Only for supervision.
+
+    The cached canvas maps are ordered brow, eyes, mouth. Expand the latter two
+    by six pixels, clipping support to the hard inner face. Empty regions are
+    skipped. An image with neither region contributes zero to the batch mean.
+    """
+    if (
+        final.ndim != 4 or final.shape[1:] != (3, 256, 256)
+        or original.shape != final.shape or organs.shape != final.shape
+        or mask.shape != final[:, :1].shape
+    ):
+        raise ValueError("Expected matching 256px RGB canvases, organ maps and inner-face mask")
+    with torch.amp.autocast(device_type=final.device.type, enabled=False):
+        prediction = _luma_band(final)
+        with torch.no_grad():
+            target = _luma_band(original)
+            regions = (organs[:, 1:] > 0).float()
+            horizontal = F.max_pool2d(regions, (1, 13), 1, (0, 6))
+            weights = F.max_pool2d(horizontal, (13, 1), 1, (6, 0)) * mask.float()
+            area = weights.sum((2, 3))
+        error = (weights * (prediction - target).square()).sum((2, 3))
+        energy = (weights * (prediction.square() + target.square())).sum((2, 3))
+        # Stabilize flat regions with 1% of full-range luminance in RMS units.
+        ratios = error / (energy + 0.01**2 * area).clamp_min(1e-8)
+        count = (area > 0).sum(1).clamp_min(1)
+        return (ratios.sum(1) / count).mean()
+
+
 class ExpressionGuidance(nn.Module):
     """One detached source pass per batch. The final composite keeps image gradients."""
 
@@ -156,7 +203,13 @@ class ExpressionGuidance(nn.Module):
             + self.settings["privacy_weight"] * privacy
             + self.settings["recovery_weight"] * recovery
         )
+        extra = {}
+        if "eye_mouth_weight" in self.settings:
+            error = eye_mouth_loss(final, batch["image"], batch["organs"], batch["mask"])
+            weighted = weighted + self.settings["eye_mouth_weight"] * error
+            extra["eye_mouth"] = error
         return {
+            **extra,
             "guidance_weighted": weighted,
             "emotion_kl": distillation,
             "emotion_agreement": (logits.argmax(1) == target.argmax(1)).float().mean(),

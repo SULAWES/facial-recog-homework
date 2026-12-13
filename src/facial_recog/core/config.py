@@ -612,17 +612,16 @@ def _positive_integer(value: object, context: str, *, allow_zero: bool = False) 
 
 
 def _validate_expression_guidance(config: dict[str, Any]) -> None:
-    guidance = _exact_keys(
-        config.get("guidance"),
-        {"vit_dir", "glint_root", "temperature", "distillation_weight", "privacy_weight",
-         "recovery_weight", "privacy_margin", "privacy_power"},
-        "cgan.guidance",
-    )
+    guidance = _mapping(config.get("guidance"), "cgan.guidance")
+    positive = {"temperature", "distillation_weight", "privacy_weight", "recovery_weight",
+                "privacy_power"}
+    if "eye_mouth_weight" in guidance:
+        positive.add("eye_mouth_weight")
+    _exact_keys(guidance, positive | {"vit_dir", "glint_root", "privacy_margin"}, "cgan.guidance")
     for key in ("vit_dir", "glint_root"):
         if not isinstance(guidance[key], str) or not guidance[key].strip():
             raise ValueError(f"cgan.guidance.{key} must be a non-empty path")
-    for key in ("temperature", "distillation_weight", "privacy_weight", "recovery_weight",
-                "privacy_power"):
+    for key in positive:
         value = _positive(guidance[key], f"cgan.guidance.{key}")
         if not math.isfinite(value):
             raise ValueError(f"cgan.guidance.{key} must be finite")

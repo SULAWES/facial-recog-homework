@@ -160,7 +160,7 @@ class AnonymizationDataset(Dataset[dict[str, Tensor | str]]):
         regions = au_region_maps(geometry) if self.include_au_regions else None
         if self.include_expression_guidance:
             # Preserve the dilated contour for the per-pixel Sobel loss. The three
-            # undilated subpixel maps are additional generator inputs only.
+            # undilated maps drive the generator and optional eye/mouth supervision.
             organs = organ_condition(geometry, self.canvas_size)
             box = clip_box(source_to_canvas_box(geometry.face_box, geometry), self.canvas_size)
         five_points = source_to_canvas_points(geometry.five_points, geometry)

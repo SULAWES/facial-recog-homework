@@ -2,6 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 import torch
@@ -20,6 +21,7 @@ from facial_recog.models.anonymizer.cgan import ConditionalUNetGenerator
 from facial_recog.models.anonymizer.guidance import (
     ExpressionGuidance,
     build_guidance,
+    eye_mouth_loss,
     locked_rgb_crop,
 )
 from facial_recog.models.anonymizer.protocol import (
@@ -67,6 +69,8 @@ def sample():
 
 
 @pytest.mark.parametrize(("key", "value"), [
+    ("eye_mouth_weight", -1), ("eye_mouth_weight", 0), ("eye_mouth_weight", True),
+    ("eye_mouth_weight", float("inf")), ("eye_mouth_weight", float("nan")),
     ("temperature", 0), ("privacy_power", -1), ("privacy_margin", 1),
     ("privacy_margin", float("nan")), ("privacy_margin", True),
     ("recovery_weight", 0), ("distillation_weight", float("inf")),
@@ -211,9 +215,12 @@ def test_masked_rgb_and_distinct_guidance_inputs():
         render_cgan(generator, batch, condition, align_color=False, au_condition=au)
 
 
-def test_train_val_resume_and_native_contract(tmp_path):
+@pytest.mark.parametrize("use_band", [False, True])
+def test_train_val_resume_and_native_contract(tmp_path, use_band):
     config = settings()
     cfg = config["guidance"]
+    if use_band:
+        cfg["eye_mouth_weight"] = 2.5
     config["model"]["generator_base_channels"] = 4
     assert build_cgan_generator(config).expression_scale
     aux = ExpressionGuidance(cfg, FakeViT(), FakeGlint())
@@ -225,6 +232,15 @@ def test_train_val_resume_and_native_contract(tmp_path):
     loader = DataLoader([sample(), sample()], batch_size=2)
     train = trainer.run_train_epoch(loader)
     assert train["guidance_weighted"] > 0
+    assert ("eye_mouth" in train) == use_band
+    if use_band:
+        assert 0 < train["eye_mouth"] < 2
+        assert trainer.conditioning["guidance"]["eye_mouth_weight"] == 2.5
+        assert "eye_mouth" in trainer.conditioning["guidance"]
+        assert train["guidance_weighted"] == pytest.approx(
+            2.5 * train["eye_mouth"] + 1.5 * train["emotion_kl"]
+            + 8 * train["glint_push"] + 2 * train["glint_recovery"]
+        )
     assert train["total"] == pytest.approx(train["non_adv_total"] + train["adversarial"])
     aux.vit.seen.clear()
     val = trainer.run_validation(loader)
@@ -232,9 +248,65 @@ def test_train_val_resume_and_native_contract(tmp_path):
     assert val["by_alpha"]["0.0"]["glint_push"] == 0
     assert val["by_alpha"]["0.5"]["glint_recovery"] == 0
     assert val["by_alpha"]["1.0"]["glint_recovery"] == 0
+    for metrics in val["by_alpha"].values():
+        assert ("eye_mouth" in metrics) == use_band
     trainer.save_preview(loader, 1)
     checkpoint = tmp_path / "state.pt"
     torch.save(trainer._checkpoint_state(1, {}), checkpoint)
-    other = ExpressionGuidance({**cfg, "privacy_margin": 0.1}, FakeViT(), FakeGlint())
+    trainer_for_test(tmp_path, guidance=aux, **opts).resume(checkpoint)
+    override = {"eye_mouth_weight": 1.0} if use_band else {"privacy_margin": 0.1}
+    other = ExpressionGuidance({**cfg, **override}, FakeViT(), FakeGlint())
     with pytest.raises(ValueError, match="conditioning"):
         trainer_for_test(tmp_path, guidance=other, **opts).resume(checkpoint)
+
+
+def test_eye_mouth_matches_independent_filters_and_per_image_reduction():
+    def band(rgb):
+        x = rgb.detach().permute(1, 2, 0).numpy()
+        y = cv2.cvtColor(x, cv2.COLOR_RGB2GRAY)
+        return cv2.GaussianBlur(y, (7, 7), 1.0) - cv2.GaussianBlur(y, (43, 43), 7.0)
+
+    rng = torch.Generator().manual_seed(42)
+    source = torch.rand(3, 3, 256, 256, generator=rng, requires_grad=True)
+    result = torch.rand(3, 3, 256, 256, generator=rng, requires_grad=True)
+    organs = torch.zeros_like(source)
+    organs[:, 0] = 1  # brows alone must never activate this objective
+    organs[:2, 1, 110, 63:184] = 0.05
+    organs[:2, 2, 170, 77:129] = 1
+    mask = torch.ones_like(source[:, :1])
+    mask[1, :, 150:] = 0
+    scores = []
+    for i in range(len(source)):
+        a, b = band(result[i]), band(source[i])
+        regional = []
+        for plane in organs[i, 1:]:
+            support = cv2.dilate(plane.numpy(), np.ones((13, 13), np.uint8)) > 0
+            support &= mask[i, 0].numpy() > 0
+            if support.any():
+                error = np.mean((a[support] - b[support]) ** 2)
+                energy = np.mean(a[support] ** 2 + b[support] ** 2)
+                regional.append(error / (energy + 0.01**2))
+        scores.append(np.mean(regional) if regional else 0)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        value = eye_mouth_loss(result, source, organs, mask)
+    assert value.dtype == torch.float32
+    assert value.item() == pytest.approx(np.mean(scores), abs=2e-6)
+    value.backward()
+    assert source.grad is None and torch.isfinite(result.grad).all()
+    assert all(row.abs().sum() > 0 for row in result.grad[:2])
+    assert result.grad[2].count_nonzero() == 0
+    assert eye_mouth_loss(result, result, organs, mask).item() == 0
+
+
+def test_eye_mouth_ignores_missing_regions_and_rejects_broadcast_shapes():
+    original = torch.zeros(2, 3, 256, 256)
+    result = torch.ones_like(original, requires_grad=True)
+    organs = torch.ones_like(original)
+    mask = torch.zeros_like(original[:, :1])
+    value = eye_mouth_loss(result, original, organs, mask)
+    value.backward()
+    assert value.item() == 0 and result.grad.count_nonzero() == 0
+    with pytest.raises(ValueError, match="256px"):
+        eye_mouth_loss(result, original, organs[:1], mask)
+    with pytest.raises(ValueError, match="256px"):
+        eye_mouth_loss(result, original, organs, mask[:, 0])
