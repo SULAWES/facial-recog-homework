@@ -81,11 +81,12 @@ assets=/root/autodl-tmp/m3_external_assets
 PYTHONPATH="$PWD/src:$PWD:$assets/vendor_v2:$assets/timm0916" \
   OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   python -u -m scripts.eval.external.cgan_expression_scale --split "$split" --variant "$variant"
+python -m scripts.eval.external.cgan_expression_scale --split "$split" --variant "$variant" --diagnostics-only
 python -u -m scripts.eval.cgan_expression_scale quality --split "$split" --variant "$variant"
 python -u -m scripts.eval.cgan_expression_scale latency --split val --variant "$variant"
 ```
 
-验收 Val 并固定候选后，仅对该候选将 `split=val` 改为 `split=test`，执行至 `quality`。Test 无需重复 smoke 和计时。每一步只运行一次。验证结果保存在 `outputs/reports/validation/cgan_${variant}_paired_val/`，Test 目录去掉末尾 `_val`。同名匿名图目录使用 `outputs/anonymized_` 前缀。报告中 `comparison.json` 为配对差及区间，`external/comparison.json` 为跨表情评测器复核，`quality/results.json` 包含 Clean-FID 与单独再检测结果。生成 manifest 的计时只涵盖 G 和融合，主计时取 `latency/`。
+验收 Val 并固定候选后，仅对该候选将 `split=val` 改为 `split=test`，执行至 `quality`。Test 无需重复 smoke 和计时。每一步只运行一次。验证结果保存在 `outputs/reports/validation/cgan_${variant}_paired_val/`，Test 目录去掉末尾 `_val`。同名匿名图目录使用 `outputs/anonymized_` 前缀。报告中 `comparison.json` 为配对差及区间，`external/comparison.json` 为跨表情评测器复核，`external/strong_diagnostics.json` 仅用已归档的预测核对强档交集和各身份差异，`quality/results.json` 包含 Clean-FID 与单独再检测结果。生成 manifest 的计时只涵盖 G 和融合，主计时取 `latency/`。
 
 固定最终模型后，以下命令只在 Val 补充 11 档曲线，另开 `cgan_${variant}_curve_val` 目录。三档选模合同保持不变。脚本先以 256 张原生生成核对扩展档位，完整评测时再核对 0、0.5、1 三档的 PNG 和逐图预测。报告单列十一点评测的单调率和满足 v6 双重身份上限的最小正 alpha。
 

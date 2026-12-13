@@ -88,6 +88,8 @@ Val 前 384 张，同一 RTX 4080 SUPER，α=1。单位为毫秒/图。计算包
 
 强档非中性 ECR 为 57.89%，相对 v6 +0.23 个百分点 [−1.96, +2.58]。悲伤和厌恶分别保留 108/372、7/45。中性命中 438/875，贡献总净增 184 张中的 180 张。AU25 误差降到 0.0562。POSTER++ 对惊讶的预测从首组的 714 张降到 390 张，仍明显高于原图的 137 张。
 
+相对 v6，强档身份 Top-5 从 17.47% 降至 14.44%，源余弦从 0.20889 降至 0.18283。scratch 的平均 JS 散度由 0.08542 降至 0.06528，预测分布熵从 1.575 降到 1.544，7 个类别的占比仍均超过 1%。原图置信度至少 0.70 的 272 张上 ECR 提高到 89.34%，覆盖率 10.45%。0.80 门槛仅覆盖 12 张。
+
 | 强档评测器 | ECR % | 相对 v6 差及区间（百分点） | Macro % | 相对 v6 差及区间（百分点） |
 |---|---:|---:|---:|---:|
 | scratch | 55.26 | +7.07 [+5.17, +9.01] | 35.76 | +4.90 [+1.56, +8.55] |
@@ -105,4 +107,4 @@ Val 前 384 张，同一 RTX 4080 SUPER，α=1。单位为毫秒/图。计算包
 - 训练日志 `outputs/logs/m2_cgan_<variant>.log`，启动参数与退出状态 `outputs/reports/validation/cgan_<variant>_training/`。
 - 训练历史及权重 `checkpoints/anonymizer/cgan_<variant>/{history.json,best.pt,last.pt}`。
 - Pins Val 成品 `outputs/anonymized_cgan_<variant>_paired_val/`，报告根目录 `outputs/reports/validation/cgan_<variant>_paired_val/`。
-- 报告中的 `training_completion.json` 记录两份权重的摘要和哈希。`comparison.json`、`joint/`、`pins_au_comparison.json` 分别记录配对差、联合评测、逐 AU 结果。`external/comparison.json`、`quality/results.json`、`latency/` 分别记录交叉复核、质量和计时。
+- 报告中的 `training_completion.json` 记录两份权重的摘要和哈希。`comparison.json`、`joint/`、`pins_au_comparison.json` 分别记录配对差、联合评测、逐 AU 结果。`external/comparison.json`、`external/strong_diagnostics.json`、`quality/results.json`、`latency/` 分别记录交叉复核、强档同图交集、质量和计时。
