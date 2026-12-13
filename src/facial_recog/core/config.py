@@ -11,6 +11,7 @@ RuntimeConfigKind = Literal[
     "data",
     "face_id",
     "fer",
+    "ferplus",
     "baseline",
     "face_geometry",
     "joint_eval",
@@ -185,6 +186,75 @@ def _validate_face_id(config: dict[str, Any]) -> None:
     )
     if freeze_epochs > int(config["epochs"]):
         raise ValueError("face_id.fine_tuning.freeze_backbone_epochs exceeds epochs")
+
+
+def _validate_ferplus(config: dict[str, Any]) -> None:
+    """M3+ v1 has one fixed architecture, objective and training schedule."""
+    _exact_keys(
+        config,
+        {
+            "experiment", "seed", "precision", "model", "loss", "optimizer", "scheduler",
+            "epochs", "batch_size", "augmentation", "preprocessing",
+        },
+        "ferplus config",
+    )
+    if config["experiment"] != "M3+ v1" or config["precision"] != "fp16":
+        raise ValueError("ferplus requires M3+ v1 with fp16 precision")
+    if type(config["epochs"]) is not int or config["epochs"] != 40:
+        raise ValueError("ferplus.epochs must be 40")
+    if type(config["seed"]) is not int or not 0 <= config["seed"] < 2**32:
+        raise ValueError("Invalid ferplus.seed")
+    if type(config["batch_size"]) is not int or config["batch_size"] <= 0:
+        raise ValueError("Invalid ferplus.batch_size")
+    model = _exact_keys(
+        config["model"],
+        {"architecture", "depth", "in_channels", "num_classes", "input_size", "weights", "dropout"},
+        "ferplus.model",
+    )
+    if (
+        model["architecture"] != "torchvision_resnet34"
+        or model["weights"] != "imagenet1k_v1"
+        or _size_pair(model["input_size"], "ferplus.model.input_size") != (112, 112)
+        or any(
+            type(model[key]) is not int or model[key] != value
+            for key, value in (("depth", 34), ("in_channels", 1), ("num_classes", 9))
+        )
+    ):
+        raise ValueError("ferplus.model requires ImageNet R34, 1x112x112 input and 9 outputs")
+    if config["loss"] != {"name": "soft_target_cross_entropy"}:
+        raise ValueError("ferplus.loss requires unweighted, unsmoothed soft-target CE")
+    if config["scheduler"] != {"name": "cosine"}:
+        raise ValueError("ferplus.scheduler must be cosine")
+    opt = _exact_keys(
+        config["optimizer"], {"name", "backbone_lr", "head_lr", "weight_decay"},
+        "ferplus.optimizer",
+    )
+    if opt["name"] != "adamw":
+        raise ValueError("ferplus.optimizer must be adamw")
+    aug = _exact_keys(
+        config["augmentation"],
+        {"horizontal_flip_probability", "random_erasing_probability", "translation_ratio"},
+        "ferplus.augmentation",
+    )
+    pre = _exact_keys(
+        config["preprocessing"], {"clahe_clip_limit", "clahe_tile_grid_size"},
+        "ferplus.preprocessing",
+    )
+    _size_pair(pre["clahe_tile_grid_size"], "ferplus.preprocessing.clahe_tile_grid_size")
+    for key, value in {
+        "dropout": model["dropout"], **aug, "backbone_lr": opt["backbone_lr"],
+        "head_lr": opt["head_lr"], "weight_decay": opt["weight_decay"],
+        "clahe_clip_limit": pre["clahe_clip_limit"],
+    }.items():
+        allow_zero = key in aug or key in ("weight_decay", "dropout")
+        number = _positive(value, f"ferplus.{key}", allow_zero=allow_zero)
+        if (
+            not math.isfinite(number)
+            or (key == "dropout" and number >= 1)
+            or (key == "translation_ratio" and number >= 0.5)
+            or (key in aug and number > 1)
+        ):
+            raise ValueError(f"Invalid ferplus.{key}")
 
 
 def _validate_fer(config: dict[str, Any]) -> None:
@@ -1214,6 +1284,7 @@ _VALIDATORS = {
     "data": _validate_data,
     "face_id": _validate_face_id,
     "fer": _validate_fer,
+    "ferplus": _validate_ferplus,
     "baseline": _validate_baseline,
     "face_geometry": _validate_face_geometry,
     "joint_eval": _validate_joint_eval,
