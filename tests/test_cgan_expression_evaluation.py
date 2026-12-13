@@ -18,6 +18,25 @@ def configs():
 
 
 @pytest.mark.parametrize("section,key,value", [
+    ("losses", "au_weight", 8.0),
+    ("training", "epochs", 20),
+    ("guidance", "privacy_weight", 4.0),
+    ("output", "inference_root", "outputs/anonymized_cgan_expression_scale"),
+])
+def test_au_balance_changes_only_one_hyperparameter(section, key, value):
+    models = configs()
+    first = models.pop("expression_scale")
+    candidate = load_runtime_config(paired.CONFIGS["expression_balance"], "cgan")
+    models["expression_balance"] = candidate
+    paired.verify_training_setup(models)
+    assert first["losses"]["au_weight"] == 8.0 and candidate["losses"]["au_weight"] == 24.0
+    assert paired.model_contract(first) == paired.model_contract(candidate)
+    candidate[section][key] = value
+    with pytest.raises(ValueError, match="AU weight ablation"):
+        paired.verify_training_setup(models)
+
+
+@pytest.mark.parametrize("section,key,value", [
     ("training", "epochs", 30),
     ("training", "batch_size", 32),
     ("model", "generator_base_channels", 48),

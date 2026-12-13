@@ -55,7 +55,10 @@ CONFIGS = {
     "gated_skips": "configs/anonymizer/cgan_full_rgb_gated_skips.yaml",
     "structure_rgb": "configs/anonymizer/cgan_structure_rgb_bottleneck.yaml",
     "expression_scale": "configs/anonymizer/cgan_expression_scale.yaml",
+    "expression_balance": "configs/anonymizer/cgan_expression_balance.yaml",
 }
+EXPRESSION_VARIANTS = ("expression_scale", "expression_balance")
+EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
 
 
 def sha256(path: Path) -> str:
@@ -88,9 +91,33 @@ def model_contract(config):
     return configured_contract(config)
 
 
+def verify_balance(reference, candidate):
+    """Only the AU coefficient may change between the two fresh training runs."""
+    require(reference["losses"]["au_weight"] == 8.0, "Original AU weight changed")
+    expected = {
+        **reference,
+        "experiment": "M2-Core-1-cGAN-expression-balance",
+        "losses": {**reference["losses"], "au_weight": 24.0},
+        "output": {
+            **reference["output"],
+            "checkpoint_dir": "checkpoints/anonymizer/cgan_expression_balance",
+            "inference_root": "outputs/anonymized_cgan_expression_balance",
+        },
+    }
+    require(candidate == expected, "Unexpected change in the AU weight ablation")
+
+
 def verify_training_setup(configs):
-    if "expression_scale" in configs:
-        base, candidate = configs["v8"], configs["expression_scale"]
+    for variant in EXPRESSION_VARIANTS:
+        if variant not in configs:
+            continue
+        base, candidate = configs["v8"], configs[variant]
+        if variant == "expression_balance":
+            reference = load_runtime_config(
+                Path(__file__).resolve().parents[2] / CONFIGS["expression_scale"], "cgan"
+            )
+            verify_balance(reference, candidate)
+            base = {**base, "losses": {**base["losses"], "au_weight": 24.0}}
         require(candidate.keys() == base.keys() | {"guidance"}, "Expression fields differ")
         for key in base.keys() - {"experiment", "model", "training", "output"}:
             require(base[key] == candidate[key], f"Expression comparison differs: {key}")
@@ -398,7 +425,7 @@ def audit(root, configs, teacher, report_root):
             "checkpoints": checkpoints,
         }
         if version in {"v6", "v7", "v8", "full_rgb", "gated_skips", "structure_rgb",
-                       "expression_scale"}:
+                       *EXPRESSION_VARIANTS}:
             run_name = {
                 "full_rgb": "full_rgb_input", "gated_skips": "full_rgb_gated_skips",
                 "structure_rgb": "structure_rgb_bottleneck",
@@ -452,6 +479,7 @@ def au_comparisons(arrays, runs, alphas):
 @torch.inference_mode()
 def generate(args, root, configs, teacher, audit_report, runs):
     config = next(iter(configs.values()))
+    guided = next((c for c in configs.values() if "guidance" in c), {})
     for settings in configs.values():
         for key in ("aux_identity", "aux_au", "composition", "precision"):
             require(settings[key] == config[key], f"Unpaired setting: {key}")
@@ -479,7 +507,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
         contour_dilation=composition["contour_dilation"],
         include_au_geometry=True,
         include_au_regions=any(uses_spatial_au(settings) for settings in configs.values()),
-        include_expression_guidance="expression_scale" in configs,
+        include_expression_guidance=bool(guided),
         missing_geometry="skip",
         limit=args.limit,
     )
@@ -498,7 +526,7 @@ def generate(args, root, configs, teacher, audit_report, runs):
     )
     encoder = AuxiliaryFaceEncoder(pretrained=aux["weights"], input_size=aux["input_size"][0])
     encoder = encoder.to(device).eval()
-    guidance = build_guidance(configs.get("expression_scale", {}), root, device, training=False)
+    guidance = build_guidance(guided, root, device, training=False)
     calibration_path = root / aux["calibration_path"]
     calibration = _load_calibration(calibration_path)
     prototypes = calibration["prototypes"].to(device)
@@ -701,7 +729,7 @@ def main(argv=None):
         "--comparison",
         choices=(
             "v4-v5", "v5-best-last", "v5-v6", "v6-v7", "v6-v8", "full-rgb-input", "gated-skips",
-            "structure-rgb", "expression-scale",
+            "structure-rgb", *EXPRESSION_COMPARISONS,
         ),
         default="v4-v5",
     )
@@ -714,12 +742,13 @@ def main(argv=None):
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--audit-only", action="store_true")
     args = parser.parse_args(argv)
-    if args.comparison == "expression-scale" and args.split is None:
-        parser.error("--split is required for expression-scale")
+    if args.comparison in EXPRESSION_COMPARISONS and args.split is None:
+        parser.error("--split is required for expression comparisons")
     args.split = args.split or "test"
-    if args.comparison == "expression-scale":
-        runs = {f"{v}_best": (v, "best") for v in ("v6", "v8", "expression_scale")}
-        directory = "cgan_expression_scale_paired"
+    if args.comparison in EXPRESSION_COMPARISONS:
+        variant = EXPRESSION_COMPARISONS[args.comparison]
+        runs = {f"{v}_best": (v, "best") for v in ("v6", "v8", variant)}
+        directory = f"cgan_{variant}_paired"
     elif args.comparison == "structure-rgb":
         runs = {
             f"{version}_{name}": (version, name)
@@ -758,7 +787,7 @@ def main(argv=None):
     args.output_root = args.output_root or f"outputs/anonymized_{directory}"
     args.report_root = args.report_root or f"outputs/reports/validation/{directory}"
     root = Path(args.project_root).resolve()
-    if args.comparison == "expression-scale":
+    if args.comparison in EXPRESSION_COMPARISONS:
         require(not (root / args.report_root).exists(), "Expression report already exists")
         require(not (root / args.output_root).exists(), "Expression output already exists")
     torch.set_num_threads(8)
