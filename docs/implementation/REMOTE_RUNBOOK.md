@@ -4,7 +4,7 @@
 
 - SSH：`ssh -F ~/.ssh/config autodl-face-homework-4080s`；旧 `autodl-face-homework` 别名保留
 - 原项目及历史归档位于 `/root/autodl-tmp/facial-recog-homework`。
-- M2-cGAN 开发在 `/root/autodl-tmp/facial-M2-cGAN`，详见[工作树约定](../../AGENTS.md#git-worktree-与源码隔离)。
+- M2-cGAN 开发在 `/root/autodl-tmp/facial-m2-cGAN`，详见[工作树约定](../../AGENTS.md#git-worktree-与源码隔离)。
 - Python：`/root/miniconda3/bin/python`，当前已验证版本 3.12.3
 - 当前 GPU：RTX 4080 SUPER，驱动报告显存 32 GiB
 - 数据盘：`/root/autodl-tmp`，当前项目运行产物均放在该盘
@@ -48,11 +48,11 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-本地 `~/facial-M2-cGAN` 与算力机同名工作树使用 `codex/m2-cgan-expression-scale`。在已配置的算力机上，只需导出本页开头的缓存和临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。每次启动先从本工作树实际导入训练模块。以下两项检查只核对源码和数据，不启动训练。
+本地 `~/facial-m2-cGAN` 与算力机同名工作树使用 `codex/m2-cgan-expression-scale`。在已配置的算力机上，只需导出本页开头的缓存和临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。每次启动先从本工作树实际导入训练模块。以下两项检查只核对源码和数据，不启动训练。
 
 ```bash
 set -e
-cd /root/autodl-tmp/facial-M2-cGAN
+cd /root/autodl-tmp/facial-m2-cGAN
 test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
 export PATH="/root/miniconda3/bin:$PATH"
 export PYTHONPATH="$PWD/src:$PWD"
@@ -76,7 +76,7 @@ python -m scripts.train.cgan_expression_scale check --variant "$variant"
 mkdir -p outputs/logs
 screen -dmS "m2_cgan_${variant}" bash -c '
   set -eC
-  cd /root/autodl-tmp/facial-M2-cGAN
+  cd /root/autodl-tmp/facial-m2-cGAN
   test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
   export PATH="/root/miniconda3/bin:$PATH" PYTHONPATH="$PWD/src:$PWD"
   exec >"outputs/logs/m2_cgan_${1}.log" 2>&1

@@ -14,7 +14,7 @@
 
 | 用途 | 本地 | 算力机 | 当前分支 |
 |---|---|---|---|
-| M2-cGAN 开发 | `~/facial-M2-cGAN` | `/root/autodl-tmp/facial-M2-cGAN` | `codex/m2-cgan-expression-scale` |
+| M2-cGAN 开发 | `~/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
 | M3 / M3+ 开发 | `~/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
 
 - M2-cGAN 的源码、提交、测试、训练和评测在两端对应的专用工作树内进行。目录名区分大小写。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
@@ -28,7 +28,7 @@
 
 ```bash
 set -e
-cd /root/autodl-tmp/facial-M2-cGAN
+cd /root/autodl-tmp/facial-m2-cGAN
 test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
 git status -sb
 git rev-parse HEAD
