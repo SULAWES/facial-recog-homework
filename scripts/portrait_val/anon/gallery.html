@@ -69,7 +69,7 @@ button,input,select{font-size:14px;padding:7px}header .tools{gap:5px}dialog{padd
     <select id="mode" aria-label="样本组"></select>
     <select id="set" aria-label="对照方案">
       <option value="main">主要方案</option><option value="blend">融合对照</option>
-      <option value="train">训练对照</option><option value="all">全部方案</option>
+      <option value="train">训练对照</option><option value="rerank">D+ 对照</option><option value="all">全部方案</option>
     </select>
     <select id="scale" aria-label="图像缩放"><option value="0">适应屏幕</option>
       <option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option>
@@ -109,13 +109,15 @@ const db=/*INDEX*/;
 const $=id=>document.getElementById(id), keys=db.cols, groups=Object.keys(db.groups);
 const pad=i=>String(i).padStart(3,"0"), col=k=>keys.indexOf(k), last=keys.includes("Dplus")?"Dplus":"D";
 const views={
-  main:["source","proxy","A","B",...(last==="D"?["C0"]:[]),"C1","B1","B2","D0","D","Dplus"],
+  main:["source","proxy","A","B",...(last==="D"?["C0"]:[]),"C1",...(keys.includes("partner")?[]:["B1"]),"B2","D0","D","partner","Dplus"],
   blend:["source","A","B","B1","B2"],
   train:["source","B2","D0","D","Dplus"],
+  rerank:["source","D","Dfit","partner","Dplus"],
   all:keys
 };
 let group=0, pos=0, current=-1, sheet=null;
 const mode=$("mode"), scale=$("scale"), grid=$("grid"), zoom=$("zoom");
+if(!keys.includes("Dfit"))$("set").querySelector('[value="rerank"]').remove();
 groups.forEach((k,i)=>mode.add(new Option(k,i)));
 for(const side of ["left","right"]) keys.forEach((k,i)=>$(side).add(new Option(db.labels[i],k)));
 function draw(canvas,k){
@@ -208,7 +210,7 @@ function redrawZoom(){
   $("zoomId").textContent="#"+pad(current);
 }
 function openZoom(k){
-  const preferred={D:"D0",Dplus:"D",B2:"B1",B1:"B",B:"A",source:last};
+  const preferred={D:"D0",Dfit:"D",Dplus:"D",B2:"B1",B1:"B",B:"A",source:last};
   $("left").value=preferred[k]||"source";$("right").value=k;
   split(0);redrawZoom();zoom.showModal();
 }

@@ -27,7 +27,8 @@ NAMES = dict(
     B2="B2 · 光照融合",
     D0="D0 · 冻结迁移",
     D="D · 残差适配",
-    Dplus="D+ · 改进",
+    Dfit="D+ · 同代理",
+    Dplus="D+ · 独立选图",
     partner="D+ 代理",
 )
 ZH = {

@@ -82,7 +82,7 @@ const measures={
 };
 const lower=k=>["top1","top5","tar","realigned_tar","cosine","pyfeat_au"].includes(k);
 const ratio=k=>!["cosine","pyfeat_au"].includes(k);
-const name=k=>k.replace("plus","+");
+const name=k=>k==="Dfit"?"D+ 同代理":k.replace("plus","+");
 function fmt(k,x,sign=false){
  const value=ratio(k)?100*x:x;
  const number=value.toFixed(ratio(k)?2:k==="cosine"?5:6);
