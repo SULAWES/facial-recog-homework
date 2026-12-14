@@ -17,10 +17,13 @@
 | M2-cGAN 开发 | `~/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
 | M3 / M3+ 开发 | `~/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
 
+- 本机 `~/facial-recog-homework` 用于 `main`。算力机同名目录保留在 `codex/m3-plus-v1`，也是共享输入的来源。用 `git -C /root/autodl-tmp/facial-recog-homework rev-parse refs/heads/main` 核对算力机主分支。需要检出主分支时使用独立工作树，保留原目录的分支和文件。
 - M2-cGAN 的源码、提交、测试、训练和评测在两端对应的专用工作树内进行。目录名区分大小写。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
 - 开始前用 `git worktree list`、`git status -sb`、`git rev-parse --show-toplevel HEAD` 确认位置和版本。使用 `git -C <工作树>` 明确操作对象。不要为了切分支而改动其他会话的工作树。移动前检查进程和未提交内容，使用 `git worktree move`，之后复核软链接和环境变量。
 - 算力端仅按需链接原项目的原始数据、固定划分、几何缓存及冻结权重。软链接可写，按只读输入使用，禁止就地重建、覆盖或清理。用 `readlink -f` 检查目标。新实验使用独立目录，禁止整体链接 `checkpoints/`、`outputs/` 或复用已冻结的实验名。模型下载缓存沿用下节的数据盘环境变量。
-- 共享 Python 环境的可编辑安装可能仍指向其他工作树。不要在共享环境反复执行 `pip install -e .` 切换项目。每次切换工作树都重新设置 `PYTHONPATH`。**每次训练（含冒烟、续训）前，必须在实际启动训练的同一个 shell、同一个 Python 环境中核对真实导入路径。** 使用 `screen` 时把检查放进后台启动脚本，任一项失败立即停止。在其他工作树或使用其他入口时替换目录和模块名。
+- 临时评测树 `tmp/m3_external_evaluators` 和 `tmp/cgan_m3_evaluator` 曾将全部或部分输出链接回原项目。写入前用 `realpath -m` 检查具体目标（包括日志、报告和权重），确认位于本树独立目录。检查输入链接时同时用 `test -e` 验证目标存在。
+- 对失效登记先执行 `git worktree prune --dry-run --verbose`。清理前确认路径、分支、进程、未提交和忽略文件。临时目录或分离 HEAD 也可能含有未提交工作。
+- 共享 Python 环境的可编辑安装可能仍指向其他工作树。不要在共享环境反复执行 `pip install -e .` 切换项目。算力机的 Miniconda 默认导入原项目。训练、测试和评测前先进入目标工作树根目录，执行 `export PYTHONPATH="$PWD/src:$PWD"`，在同一 shell 中运行 `python -m`。非交互 SSH 会话还需显式设置下文的 PATH 和缓存变量。**每次训练（含冒烟、续训）前，必须在实际启动训练的同一个 shell、同一个 Python 环境中核对真实导入路径。** 使用 `screen` 时把检查放进后台启动脚本，任一项失败立即停止。在其他工作树或使用其他入口时替换目录和模块名。
 
 ### M2-cGAN 训练前检查
 
@@ -92,7 +95,7 @@ PY
 - `docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 已按用户要求在 `main` 提交（`69561ab`）。提案在 `main` 维护。
 - 使用显式文件列表暂存，避免 `git add .`。按类别提交代码/测试、配置和文档；可独立修复的问题尽量一项一提交。
 - 提交信息统一使用 `类型: 中文描述` 格式：类型前缀保留英文小写（如 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`），英文冒号后空一格，描述使用中文，可保留必要的技术名词；例如 `feat: 添加 AU 空间调制`、`docs: 更新训练评测结果`。
-- 提交前运行相应检查；推送前确认本地、GitHub 和算力远端指向同一提交。
+- 提交前运行相应检查。推送前用 `git ls-remote origin` 和算力机的分支引用核对基线，确认能快进。推送后逐分支比对本机、GitHub 和算力机的提交哈希。算力机已检出的分支在对应干净工作树内用 `git merge --ff-only` 同步。
 - 远端迁移若丢失 `.git`，可从本地同步 Git 元数据，但不得覆盖数据、checkpoint 或 outputs；恢复后检查 `safe.directory`、HEAD、origin 和工作树状态。
 
 ## 实现与配置要求
@@ -104,6 +107,8 @@ PY
 - 缩小图像时启用抗混叠；FER 灰度链路保持“灰度化 → 抗混叠缩放 → CLAHE”的顺序。
 
 ## 验证顺序
+
+仅修改文档时检查差异、相对链接和涉及的命令。同步工作树规范时用 `cmp` 核对三份 `AGENTS.md`。代码和配置变更按下列顺序验证。
 
 1. 本地先做可用的静态检查，如 `compileall`、配置加载和 `git diff --check`。
 2. 在算力远端运行 Ruff 和与修改直接相关的目标测试。
