@@ -4,20 +4,46 @@
 
 ## 本地与远端边界
 
-- 当前主算力别名为 `autodl-face-homework-4080s`，项目目录为 `/root/autodl-tmp/facial-recog-homework`。
+- 当前主算力别名为 `autodl-face-homework-4080s`，原项目目录为 `/root/autodl-tmp/facial-recog-homework`。按下表选择开发工作树。
 - 旧别名 `autodl-face-homework` 必须保留；不要擅自覆盖、删除或改指向。
 - 源码、配置、测试和文档在本地与算力远端各保留一份。修改验证后应同步两端，并检查远端 Git 工作树。
 - 数据集、几何缓存、checkpoint、匿名图和评测原始产物只保存在算力远端，不同步回本地，也不纳入 Git。
 - 不在仓库或日志中保存 SSH 密码、私钥或其他凭据；远端连接使用专用公钥。
 
-## Git Worktree 与 M3 开发
+## Git Worktree 与源码隔离
 
-- M3 和 M3+ 的日常开发使用本地 `/home/sulawesi/facial-m3` 与算力机 `/root/autodl-tmp/facial-m3`，当前分支为 `codex/m3-plus`。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
+| 用途 | 本地 | 算力机 | 当前分支 |
+|---|---|---|---|
+| M2-cGAN 开发 | `~/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
+| M3 / M3+ 开发 | `~/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
+
+- M2-cGAN 的源码、提交、测试、训练和评测在两端对应的专用工作树内进行。目录名区分大小写。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
 - 开始前用 `git worktree list`、`git status -sb`、`git rev-parse --show-toplevel HEAD` 确认位置和版本。使用 `git -C <工作树>` 明确操作对象。不要为了切分支而改动其他会话的工作树。移动前检查进程和未提交内容，使用 `git worktree move`，之后复核软链接和环境变量。
 - 算力端仅按需链接原项目的原始数据、固定划分、几何缓存及冻结权重。软链接可写，按只读输入使用，禁止就地重建、覆盖或清理。用 `readlink -f` 检查目标。新实验使用独立目录，禁止整体链接 `checkpoints/`、`outputs/` 或复用已冻结的实验名。模型下载缓存沿用下节的数据盘环境变量。
 - 共享 Python 环境的可编辑安装可能仍指向其他工作树。不要在共享环境反复执行 `pip install -e .` 切换项目。每次切换工作树都重新设置 `PYTHONPATH`。**每次训练（含冒烟、续训）前，必须在实际启动训练的同一个 shell、同一个 Python 环境中核对真实导入路径。** 使用 `screen` 时把检查放进后台启动脚本，任一项失败立即停止。在其他工作树或使用其他入口时替换目录和模块名。
 
-以下示例只做检查。先导出下节缓存变量，再在算力机执行。正式启动命令紧接检查，使用同一个 `python -m` 入口。
+### M2-cGAN 训练前检查
+
+先导出下节的数据盘缓存变量，在算力机执行下列只读检查。使用 `set -e` 的启动脚本，训练命令放在检查通过之后。每次新开 shell、切换工作树或更换解释器都要重做。在 `screen` 内重新设置目录和 `PYTHONPATH`，让检查、训练使用同一个 `python -m` 环境，并将检查结果写入训练日志。以下命令仅在 `facial-m2-cGAN` 工作树执行。后台启动示例见该树[远端运行手册](docs/implementation/REMOTE_RUNBOOK.md)的“cGAN 表情引导扩容”一节。
+
+```bash
+set -e
+cd /root/autodl-tmp/facial-m2-cGAN
+test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
+git status -sb
+git rev-parse HEAD
+export PATH="/root/miniconda3/bin:$PATH"
+export PYTHONPATH="$PWD/src:$PWD"
+python -m scripts.train.check_cgan_worktree
+```
+
+- 检查会打印解释器、当前目录和模块的真实 `__file__`。包、配置、数据集、模型、训练器和 CLI 必须来自本树的 `src/facial_recog/`，训练脚本必须来自本树的 `scripts/`。路径不符或导入失败立即中止。新入口应加入检查清单。数据检查 `python -m scripts.train.cgan_expression_scale check` 单独执行，不能替代源码检查。
+- 算力机上的数据、划分、几何缓存、外部模型、M1/M3 评测权重和 `checkpoints/anonymizer/cgan_alpha_v1/auxiliary_calibration.pt` 通过相对软链接共享。禁止对共享校准文件运行 `--recalibrate`。需要重新校准时显式指定新的本树路径。
+- 历史 v6、v8 和七组表情引导模型的 best 位于 `checkpoints/frozen/<模型目录名>/best.pt`，只用作输入。新权重放在 `checkpoints/anonymizer/<新实验名>/`，日志和评测结果写入本树的 `outputs/`。写入前用 `realpath -m` 确认输出路径解析后仍在当前工作树内。保持训练输出、临时冒烟目录、Python 字节码和测试缓存独立。
+
+### M3 / M3+ 训练前检查
+
+以下示例仅在 `facial-m3` 工作树执行。先导出下节缓存变量，检查后使用同一 Python 环境启动训练。
 
 ```bash
 set -e
@@ -63,7 +89,7 @@ PY
 ## Git 约定
 
 - 开始修改前检查 `git status`，保留用户已有修改和未跟踪文件。
-- `docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 当前必须保持未提交状态，除非用户明确要求纳入 Git。
+- `docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 已按用户要求在 `main` 提交（`69561ab`）。提案在 `main` 维护。
 - 使用显式文件列表暂存，避免 `git add .`。按类别提交代码/测试、配置和文档；可独立修复的问题尽量一项一提交。
 - 提交信息统一使用 `类型: 中文描述` 格式：类型前缀保留英文小写（如 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`），英文冒号后空一格，描述使用中文，可保留必要的技术名词；例如 `feat: 添加 AU 空间调制`、`docs: 更新训练评测结果`。
 - 提交前运行相应检查；推送前确认本地、GitHub 和算力远端指向同一提交。
@@ -83,7 +109,7 @@ PY
 2. 在算力远端运行 Ruff 和与修改直接相关的目标测试。
 3. 目标测试通过后运行完整 pytest；测试数量会随仓库变化，不要硬编码旧数量作为唯一标准。
 4. 涉及 GPU 的修改先使用独立 smoke 目录，并用正式 batch size 做至少一步显存冒烟；出现 OOM 时再降低 batch 或使用梯度累积。
-5. 正式训练前确认 Git 工作树、配置、数据数目和输出目录；正式训练使用 `screen` 后台运行，日志写到 `outputs/logs/`，并记录训练提交。
+5. 每次训练前在实际启动环境核对 Git 工作树、Python 导入路径、配置、数据数目和输出目录。正式训练使用 `screen` 后台运行，日志写到 `outputs/logs/`，并记录训练提交。
 6. 训练结束后先核验 history、best/last checkpoint 和关键状态字段，再生成小规模或三档结果；只有报告需要时再补完整稠密扫描和质量评测。
 
 常用远端检查：
