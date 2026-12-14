@@ -32,6 +32,7 @@ from . import fusion, motion, pool, teachers
 
 CHUNK = 64
 BATCH = 8
+FOLDER = "cache_v2"
 
 
 def atomic_save(path, data):
@@ -116,6 +117,42 @@ def mask(args):
     return fusion.prepare(x["src"], y, x["inner"], x["points"], x["five"], labels)
 
 
+def semantic_map(visible):
+    """Last resort for collapsed eye alignment on Train, using the face extent."""
+    y, x = np.where(visible)
+    if len(x) < 12:
+        raise ValueError("Insufficient Train support")
+    side = max(np.ptp(x) + 1, np.ptp(y) + 1)
+    scale = 512 / (2.3 * side)
+    cx = (float(x.min()) + float(x.max())) / 2
+    cy = (float(y.min()) + float(y.max())) / 2
+    return np.asarray(
+        [[scale, 0, 255.5 - scale * cx], [0, scale, 255.5 + 512 * 0.125 - scale * cy]],
+        dtype=np.float32,
+    )
+
+
+def repair_train(sample, labels, raw, parser):
+    """Keep a failed mapping in its original slot. Never called with Val geometry."""
+    oval = sample["inner"] >= 128
+    visible = fusion.visible_face(labels[0], oval)
+    repair = []
+    if not visible.any():
+        labels[0, oval] = 1
+        visible = oval
+        repair.append("source_oval")
+    matrix = None
+    if (labels[1] == 1).sum() < 64 or np.linalg.norm(sample["five"][0] - sample["five"][1]) < 12:
+        matrix = torch.as_tensor(semantic_map(visible), device=raw.device)
+        image = fusion.quantize(motion.project(raw, matrix[None]))[0]
+        labels[1] = parser(sample["src"], image)[1]
+        repair.append("semantic_map")
+        if not (labels[1] == 1).any():
+            labels[1, visible] = 1
+            repair.append("donor_support")
+    return matrix, repair
+
+
 @torch.no_grad()
 def initial(samples, renderer, teacher, parser, detector, workers, *, rows=None):
     """Compute all feedback from the frozen first pass, never from a corrected prediction."""
@@ -140,10 +177,17 @@ def initial(samples, renderer, teacher, parser, detector, workers, *, rows=None)
     batch["map"] = torch.from_numpy(np.stack([m[0] for m in maps])).cuda()
     portrait = motion.project(raw, batch["map"])
     donor = fusion.quantize(portrait)
-    jobs = [
-        workers.submit(mask, (s, y, parser(s["src"], y)))
-        for s, y in zip(samples, donor, strict=True)
-    ]
+    labels = [parser(s["src"], y) for s, y in zip(samples, donor, strict=True)]
+    repairs = [[] for _ in samples]
+    if rows is None:
+        for i, s in enumerate(samples):
+            matrix, repairs[i] = repair_train(s, labels[i], raw[i : i + 1], parser)
+            if matrix is not None:
+                batch["map"][i] = matrix
+        if any(repairs):
+            portrait = motion.project(raw, batch["map"])
+            donor = fusion.quantize(portrait)
+    jobs = [workers.submit(mask, (s, y, z)) for s, y, z in zip(samples, donor, labels, strict=True)]
     fixed, audits = zip(*(job.result() for job in jobs), strict=True)
     batch.update(stack(fixed))
     composed = fusion.compose(portrait, batch, "B2")
@@ -151,8 +195,9 @@ def initial(samples, renderer, teacher, parser, detector, workers, *, rows=None)
     batch.update(teacher(fusion.pixels(batch["src"]), batch))
     initial_targets = teacher(composed, batch, identity=False)
     batch.update({"initial_" + k: v for k, v in initial_targets.items()})
-    for audit, (_, fallback) in zip(audits, maps, strict=True):
+    for audit, (_, fallback), repair in zip(audits, maps, repairs, strict=True):
         audit["map_fallback"] = fallback
+        audit["repair"] = repair
     return batch, audits, portrait
 
 
@@ -167,7 +212,7 @@ def read_part(root, i, plan_sha):
 
 def build(exp):
     root, plan = inputs(exp)
-    folder = c.local(root / "cache")
+    folder = c.local(root / FOLDER)
     folder.mkdir(exist_ok=True)
     lock = (folder / "lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -216,6 +261,7 @@ def build(exp):
                 config=sha,
                 sha256=digest(dest),
                 fallback=sum(a["map_fallback"] for a in audits),
+                repairs={str(i + j): a["repair"] for j, a in enumerate(audits) if a["repair"]},
                 agreement=int(
                     (
                         values["logits"].argmax(1)
@@ -238,6 +284,7 @@ def build(exp):
             parts=parts,
             seconds=sum(p["seconds"] for p in parts),
             fallbacks=sum(p["fallback"] for p in parts),
+            repairs={k: v for p in parts for k, v in p["repairs"].items()},
             agreement=sum(p["agreement"] for p in parts),
             peak_mib=torch.cuda.max_memory_allocated() / 2**20,
         ),
