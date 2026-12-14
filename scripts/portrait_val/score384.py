@@ -34,13 +34,13 @@ def design(selection):
     return strata, weights
 
 
-def references(full, ix, rows):
-    path = HISTORY / "predictions/pins_val.npz"
-    check(path, read(HISTORY / "completion.json")["product_sha256"]["predictions/pins_val.npz"])
-    check(path, read(SUBSET)["original_sha256"])
-    archive = SUBSET.parent / "joint.npz"
+def references(full, ix, rows, *, history=HISTORY, subset=SUBSET):
+    path = history / "predictions/pins_val.npz"
+    check(path, read(history / "completion.json")["product_sha256"]["predictions/pins_val.npz"])
+    check(path, read(subset)["original_sha256"])
+    archive = subset.parent / "joint.npz"
     check(archive, "77fc51aea0e3b61a7bea5e2ca7b8005735aec2b56b4e33cd1125b60a72e1b21e")
-    weighted = SUBSET.parent / "weighted.json"
+    weighted = subset.parent / "weighted.json"
     check(weighted, "1ac83c8f4de8051a9029a8d70d10dc3098a6e7f1e2d7c6f73eefbdd7f9c54c6d")
     if read(weighted)["far_threshold"] != TAU:
         raise ValueError("Frozen threshold changed")

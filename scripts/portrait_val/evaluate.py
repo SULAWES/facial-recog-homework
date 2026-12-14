@@ -90,9 +90,9 @@ def sealed():
     return data, full, fifty
 
 
-def load_identity():
-    check(HISTORY / "assets.json", read(HISTORY / "completion.json")["lock"])
-    assets = read(HISTORY / "assets.json")["files"]
+def load_identity(*, history=HISTORY):
+    check(history / "assets.json", read(history / "completion.json")["lock"])
+    assets = read(history / "assets.json")["files"]
     rt = load_runtime_config("configs/eval/joint_geoanon_v1.yaml", "joint_eval")["models"][
         "identity"
     ]
@@ -114,8 +114,8 @@ def load_identity():
     return m1.eval().cuda().requires_grad_(False)
 
 
-def load_models():
-    m1 = load_identity()
+def load_models(*, history=HISTORY):
+    m1 = load_identity(history=history)
     cfg = load_runtime_config("configs/eval/external_val.yaml", "external_eval")
     models = {n: build_evaluator(n, cfg["evaluators"][n]) for n in MODELS}
     return m1, models, cfg["evaluators"]
@@ -143,9 +143,9 @@ def reference(rows, full, ix):
         )
 
 
-def predictions(rows, original, *, candidates=CAND):
+def predictions(rows, original, *, candidates=CAND, history=HISTORY):
     width = len(rows[0]["candidates"]) + int("self" in rows[0])
-    m1, models, specs = load_models()
+    m1, models, specs = load_models(history=history)
     entries = []
     batch = []
     chips = []
