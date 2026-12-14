@@ -72,3 +72,20 @@ def test_teacher_divergence_and_class_axis():
     value = js(a, b)
     assert value[0] == 0 and 0 < value[1] < value[2] <= np.log(2)
     np.testing.assert_array_equal(value, js(b, a))
+
+
+def test_summary_keeps_aggregates_only(tmp_path):
+    report = dict(
+        columns=["A", "B"],
+        classes=["neutral"],
+        paths=["do-not-embed"],
+        metrics=dict(tar={"B-A": dict(mean=0.1, ci95=[0.03, 0.2])}),
+        transitions={"B-A": dict(all=dict(rescued=3, lost=5))},
+    )
+    file = tmp_path / "summary.html"
+    gallery.summary_page(report, file)
+    html = file.read_text()
+    compact = json.loads(re.search(r"const db=(.+);", html)[1])
+    assert compact["flips"]["B-A"] == [3, 5]
+    assert compact["metrics"]["tar"]["B-A"] == [0.1, 0.03, 0.2]
+    assert "do-not-embed" not in html and "/*DATA*/" not in html

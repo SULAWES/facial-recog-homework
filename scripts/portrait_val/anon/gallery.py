@@ -15,6 +15,7 @@ from . import contract as c
 from . import evidence
 
 TEMPLATE = Path(__file__).with_name("gallery.html")
+SUMMARY = Path(__file__).with_name("summary.html")
 NAMES = dict(
     source="原图",
     proxy="静态代理",
@@ -107,6 +108,28 @@ def album(dest, sections, columns, classes, meta, strips):
         out.write(tail.replace("/*INDEX*/", index))
 
 
+def summary_page(report, path):
+    """Only aggregates and paired intervals are included. No paths or predictions."""
+    columns = report["columns"]
+    compact = dict(
+        arms=columns,
+        labels={k: NAMES[k] for k in columns},
+        classes=report["classes"],
+        metrics={
+            k: {col: [obj["mean"], *obj["ci95"]] for col, obj in values.items()}
+            for k, values in report["metrics"].items()
+        },
+        flips={
+            k: [t["all"]["rescued"], t["all"]["lost"]] for k, t in report["transitions"].items()
+        },
+    )
+    payload = json.dumps(
+        compact, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    ).replace("<", r"\u003c")
+    with path.open("x", encoding="utf-8") as out:
+        out.write(SUMMARY.read_text().replace("/*DATA*/", payload))
+
+
 def build(runs, dest):
     rows, series, data, reports, locks = evidence.read_seals(runs)
     report = reports[runs[-1]]
@@ -152,6 +175,7 @@ def build(runs, dest):
             print("Checked tiles", i + 1, "of", len(rows), flush=True)
     album(dest / "sample.html", sample, keys, report["classes"], meta, {i: strips[i] for i in ids})
     album(dest / "index.html", full, keys, report["classes"], meta, strips)
+    summary_page(report, dest / "summary.html")
     write(
         dest / "completion.json",
         dict(
@@ -162,9 +186,11 @@ def build(runs, dest):
             count=len(rows),
             code=digest(__file__),
             template=digest(TEMPLATE),
+            summary_template=digest(SUMMARY),
             audit=digest(evidence.__file__),
             sha256={
-                filename: digest(dest / filename) for filename in ("sample.html", "index.html")
+                filename: digest(dest / filename)
+                for filename in ("sample.html", "index.html", "summary.html")
             },
         ),
     )

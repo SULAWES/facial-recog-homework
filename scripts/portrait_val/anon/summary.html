@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>LivePortrait-Anon · 配对指标</title>
+<style>
+:root{color-scheme:dark;--bg:#10151a;--text:#eef3f7;--muted:#b0becc;--mint:#8ae2ca;--line:#33414e;--dim:#1a252e;--warm:#ffbc91}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:auto;padding:clamp(12px,3vw,38px)}
+header,nav,section,.options{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+header,nav,section{justify-content:space-between}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,34px);font-weight:600;line-height:1.25}
+h2{font-size:20px;font-weight:580}
+section,nav{margin:26px 0 12px}
+p,small{color:var(--muted);font-size:14px}
+small{font-size:12px;letter-spacing:.12em}
+a,button,select{font:inherit;background:var(--dim);border:1px solid #425467;border-radius:6px;padding:7px 11px;color:inherit;cursor:pointer;text-decoration:none}
+a:hover,button:hover,select:hover,:focus-visible{color:var(--mint);border-color:var(--mint);outline-color:var(--mint)}
+strong,a,b,.pass{color:var(--mint)}
+.wrap{overflow:auto}
+table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}
+th,td{padding:8px 11px;text-align:right;border-bottom:1px solid #2b353f}
+th{font-weight:550;font-size:13px;color:var(--muted);background:var(--dim);vertical-align:bottom}
+td:first-child,th:first-child{position:sticky;left:0;text-align:left;z-index:2}
+td:first-child{background:var(--bg)}
+tr.selected td{background:#1d3134}
+tbody tr:hover td{background:#21313e}
+th span{display:block;font-size:12px;color:#94a7b8}
+#flips{margin:8px 0 14px}
+#paired td:nth-child(5){color:var(--muted)}
+#paired th:nth-child(6){min-width:200px;text-align:center}
+.good{color:var(--mint)}.bad{color:var(--warm)}
+.scale{height:19px;position:relative;min-width:180px}
+.scale::before{content:"";position:absolute;left:50%;width:1px;top:-9px;bottom:-9px;background:#536677}
+.scale i{display:block;position:absolute;top:8px;height:3px;background:currentColor}
+.scale span{display:block;position:absolute;top:5px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:currentColor;outline:1px solid var(--bg)}
+tr.boundary td{border-top:1px solid #587185}
+#notes{margin-top:16px}
+footer{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:620px){body{font-size:14px}th,td{padding:8px}td:first-child,th:first-child{font-size:13px}select{max-width:39vw;padding:7px 4px}.options{gap:6px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>M2　/　PINS VAL　/　α = 1</small><h1>LivePortrait-Anon</h1></div>
+<a href="sample.html">打开样本图册 →</a></header>
+<section><h2>全方案对照</h2><p>分层加权 · 单位为 % · 浅绿色表示达到该列目标</p></section>
+<div class="wrap"><table id="main">
+<thead><tr><th>方案</th><th>Top-1 ↓<span>&lt; 10</span></th><th>固定 TAR ↓<span>&lt; 18</span></th>
+<th>主 ECR ↑<span>≥ 60</span></th><th>Macro ↑<span>≥ 40</span></th><th>非中性 ↑<span>≥ 60</span></th>
+<th>五模型平均 ↑<span>≥ 62</span></th><th>重检测 ↑<span>≥ 99</span></th></tr></thead>
+<tbody></tbody></table></div>
+<p id="notes">A 使用代理场景。其余方案保留原场景。384 张来自历史开发子集，重复比较会影响泛化判断。</p>
+<nav><h2>按身份配对比较</h2>
+<div class="options">
+  <select id="new" aria-label="观察方案"></select><button id="swap" aria-label="交换两组">⇄</button>
+  <select id="ref" aria-label="参考方案"></select>
+</div></nav>
+<p id="flips" aria-live="polite"></p>
+<div class="wrap"><table id="paired">
+<thead><tr><th>指标</th><th id="lhs"></th><th id="rhs"></th><th>差值</th><th>95% 置信区间</th><th>← 降低　0　升高 →</th></tr></thead><tbody></tbody>
+</table></div>
+<footer>
+<p>比例按百分比展示，差值为百分点。余弦与 AU MAE 使用原单位。横线是差值的 95% 配对区间，竖线表示零。各比例共用一把刻度，余弦和 AU MAE 只列数值。</p>
+<p>绿色和橙色分别表示区间在有利和不利方向上排除零。其余比较的区间覆盖零。102 个身份共同重采样 5,000 次，未做多重比较校正。</p>
+<p>五个模型分别比较原图和成品的预测。主 ECR 的逐图救回与丢失按原始张数统计。Macro 等权平均七类。重对齐 TAR 的分母为检出图片。</p>
+</footer>
+</main>
+<script>
+"use strict";
+const db=/*DATA*/;
+const $=id=>document.getElementById(id), m=db.metrics;
+const primary={top1:10,tar:18,scratch:60,scratch_macro:40,nonneutral:60,mean_ecr:62,detected:99};
+const measures={
+ top1:"Top-1",top5:"Top-5",tar:"固定 TAR",realigned_tar:"重对齐 TAR",cosine:"平均身份余弦",detected:"人脸重检测",
+ scratch:"主 ECR",scratch_macro:"Macro-ECR",nonneutral:"非中性 ECR",mean_ecr:"五模型平均",pretrained:"预训练 R34",emotieff:"EmotiEff",poster:"POSTER++",pyfeat:"Py-Feat",pyfeat_au:"Py-Feat AU MAE",
+ angry:"愤怒",disgust:"厌恶",fear:"恐惧",happy:"高兴",neutral:"中性",sad:"悲伤",surprise:"惊讶"
+};
+const lower=k=>["top1","top5","tar","realigned_tar","cosine","pyfeat_au"].includes(k);
+const ratio=k=>!["cosine","pyfeat_au"].includes(k);
+const name=k=>k.replace("plus","+");
+function fmt(k,x,sign=false){
+ const value=ratio(k)?100*x:x;
+ const number=value.toFixed(ratio(k)?2:k==="cosine"?5:6);
+ return (sign&&Number(number)>0?"+":"")+number.replace("-","−");
+}
+function cell(row,text,cls=""){
+ const t=row.insertCell();t.textContent=text;t.className=cls;return t;
+}
+const main=$("main").tBodies[0], paired=$("paired").tBodies[0], lhs=$("new"), rhs=$("ref");
+for(const arm of db.arms){
+ const row=main.insertRow();row.dataset.key=arm;
+ cell(row,db.labels[arm]);
+ for(const [key,goal] of Object.entries(primary)){
+   const [x,lo,hi]=m[key][arm];
+   const reached=lower(key)?x<goal/100:x>=goal/100;
+   cell(row,fmt(key,x),reached?"pass":"").title="95% CI  ["+fmt(key,lo)+", "+fmt(key,hi)+"]%";
+ }
+ for(const s of [lhs,rhs])s.add(new Option(db.labels[arm],arm));
+}
+function compare(left,right){
+ if(left===right)return;
+ lhs.value=left;rhs.value=right;
+ for(const s of [lhs,rhs])for(const op of s.options)op.disabled=op.value===(s===lhs?right:left);
+ for(const row of main.rows)row.classList.toggle("selected",row.dataset.key===left);
+ $("lhs").textContent=name(left);$("rhs").textContent=name(right);
+ const reverse=db.arms.indexOf(left)<db.arms.indexOf(right);
+ const key=reverse?right+"-"+left:left+"-"+right;
+ let [saved,lost]=db.flips[key];
+ if(reverse)[saved,lost]=[lost,saved];
+ $("flips").textContent=name(left)+" − "+name(right)+"　·　主 M3 救回 "+saved+" 张，丢失 "+lost+" 张，净变化 "+(saved>lost?"+":"")+(saved-lost)+" 张";
+ function delta(k){const [v,l,h]=m[k][key];return reverse?[-v,-h,-l]:[v,l,h];}
+ const limit=Math.max(0.01,...Object.keys(measures).filter(ratio).flatMap(k=>delta(k).map(Math.abs)))*1.06;
+ const coord=v=>50+50*v/limit;
+ paired.replaceChildren();
+ for(const [k,label] of Object.entries(measures)){
+   const [v,l,h]=delta(k);
+   const cls=l<=0 && h>=0?"":(lower(k)?h<0:l>0)?"good":"bad";
+   const row=paired.insertRow();
+   if(["scratch","angry"].includes(k))row.className="boundary";
+   cell(row,label+(lower(k)?" ↓":" ↑"));
+   cell(row,fmt(k,m[k][left][0]));cell(row,fmt(k,m[k][right][0]));
+   cell(row,fmt(k,v,true),cls);
+   cell(row,"["+fmt(k,l,true)+", "+fmt(k,h,true)+"]");
+   const chart=cell(row,"",cls);
+   if(!ratio(k)) continue;
+   const track=document.createElement("div");track.className="scale";
+   const span=document.createElement("i"), dot=document.createElement("span");
+   span.style.left=coord(l)+"%";span.style.width=(coord(h)-coord(l))+"%";dot.style.left=coord(v)+"%";
+   track.append(span,dot);chart.append(track);
+ }
+}
+lhs.onchange=rhs.onchange=()=>compare(lhs.value,rhs.value);
+$("swap").onclick=()=>compare(rhs.value,lhs.value);
+if(db.arms.includes("D"))compare("D","D0");else compare("B2","B");
+</script>
+</body>
+</html>
