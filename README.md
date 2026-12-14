@@ -60,7 +60,9 @@ GeoAnon（Geometry-guided Face Anonymization）首版使用 32 个 StyleGAN2-FFH
 
 ## 环境
 
-项目支持 Python 3.10–3.12；当前算力远端验证环境为 Python 3.12.3。环境与缓存配置详见[远端运行备忘](docs/implementation/REMOTE_RUNBOOK.md#环境)。首次安装：
+项目支持 Python 3.10–3.12；当前算力远端验证环境为 Python 3.12.3。环境与缓存配置详见[远端运行备忘](docs/implementation/REMOTE_RUNBOOK.md#环境)。
+
+M2-cGAN 日常开发使用本地 `~/facial-M2-cGAN` 与算力机 `/root/autodl-tmp/facial-M2-cGAN`。共享环境保留原有可编辑安装。切换工作树后重设 `PYTHONPATH`，每次训练前按[工作树说明](AGENTS.md#m2-cgan-训练前检查)核对实际导入路径。以下安装步骤仅用于首次准备独立环境。
 
 ```bash
 cd /root/autodl-tmp/facial-recog-homework
@@ -89,7 +91,7 @@ data/raw/
 └── fer2013/{train,test}/<class>/
 ```
 
-生成固定划分：
+M2-cGAN 工作树已链接固定划分和几何缓存。跳过以下两条初始化命令，避免写入共享数据。仅在全新的独立数据目录生成划分及缓存。
 
 ```bash
 fr-build-splits --config configs/data.yaml
@@ -156,7 +158,7 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 
 ## cGAN 当前复现入口
 
-生成和评测只读已训练权重。两个 cGAN CLI 的历史默认配置仍为 v3，复现下列模型时均须显式选择 YAML。运行环境需具备算力机上对应的权重、代理校准和几何缓存。
+以下示例从 M2-cGAN 工作树读取已链接的冻结权重。先按[远端运行备忘](docs/implementation/REMOTE_RUNBOOK.md#cgan-表情引导扩容)设置环境并核对导入。原项目中的历史权重仍位于 `checkpoints/anonymizer/`。两个 cGAN CLI 的历史默认配置仍为 v3，复现下列模型时均须显式选择 YAML。运行环境需具备算力机上对应的权重、代理校准和几何缓存。
 
 ### 本分支的表情引导扩容
 
@@ -166,9 +168,9 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 model=cgan_expression_balance
 out="outputs/reproductions/${model}_val96"
 test ! -e "$out" && \
-fr-generate-cgan \
+python -m facial_recog.cli.generate_cgan \
   --config "configs/anonymizer/${model}.yaml" \
-  --checkpoint "checkpoints/anonymizer/${model}/best.pt" \
+  --checkpoint "checkpoints/frozen/${model}/best.pt" \
   --split val --limit 96 --batch-size 96 --workers 8 --output "$out"
 ```
 
@@ -178,9 +180,9 @@ fr-generate-cgan \
 
 ```bash
 test ! -e outputs/reproductions/cgan_v6_best_test && \
-fr-generate-cgan \
+python -m facial_recog.cli.generate_cgan \
   --config configs/anonymizer/cgan_alpha_v6_contour_decay.yaml \
-  --checkpoint checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt \
+  --checkpoint checkpoints/frozen/cgan_alpha_v6_contour_decay/best.pt \
   --split test --batch-size 96 --workers 8 \
   --output outputs/reproductions/cgan_v6_best_test
 ```
@@ -191,6 +193,6 @@ CelebA-HQ Train 中 26,941 张有几何缓存，固定留出 1,500 张作内部 
 
 ## 验证与数据边界
 
-表情引导扩容分支通过远端 Ruff、551 项完整测试和 6 项子测试，并按正式 batch 96 完成 GPU 冒烟。主分支合入早期 cGAN 时的 282 项测试记录另存于[实施状态](docs/implementation/STATUS.md)。各组使用各自的 YAML 和 checkpoint，训练、选模与评测结果见专项报告。
+表情引导扩容实验已按正式 batch 96 完成 GPU 冒烟。新增工作树检查后，远端 Ruff、554 项完整测试和 6 项子测试通过。主分支合入早期 cGAN 时的 282 项测试记录另存于[实施状态](docs/implementation/STATUS.md)。各组使用各自的 YAML 和 checkpoint，训练、选模与评测结果见专项报告。
 
 数据、几何缓存、checkpoint、匿名图和评测 JSON/CSV/NPZ 仅保存在远端，不纳入 Git；本地与远端同步源码、配置、测试和文档。`docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 按用户要求保持未提交，历史技术方案不代替已验证实现。

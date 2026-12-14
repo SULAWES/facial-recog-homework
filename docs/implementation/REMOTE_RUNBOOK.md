@@ -3,12 +3,13 @@
 ## 环境
 
 - SSH：`ssh -F ~/.ssh/config autodl-face-homework-4080s`；旧 `autodl-face-homework` 别名保留
-- 项目：`/root/autodl-tmp/facial-recog-homework`
+- 原项目及历史归档位于 `/root/autodl-tmp/facial-recog-homework`。
+- M2-cGAN 开发在 `/root/autodl-tmp/facial-M2-cGAN`，详见[工作树约定](../../AGENTS.md#git-worktree-与源码隔离)。
 - Python：`/root/miniconda3/bin/python`，当前已验证版本 3.12.3
 - 当前 GPU：RTX 4080 SUPER，驱动报告显存 32 GiB
 - 数据盘：`/root/autodl-tmp`，当前项目运行产物均放在该盘
 
-首次准备：
+以下安装命令只用于首次准备独立环境。已有共享环境保留原可编辑安装，切换工作树时按下文重设 `PYTHONPATH`。
 
 ```bash
 apt-get install -y libegl1 libgles2
@@ -47,24 +48,42 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-先按本页开头导出数据盘缓存与临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。以下 Bash 命令均从项目根目录执行。在新环境先完整复现 `expression_scale` 的 Val，再按顺序将 `variant` 改为 `expression_balance`、`expression_fidelity`、`expression_privacy`、`expression_glint`、`expression_adversarial` 和 `expression_contour`。后续组的配对区间需要之前各组保存的 Val 逐图预测。
+本地 `~/facial-M2-cGAN` 与算力机同名工作树使用 `codex/m2-cgan-expression-scale`。在已配置的算力机上，只需导出本页开头的缓存和临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。每次启动先从本工作树实际导入训练模块。以下两项检查只核对源码和数据，不启动训练。
 
 ```bash
+set -e
+cd /root/autodl-tmp/facial-M2-cGAN
+test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
 export PATH="/root/miniconda3/bin:$PATH"
+export PYTHONPATH="$PWD/src:$PWD"
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MPLBACKEND=Agg
 git status -sb
 git rev-parse HEAD
+python -m scripts.train.check_cgan_worktree
 variant=expression_scale
 python -m scripts.train.cgan_expression_scale check --variant "$variant"
 ```
 
-`check` 只读核对训练清单、有效几何、seed 42 划分顺序和代理校准文件。首次训练提交 `5959ac6` 使用数据盘 `tmp/run_expression_scale.sh`，正式 batch 冒烟脚本为 `tmp/expression_scale_smoke.py`。分支内的复训入口 `scripts/train/cgan_expression_scale.py` 适用于保留依赖和历史基线的全新计算目录。它要求工作树干净且本实验的 smoke、checkpoint、生成和报告目录均不存在，先跑两步 batch 96 并检查两份权重，再从头训练 40 轮。日志用独占写入。
+`check_cgan_worktree` 打印解释器并核对当前目录和实际导入的源码文件。`check` 核对训练清单、有效几何、seed 42 划分顺序和代理校准文件。
+
+- 算力机链接原项目的四份原始数据、三份划分、两套几何缓存、MediaPipe、LibreFace、M1/M3 权重及 CASIA 代理校准。用 `find data checkpoints -type l -printf '%p -> %l\n'` 查看链接，用 `readlink -e` 核对实际目标。不要重建共享文件。CASIA 权重复用 `TORCH_HOME`，ViT 与 Glint 沿用 YAML 指定的数据盘路径。
+- 历史 v6、v8 和七组扩容模型的推理权重放在 `checkpoints/frozen/<模型目录名>/best.pt`，用 `--checkpoint` 显式指定。原始历史、PNG 和报告仍在原项目，未链接至新工作树。新训练写本树独立目录，禁止覆盖已有模型。仅新训练或正式复现才执行以下启动步骤。
+- 完整复现历史配对还依赖 v6、v8 的原始训练记录、历史 PNG 和报告。全流程针对备齐这些输入的独立环境。先复现 `expression_scale` 的 Val，再依次改用 `expression_balance`、`expression_fidelity`、`expression_privacy`、`expression_glint`、`expression_adversarial` 和 `expression_contour`。后续组的配对区间依赖之前各组的 Val 逐图预测。
+
+首次训练提交 `5959ac6` 使用数据盘 `tmp/run_expression_scale.sh`，正式 batch 冒烟脚本为 `tmp/expression_scale_smoke.py`。分支内的复训入口 `scripts/train/cgan_expression_scale.py` 适用于保留依赖和历史基线的全新计算目录。它要求工作树干净且本实验的 smoke、checkpoint、生成和报告目录均不存在，先跑两步 batch 96 并检查两份权重，再从头训练 40 轮。日志用独占写入。下例在后台重新检查导入，失败时立即退出。
 
 ```bash
 mkdir -p outputs/logs
 screen -dmS "m2_cgan_${variant}" bash -c '
-  set -C
-  exec python -u -m scripts.train.cgan_expression_scale train --variant "$1" >"outputs/logs/m2_cgan_${1}.log" 2>&1
+  set -eC
+  cd /root/autodl-tmp/facial-M2-cGAN
+  test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
+  export PATH="/root/miniconda3/bin:$PATH" PYTHONPATH="$PWD/src:$PWD"
+  exec >"outputs/logs/m2_cgan_${1}.log" 2>&1
+  git status -sb
+  git rev-parse --show-toplevel HEAD
+  python -m scripts.train.check_cgan_worktree
+  exec python -u -m scripts.train.cgan_expression_scale train --variant "$1"
 ' _ "$variant"
 ```
 
@@ -118,7 +137,7 @@ PYTHONPATH="$PWD/src:$PWD:/root/miniconda3/lib/python3.12/site-packages:$ort" \
 
 ## 常用命令
 
-下列训练命令保留用于历史复现。已有正式目录不得覆盖，重新训练时需改为独立目录。日常查看模型与结果请用[模型索引](reference/MODEL_AND_EVALUATION_INDEX.md)，复现历史主对照时使用后文[当前 v6 入口](#当前-v6-冻结权重复现)。CLI 的历史默认 v3 不作为主结果推荐。
+M2-cGAN 工作树已使用共享划分和几何缓存，跳过下方的数据初始化命令。下列训练命令保留用于历史复现。已有正式目录不得覆盖，重新训练时需改为独立目录。日常查看模型与结果请用[模型索引](reference/MODEL_AND_EVALUATION_INDEX.md)，复现历史主对照时使用后文[当前 v6 入口](#当前-v6-冻结权重复现)。CLI 的历史默认 v3 不作为主结果推荐。
 
 ```bash
 # 固定数据划分
@@ -441,15 +460,15 @@ python -m facial_recog.cli.eval_joint --config configs/eval/joint_cgan_structure
 
 ## 当前 v6 冻结权重复现
 
-当前主结果使用 `cgan_alpha_v6_contour_decay/best.pt`（epoch 21），对应配置必须显式指定。辅助身份校准仍来自配置中的 `cgan_alpha_v1/auxiliary_calibration.pt`，AU 教师和 M1/M3 权重保持冻结。以下示例在同一仓库根目录运行，在新目录完成三档 Test 生成及联合评测；已存在的目录会使子 shell 停止。
+当前主结果使用 `cgan_alpha_v6_contour_decay/best.pt`（epoch 21），对应配置必须显式指定。请先在 M2-cGAN 工作树按[表情引导扩容](#cgan-表情引导扩容)设置环境并通过导入检查。辅助身份校准仍来自配置中的 `cgan_alpha_v1/auxiliary_calibration.pt`，AU 教师和 M1/M3 权重保持冻结。以下示例在同一仓库根目录运行，在新目录完成三档 Test 生成及联合评测；已存在的目录会使子 shell 停止。
 
 ```bash
 (
   set -e
   test ! -e outputs/reproductions/cgan_v6_best_test
-  fr-generate-cgan \
+  python -m facial_recog.cli.generate_cgan \
     --config configs/anonymizer/cgan_alpha_v6_contour_decay.yaml \
-    --checkpoint checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt \
+    --checkpoint checkpoints/frozen/cgan_alpha_v6_contour_decay/best.pt \
     --split test --batch-size 96 --workers 8 \
     --output outputs/reproductions/cgan_v6_best_test
 
@@ -471,7 +490,7 @@ config["output"] = {
 (report_root / "joint.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
 PY
 
-  fr-eval-joint --config outputs/reproductions/cgan_v6_best_test/reports/joint.yaml
+  python -m facial_recog.cli.eval_joint --config outputs/reproductions/cgan_v6_best_test/reports/joint.yaml
 )
 ```
 
