@@ -1,0 +1,425 @@
+% !TeX program = xelatex
+% !TeX encoding = UTF-8
+% 编译方式：xelatex project_proposal.tex（运行两次以生成完整交叉引用）
+
+\documentclass[10pt,a4paper]{article}
+\usepackage{iftex}
+\ifXeTeX\else
+  \PackageError{project_proposal}{Please compile with XeLaTeX}{Use xelatex to compile this document.}
+\fi
+
+\usepackage{fontspec}
+\setmainfont{NotoSerifSC-Regular.otf}[
+  Path = ../literature/facial_recog_source_2026-11-30/latex/fonts/,
+  BoldFont = NotoSerifSC-Regular.otf,
+  BoldFeatures = {FakeBold=1.45},
+  ItalicFont = NotoSerifSC-Regular.otf,
+  ItalicFeatures = {FakeSlant=0.16},
+  BoldItalicFont = NotoSerifSC-Regular.otf,
+  BoldItalicFeatures = {FakeBold=1.45,FakeSlant=0.16}
+]
+
+\XeTeXlinebreaklocale "zh"
+\XeTeXlinebreakskip=0pt plus 0.1em
+
+% 学术论文版芯（A4，对称留白，总页数严格控制在 10 页以内）
+\pdfpagewidth=210mm
+\pdfpageheight=297mm
+\setlength{\textwidth}{160mm}
+\setlength{\textheight}{246mm}
+\setlength{\oddsidemargin}{\dimexpr25mm-1in\relax}
+\setlength{\evensidemargin}{\dimexpr25mm-1in\relax}
+\setlength{\topmargin}{\dimexpr21mm-1in\relax}
+\setlength{\headheight}{13pt}
+\setlength{\headsep}{11pt}
+\setlength{\footskip}{20pt}
+
+\usepackage{color}
+\usepackage{url}
+\usepackage[unicode,colorlinks=true,linkcolor=CiteInk,urlcolor=CiteInk,citecolor=CiteInk,bookmarksopen=true]{hyperref}
+
+% 克制的学术论文配色（正文纯深炭黑，仅在引用与细线处使用低饱和灰蓝）
+\definecolor{Ink}{rgb}{0.08,0.08,0.08}
+\definecolor{Muted}{rgb}{0.36,0.38,0.42}
+\definecolor{CiteInk}{rgb}{0.10,0.24,0.42}
+\definecolor{RuleDark}{rgb}{0.15,0.15,0.15}
+\definecolor{RuleLight}{rgb}{0.72,0.74,0.78}
+\definecolor{BoxFill}{rgb}{0.965,0.968,0.975}
+
+\color{Ink}
+\hypersetup{
+  pdftitle={面向智能座舱的隐私保护人脸表情识别研究计划书},
+  pdfauthor={同济大学汽车与能源学院《人工智能与模式识别》课程小组},
+  pdfsubject={项目计划书}
+}
+
+% 学术段落排版
+\setlength{\parindent}{2em}
+\setlength{\parskip}{2.5pt}
+\setlength{\emergencystretch}{3em}
+\linespread{1.15}\selectfont
+\renewcommand{\arraystretch}{1.22}
+\renewcommand{\refname}{参考文献}
+\renewcommand{\tablename}{表}
+\renewcommand{\figurename}{图}
+\renewcommand{\labelitemi}{\footnotesize ●}
+\renewcommand{\labelitemii}{\footnotesize ○}
+
+% 标准学术三线表横线（无需 booktabs）
+\newcommand{\toprule}{\noalign{\hrule height 1.0pt\vspace{2.5pt}}}
+\newcommand{\midrule}{\noalign{\vspace{2pt}{\color{RuleDark}\hrule height 0.45pt}\vspace{2.5pt}}}
+\newcommand{\bottomrule}{\noalign{\vspace{2.5pt}\hrule height 1.0pt}}
+
+% 学术论文风格章节标题
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{13pt}{5pt}{\large\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{9pt}{3pt}{\normalsize\bfseries}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{0pt}{6pt}{2pt}{\normalsize\itshape\bfseries}}
+
+% 论文页眉页脚
+\def\ps@academic{%
+  \def\@oddhead{\vbox to\headheight{\vss\hbox to\textwidth{{\footnotesize\color{Muted}同济大学汽车与能源学院 · 《人工智能与模式识别》项目计划书\hfill 面向智能座舱的隐私保护人脸表情识别}}\vskip3pt{\color{RuleLight}\hrule height 0.4pt}}}%
+  \let\@evenhead\@oddhead
+  \def\@oddfoot{\vbox{\hbox to\textwidth{\hfill{\footnotesize\color{Muted}—\ \thepage\ —}\hfill}}}%
+  \let\@evenfoot\@oddfoot
+}
+\def\ps@firstpage{%
+  \def\@oddhead{\vbox to\headheight{\vss\hbox to\textwidth{{\footnotesize\color{Muted}同济大学汽车与能源学院\hfill 《人工智能与模式识别》学期大作业 · 项目计划书}}\vskip3pt{\color{RuleLight}\hrule height 0.4pt}}}%
+  \let\@evenhead\@oddhead
+  \def\@oddfoot{\vbox{\hbox to\textwidth{\hfill{\footnotesize\color{Muted}—\ \thepage\ —}\hfill}}}%
+  \let\@evenfoot\@oddfoot
+}
+\makeatother
+\pagestyle{academic}
+
+\begin{document}
+\thispagestyle{firstpage}
+
+% ==================== 学术论文式题名与作者区 ====================
+\begin{center}
+  \vspace*{2mm}
+  {\fontsize{17.5}{25}\selectfont\bfseries 面向智能座舱的隐私保护人脸表情识别研究计划书}\\[3mm]
+  {\normalsize\color{Muted}Research Proposal: Privacy-Preserving Facial Expression Recognition for Intelligent Cockpits}\\[5.5mm]
+  {\normalsize
+    \begin{tabular}{@{}l@{\hspace{11mm}}l@{\hspace{11mm}}l@{}}
+      2451911\ \makebox[3em][l]{李陶然} & 2451828\ \makebox[3em][l]{任波维} & 2453532\ \makebox[3em]{梁\hfill 骏} \\
+      2453862\ \makebox[3em][l]{吕俊超} & 2453711\ \makebox[3em][l]{谌志杰} & 2453154\ \makebox[3em][l]{阳华毅}
+    \end{tabular}
+  }\\[2.5mm]
+  {\small\color{Muted}同济大学汽车与能源学院}\\[1mm]
+  {\footnotesize\color{Muted}2026 年 12 月}
+\end{center}
+
+\vspace{2mm}
+% ==================== 论文摘要与关键词 ====================
+\noindent{\color{RuleDark}\hrule height 0.7pt}
+\vspace{4pt}
+\begingroup
+\small
+\noindent\textbf{摘\quad 要：}在智能座舱视觉感知与交互场景中，车内摄像头采集的面部图像可用于识别驾驶员与乘员的情绪状态，以辅助状态监测与人机交互。然而，人脸图像同时耦合了个人生物特征身份信息与面部表情语义，直接存储或传输原始人脸会带来隐私泄露风险。针对传统模糊或遮挡方法在隐藏身份的同时破坏表情可用性的局限，本项目拟围绕“\textbf{身份去识别化}”与“\textbf{表情语义保持}”双重目标，设计并验证一套端到端的隐私保护人脸表情识别算法原型。系统由人脸身份识别、人脸匿名化与人脸表情识别三大模块构成：拟在课程指定的 Pins Face Recognition、CelebA-HQ 与 FER-2013 三个公开数据集上，分别构建“从零训练”与“预训练微调”对照的身份识别器与表情分类器，并冻结可靠模型作为统一评价基准；在核心匿名化模块中，拟建立由传统信号处理基线、从零训练连续强度条件生成对抗网络以及预训练扩散控制模型组成的三路线递进对照，从隐私保护、表情一致性、分布防退化诊断、生成画质与推理延迟四个维度开展定量联合评测。本计划书系统阐述项目问题界定、前期文献与数据集调研结论、方法选择依据、系统总体架构与六人团队实施规划。
+
+\vspace{3pt}
+\noindent\textbf{关键词：}智能座舱；隐私保护人脸表情识别；人脸匿名化；生成式去身份化；隐私—效用权衡
+\endgroup
+\vspace{4pt}
+\noindent{\color{RuleDark}\hrule height 0.7pt}
+\vspace{4pt}
+
+% ==================== 1. 引言与问题界定 ====================
+\section{引言与问题界定}
+
+\subsection{研究背景与核心科学问题}
+随着智能网联汽车向座舱感知智能化方向发展，基于视觉的面部表情识别（Facial Expression Recognition, FER）正成为座舱状态感知的组成部分，可用于支撑情绪交互、驾驶辅助提示及个性化座舱服务。然而，人脸属于敏感生物特征，单帧人脸图像中同时包含与个人关联的\textbf{身份属性（Identity）}以及随瞬时状态变化的\textbf{表情属性（Expression）}。若座舱感知链路直接处理、回传或留存原始人脸图像，一旦发生数据泄露或越权调用，将对驾乘人员带来隐私泄露风险。
+
+早期的视觉脱敏手段（如面部黑框遮挡、高斯模糊或像素马赛克）虽然能够以较低开销削弱身份可识别性，但其在破坏身份纹理的同时会同步抹除眉、眼、嘴等关键面部动作细节，导致下游表情识别性能下降。因此，本项目聚焦的核心问题可归结为：\textbf{如何在图像级视觉变换中有效解耦并抑制原始身份信息，同时尽可能保留面部表情语义，在隐私保护（Privacy）与任务效用（Utility）之间建立可解释、可调控的权衡边界。}
+
+\subsection{研究边界与模块间闭环关系}
+依据课程任务要求，本项目以智能座舱为应用背景，限定于单帧静态人脸图像上的算法原型设计与定量验证，不涉及实车硬件部署、多帧视频时序建模或外部私有数据集引入。系统在逻辑上划分为三个职责清晰、相互衔接的核心模块：
+\begin{itemize}
+  \item \textbf{模块一（人脸身份识别，Privacy 评估基准）}：构建人脸身份识别模型。在一致的测试设置下，分别评估原始图像与匿名化图像的身份识别表现，通过身份识别准确率与特征相似度的下降幅度量化隐私保护效果。
+  \item \textbf{模块二（人脸匿名化，核心脱敏引擎）}：接收原始人脸图像并输出匿名化人脸图像。通过改变身份相关的面部表观特征，降低原身份在机器识别与视觉感知层面的可辨识度，同时尽可能维持原有表情结构。
+  \item \textbf{模块三（人脸表情识别，Utility 评估基准）}：构建面向基本情感类别的表情分类模型。将其分别应用于原始人脸与对应匿名化人脸，通过比较匿名化前后的表情预测一致性，量化表情语义的保留程度。
+\end{itemize}
+
+三者共同构成“\textbf{独立基准验证—冻结评测器—联合隐私效用评估}”的实验闭环：模块一与模块三首先在各自指定数据集上独立完成训练与基线验证，随后冻结模型权重，共同对模块二不同匿名化路线输出的最终图像开展客观、可复现的联合评价。
+
+% ==================== 2. 研究现状与数据集分析 ====================
+\section{前期调研与数据集分析}
+
+\subsection{相关领域研究现状综述}
+在正式开展系统开发前，小组围绕人脸匿名化、深度人脸识别、表情分类及生物特征隐私评测方法四个方向进行了系统的文献梳理，归纳出以下三点关键认识：
+
+\subsubsection{人脸匿名化由信号退化向可控生成演进}
+传统信号处理方法（模糊、马赛克与像素平均）虽易于实现，但缺乏语义感知能力，难以兼顾自然度与表情保留。近年来，深度生成式去身份化成为主流研究范式：其一是以条件生成对抗网络（Conditional GAN）为代表的端到端前馈路线，如 CIAGAN~\cite{ciagan} 与 GANonymization~\cite{ganonymization}，通过遮蔽原始内脸纹理并注入面部几何轮廓与虚拟身份条件重新合成人脸，在推理速度与局部表情结构保持上具有优势；其二是以预训练潜扩散模型为代表的先验迁移路线，如借助 ControlNet~\cite{controlnet} 实现空间结构条件重绘，或通过 NullFace~\cite{nullface} 等扩散反演与负身份引导实现可控脱敏，通常在视觉真实感与纹理自然度上表现更优，但伴随更高的计算开销。
+
+\subsubsection{身份识别与表情识别的基准范式}
+在深度人脸识别领域，基于超球面加性角度裕度的度量学习方法（如 ArcFace~\cite{arcface}）已成为闭集 1:N 分类与 1:1 身份验证的代表性基准，能够有效增强类内紧致性与类间可分性。在人脸表情识别领域，真实场景数据普遍面临低分辨率、类别不平衡与人工标注歧义等挑战；现有研究表明，针对低分辨率特征设计的轻量化卷积骨干、通道—空间注意力机制，以及结合正则化与不确定性抑制策略（如 SCN~\cite{scn} 的抗噪思路），是提升跨样本泛化能力的重要手段。
+
+\subsubsection{隐私保护评价协议的方法论陷阱}
+近期针对生物特征匿名化的安全性审查（如 \emph{A False Sense of Privacy}~\cite{falsesense}）指出，若匿名化训练阶段所依赖的身份监督网络与隐私评测阶段使用的识别模型存在权重或特征耦合，或者评测识别器本身在原图上的判别力不足，均会导致隐私保护效果被系统性高估，产生“虚假隐私感”。同时，图像生成评估研究（Clean-FID~\cite{cleanfid}）表明，未开启抗混叠的缩放算子与有损压缩会在不同方法间引入评估偏差。上述文献结论直接指导了本项目的评测隔离与无损管线设计。
+
+\subsection{指定数据集特征与跨数据集域桥接问题}
+本项目严格使用课程指定的三个真实人脸数据集。表~\ref{tab:datasets} 汇总了各数据集的样本形态、固有挑战与规划中的基础处理策略。
+
+\begin{table}[htbp]
+  \centering
+  \caption{课程指定数据集特征分析与使用规划}
+  \label{tab:datasets}
+  \vspace{3pt}
+  \small
+  \begin{tabular}{p{22mm}p{31mm}p{41mm}p{47mm}}
+    \toprule
+    \textbf{对应模块} & \textbf{指定数据集} & \textbf{样本形态与固有特点} & \textbf{规划处理与使用原则} \\
+    \midrule
+    模块一：\newline 身份识别 & Pins Face Recognition & 105 个身份、约 1.75 万张彩色人脸；存在较多类内近重复样本及姿态光照变化 & 先进行类内近重复聚类去泄漏，再按身份分层划分独立训练、验证与测试集；测试集兼作联合评测主数据来源 \\[4pt]
+    模块二：\newline 人脸匿名化 & CelebA-HQ~\cite{celeba} & 3 万张高分辨率彩色人脸；画质清晰、人脸居中，但缺乏密集同人多样本身份标注 & 划分固定训练与留出测试集；离线提取面部几何轮廓与内脸掩码，支撑生成模型训练与画质补充评估 \\[4pt]
+    模块三：\newline 表情识别 & FER-2013~\cite{fer2013} & 7 类基本表情、48×48 低分辨率灰度图；存在明显类别不平衡与一定标注噪声 & 保留官方测试集作为最终基准，从官方训练集分层划出验证集；施加统一的对比度归一化与类别均衡策略 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+调研同时揭示了一个需要提前处理的\textbf{跨数据集域桥接问题}：Pins 与 CelebA-HQ 均为包含发型、衣领与背景的高清彩色图像，而 FER-2013 为紧贴五官的内脸低分辨率灰度图。若在联合评测时将整张匿名彩色图直接输入模块三，构图比例与亮度域偏移会干扰表情预测一致性。因此，系统设计需在前端引入统一的几何对齐与训练—评测对称的灰度桥接规范。
+
+% ==================== 3. 技术路线与方法选择依据 ====================
+\section{研究思路与方法选择依据}
+
+为在课程周期内兼顾方法合理性、对比完整性与工程可实现性，本项目确立了“\textbf{任务范式聚焦、核心路线递进对照、训练评测隔离}”的设计原则。
+
+\subsection{任务范式的明确界定}
+当前人脸隐私保护存在特征层脱敏、隐私保护人脸识别（PPFR）、微小对抗扰动隐身与图像级生成式去身份化等不同分支。结合课程“输入原始人脸、输出匿名化图像，并在视觉与识别层面兼顾身份隐藏与表情保留”的核心要求，本项目明确聚焦\textbf{图像级、表情保持型生成式去身份化}：
+\begin{itemize}
+  \item 排除仅在中间特征空间加密或脱敏的纯特征方案，因其无法生成可供可视化展示与独立图像模型验证的匿名化人脸；
+  \item 排除人眼仍可清晰辨认原貌的微小对抗扰动方案，因智能座舱隐私保护同样需防范图像泄露后的人工身份辨识风险；
+  \item 主张对内脸身份区域进行语义级重新合成，而非破坏式低通滤波，以改善视觉可用性与表情细节保留效果。
+\end{itemize}
+
+\subsection{模块二（人脸匿名化）的三路线递进对照依据}
+人脸匿名化是整个系统的核心难点。单一模型难以全面揭示隐私保护、表情保留、视觉质量与计算效率之间的内在权衡，因此小组规划了覆盖不同技术范式的\textbf{三条递进路线}展开横向比较：
+
+\begin{enumerate}
+  \item \textbf{传统信号处理基线（高斯模糊与像素马赛克）}：作为无需训练的参照，在内脸掩码区域内施加多档位强度的模糊与马赛克处理，用于刻画传统退化方法在隐私提升时伴随表情识别率下降的基准表现。
+  \item \textbf{从零训练的条件生成对抗网络（连续强度可控 cGAN）}：借鉴 CIAGAN~\cite{ciagan} 与 GANonymization~\cite{ganonymization} 的结构条件生成思想，拟在 CelebA-HQ 上随机初始化并从零训练生成器与真实感判别器（结合面向有限数据的自适应判别器增强思想~\cite{ada}以稳定对抗训练）。该路线的核心设计依据包括：
+    \begin{itemize}
+      \item \emph{去外脸型表情轮廓条件}：以眉、眼、嘴等核心表情器官轮廓作为几何条件，既传递表情动作语义，又减少原始脸型轮廓对身份的间接泄露；
+      \item \emph{连续匿名强度控制}：将身份替换程度建模为连续可调条件，使单一前馈模型能够平滑输出不同脱敏强度的匿名结果，支撑隐私—效用权衡曲线绘制；
+      \item \emph{训练与评测身份编码器隔离}：鉴于 CelebA-HQ 单人样本稀疏，难以从零训出泛化能力较强的身份判别器，拟引入一个与模块一评测器在架构、训练数据及权重上\textbf{独立隔离}的冻结身份编码器提供训练期身份监督，从机制上避免评测偏置~\cite{falsesense}。
+    \end{itemize}
+  \item \textbf{预训练生成先验路线（潜扩散模型 + 表情轮廓控制分支）}：为客观评估大规模预训练生成先验相对于从零训练轻量 GAN 的增益与代价，拟冻结预训练潜扩散主干，在 CelebA-HQ 上微调适配自定义表情轮廓条件的控制分支（ControlNet~\cite{controlnet} 范式）。通过调节去噪重绘强度，与前两条路线在隐私抑制、表情保留、图像质量与推理耗时四个维度开展综合对照。
+\end{enumerate}
+
+\subsection{模块一与模块三的“从零训练 vs. 预训练微调”双组对照依据}
+为充分论证基础评估模型的合理性，模块一与模块三均规划设置“从零训练”与“预训练微调”两组对照实验：
+\begin{itemize}
+  \item \textbf{模块一（人脸身份识别）}：统一基于超球面角度裕度度量学习思想（ArcFace~\cite{arcface}），对比“从零随机初始化训练卷积骨干”与“基于外部预训练权重分阶段微调”两种策略。通过独立测试比较两者在 Pins 数据规模下的泛化表现，并选取原图识别最可靠的模型固化为联合评测的隐私基准。
+  \item \textbf{模块三（人脸表情识别）}：对比“面向 48×48 原生灰度分辨率从零训练的轻量化注意力网络”与“基于外部预训练骨干适配单通道输入后的微调模型”。针对 FER-2013 的类别不平衡与标签噪声特征，统一规划对比度归一化、类别重加权、标签平滑与适度数据增强，以降低跨数据集推理时的预测漂移。
+\end{itemize}
+
+% ==================== 4. 系统总体设计与评价框架 ====================
+\section{系统总体设计与多维评价框架}
+
+\subsection{端到端系统架构与跨模块数据流}
+系统整体分为\textbf{数据预处理与几何缓存层}、\textbf{三大核心算法模块层}以及\textbf{冻结联合评测与演示层}。图~\ref{fig:arch} 给出了从原始测试人脸输入到多维联合指标输出的完整数据流向。
+
+\begin{figure}[htbp]
+  \centering
+  \setlength{\unitlength}{1mm}
+  \begin{picture}(154,66)
+    % 浅色外框
+    \color{RuleLight}
+    \put(0,0){\framebox(154,66){}}
+    \color{Ink}
+
+    % 三阶段标题
+    \put(4,60.5){\footnotesize\bfseries 阶段 I：规范化输入与几何缓存}
+    \put(51,60.5){\footnotesize\bfseries 阶段 II：人脸匿名化生成（M2）}
+    \put(102,60.5){\footnotesize\bfseries 阶段 III：冻结联合评测（M1 \& M3）}
+
+    % 左侧输入框
+    \put(4,24){\framebox(34,22){\parbox{31mm}{\centering\footnotesize\textbf{Pins 测试原图 \emph{I}\textsubscript{orig}}\\统一规范画布\\+ 离线面部几何\\（五点/掩码/轮廓）}}}
+
+    % 中间上方 M2 框
+    \put(50,35){\framebox(38,20){\parbox{35mm}{\centering\footnotesize\textbf{模块二：人脸匿名化}\\三路线对照生成\\（传统 / cGAN / 扩散）\\输出无损 PNG \emph{I}\textsubscript{anon}}}}
+
+    % 中间下方 原图通道
+    \put(50,10){\framebox(38,14){\parbox{35mm}{\centering\footnotesize\textbf{原图对照通道}\\与 \emph{I}\textsubscript{anon} 共享同一\\裁剪框与预处理参数}}}
+
+    % 右侧上方 M1 框
+    \put(101,37){\framebox(49,18){\parbox{46mm}{\centering\footnotesize\textbf{模块一：冻结身份识别（M1）}\\统一五点对齐输入\\输出：识别准确率与配对相似度\\（Privacy 指标）}}}
+
+    % 右侧下方 M3 框
+    \put(101,10){\framebox(49,19){\parbox{46mm}{\centering\footnotesize\textbf{模块三：冻结表情识别（M3）}\\同框锁定裁剪 + 对称灰度桥接\\输出：ECR / Macro-ECR 与\\防退化诊断（Utility 指标）}}}
+
+    % 清晰连线
+    \color{RuleDark}
+    \put(38,39){\line(1,0){10.5}}\put(47.8,38.1){\scriptsize ▶}
+    \put(38,29){\line(1,0){6}}
+    \put(44,29){\line(0,-1){12}}
+    \put(44,17){\line(1,0){4.5}}\put(47.8,16.1){\scriptsize ▶}
+
+    \put(88,46){\line(1,0){11.5}}\put(98.8,45.1){\scriptsize ▶}
+    \put(88,41){\line(1,0){6}}
+    \put(94,41){\line(0,-1){18}}
+    \put(94,23){\line(1,0){5.5}}\put(98.8,22.1){\scriptsize ▶}
+
+    \put(88,17){\line(1,0){11.5}}\put(98.8,16.1){\scriptsize ▶}
+    \put(88,20){\line(1,0){8.5}}
+    \put(96.5,20){\line(0,1){23}}
+    \put(96.5,43){\line(1,0){3}}\put(98.8,42.1){\scriptsize ▶}
+    \color{Ink}
+
+    % 底部汇总说明
+    \put(4,2.5){\footnotesize\color{Muted}联合评测产出：隐私—效用权衡曲线、表情转移矩阵、生成质量（Clean-FID / 再检出率）与单图推理延迟}
+  \end{picture}
+  \caption{面向智能座舱的隐私保护人脸表情识别总体系统架构与联合评测闭环}
+  \label{fig:arch}
+\end{figure}
+
+\subsection{工程解耦与评测公平性协议}
+为保证六人团队并行协同以及跨方法比较的公平性，系统在工程架构上确立以下四项核心规范：
+\begin{enumerate}
+  \item \textbf{“训练—离线生成—只读评测”三阶段物理拆分}：各模块独立完成模型训练并将最优权重固化；匿名化模块针对测试集离线批量生成最终无损 PNG 图像并记录耗时；评测引擎以只读模式消费冻结模型与落盘图像，确保所有隐私、表情与画质指标均针对最终输出图像计算。
+  \item \textbf{统一规范画布与共享测试子集}：所有匿名化路线均在统一规范画布与一致的共同测试子集上生成和评测，消除因原始图像分辨率不一或样本跳过集合不同带来的统计混杂。
+  \item \textbf{预处理单点复用与训练—评测对称}：五点人脸对齐、基于原图检测的同框内脸锁定裁剪以及灰度对比度归一化集中在共享模块中单点实现，保证模块三训练域与联合测试域的预处理变换对称。
+  \item \textbf{数据防泄漏与外部依赖透明登记}：Pins 数据划分前执行类内近重复聚类隔离，避免同源相似图跨集泄漏；所有外部预训练权重与前置几何检测工具均统一登记来源，并在最终报告中如实披露。
+\end{enumerate}
+
+\subsection{算力保障与实际训练可行性}
+针对深度学习模型（尤其是从零训练条件生成对抗网络与微调预训练扩散控制分支）对显存与训练时长的需求，本项目在立项阶段即已落实云端算力方案，确保研究方案具备实际训练与全量验证条件：
+\begin{itemize}
+  \item \textbf{云端 GPU 算力支持（AutoDL）}：项目核心模型训练、多档位匿名图像离线生成及联合评测所需算力均依托 \textbf{AutoDL} 云端算力平台按需租用独立 GPU 实例（RTX 4090 48 GB 版本，配备大容量数据盘），可支撑三数据集全量训练、双组基线对照与多路线消融实验。
+  \item \textbf{远端训练与存储协作方式}：源码、实验配置与文档通过版本控制在本地开发端与 AutoDL 算力节点间同步，大体积原始数据集、离线几何缓存、模型检查点与落盘匿名图集中存放于远端数据盘；训练过程结合混合精度、后台会话托管与断点续训机制，保障生成式匿名化实验稳定运行与结果复现。
+\end{itemize}
+
+\subsection{多维度联合评价指标体系}
+为避免单一指标掩盖模型缺陷，本项目拟从\textbf{隐私保护}、\textbf{表情保留}、\textbf{防退化诊断}以及\textbf{视觉质量与推理效率}四个维度构建综合评价体系（见表~\ref{tab:metrics}）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{多维度联合评价指标体系规划}
+  \label{tab:metrics}
+  \vspace{3pt}
+  \small
+  \begin{tabular}{p{28mm}p{44mm}p{74mm}}
+    \toprule
+    \textbf{评价维度} & \textbf{核心评测指标} & \textbf{评价目的与分析维度} \\
+    \midrule
+    \raggedright 隐私保护\newline（Privacy） & 原图/匿名图闭集身份准确率（Top-1/Top-5）、配对特征余弦相似度、1:1 验证通过率（TAR@FAR=1\%） & 先验证身份识别模型在原图上的可靠性，再从闭集分类与 1:1 配对核验两个口径量化匿名化后的身份隐藏程度 \\[4pt]
+    \raggedright 表情保留\newline（Utility） & 总体表情一致率（ECR）、宏平均一致率（Macro-ECR）、7×7 表情类别转移矩阵 & 度量匿名化前后表情预测的一致性；通过宏平均与转移矩阵揭示不同表情类别的保持难易度与主要误转路径 \\[4pt]
+    \raggedright 防退化诊断\newline（Diagnostics） & 有效预测类别数、预测边际分布香农熵、高置信子集一致率及覆盖率、预测分布散度 & 排查匿名化后分类器向单一或少数类别塌缩导致的“虚假高 ECR”现象，验证跨数据集评测的统计可信度 \\[4pt]
+    \raggedright 画质与效率\newline（Quality \& Speed） & \raggedright 生成分布距离（Clean-FID~\cite{cleanfid}）、人脸再检测成功率、单图平均推理耗时 & 评估匿名图像的视觉自然度、对下游常规人脸检测器的兼容性，以及面向智能座舱应用的实时部署潜力 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{分阶段核心实验与可选扩展规划}
+依托上述评价框架，项目拟按以下三项核心实验有序开展验证：
+\begin{itemize}
+  \item \textbf{实验一（单模块基准与迁移对照）}：分别评估模块一与模块三在“从零训练”与“预训练微调”两种初始化策略下的独立测试性能，确立冻结联合评测基准。
+  \item \textbf{实验二（跨路线匿名化对比与权衡曲线）}：在统一的 Pins 测试子集上，横向比较传统模糊/马赛克、从零训练条件 GAN 与预训练扩散控制路线在不同匿名强度下的综合表现，绘制隐私—效用权衡曲线，并同步对比画质与延迟。
+  \item \textbf{实验三（表情类别转移与定性案例剖析）}：基于预测类别转移矩阵与典型正反例可视化对比，分析匿名化过程对局部五官形态的影响规律与典型失败成因。
+\end{itemize}
+
+在完成核心实验的前提下，小组拟视进度选做 1～2 项拓展研究，如：参照分级安全威胁模型开展\textbf{适应性重识别攻击测试}~\cite{falsesense}、引入独立细粒度表情分析工具（如 LibreFace 系列~\cite{libreface,libreface2}）开展\textbf{面部动作单元（AU）保真度校验}、利用 CelebA-HQ 人工属性标注开展\textbf{有真值表情属性保持校验}，或引入模拟座舱低照度与局部遮挡的\textbf{环境鲁棒性测试}。
+
+% ==================== 5. 团队分工、研究进度与风险控制 ====================
+\section{团队分工、研究进度与风险控制}
+
+\subsection{六人团队分工规划}
+按照课程“每组 6 人、每模块 2 人协同、全员参与系统集成”的组织要求，小组明确了各成员的核心职责与阶段产出（见表~\ref{tab:team}）。全链路接口对齐、联合评测复核、最终报告撰写及 10 分钟课堂汇报演示由全体成员协同完成，每位成员均在汇报中主讲其负责模块的设计与实验结论。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{六人小组成员职责与产出分工表}
+  \label{tab:team}
+  \vspace{3pt}
+  \small
+  \begin{tabular}{p{26mm}p{22mm}p{61mm}p{32mm}}
+    \toprule
+    \textbf{成员（学号 姓名）} & \textbf{主责模块} & \textbf{主要研究与研发任务} & \textbf{核心阶段产出} \\
+    \midrule
+    2453532 梁骏 & 模块一：\newline 身份识别 & 负责 Pins 数据集防泄漏聚类划分、五点对齐管线搭建，以及从零训练身份识别模型实现与调优 & Pins 规范划分集、从零训练识别模型及测试报告 \\[4pt]
+    2453862 吕俊超 & 模块一：\newline 身份识别 & 负责预训练微调身份识别对照实验、验证集阈值标定，以及匿名化前后的隐私指标联合评测 & 预训练对照模型、隐私评测引擎与对比图表 \\[4pt]
+    2451911 李陶然 & 模块二：\newline 人脸匿名化 & 负责预训练扩散控制分支（ControlNet）微调路线实现、多强度匿名图离线生成，以及画质（FID/再检出）与耗时分析 & 扩散匿名化模型、多方法对比拼图与画质耗时报告 \\[4pt]
+    2451828 任波维 & 模块二：\newline 人脸匿名化 & 负责 CelebA-HQ 几何轮廓与掩码缓存管线、传统模糊/马赛克基线，以及从零训练连续强度条件 GAN（cGAN）研发 & 几何缓存管线、传统基线与条件 GAN 匿名图集 \\[4pt]
+    2453711 谌志杰 & 模块三：\newline 表情识别 & 负责 FER-2013 数据整理、训练—评测对称灰度桥接管线实现，以及从零训练注意力表情模型研发 & 共享表情预处理模块、从零训练模型与混淆矩阵 \\[4pt]
+    2453154 阳华毅 & 模块三：\newline 表情识别 & 负责预训练微调表情识别对照、联合表情一致性与防退化诊断评测，以及单帧交互演示端与报告统稿协调 & 预训练表情模型、表情转移分析报告与演示原型 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{分阶段实施进度安排}
+结合课程计划书提交、课堂汇报演示与最终归档等关键考核节点，项目研发划分为四个阶段推进，具体排期见表~\ref{tab:schedule}。
+
+\begin{table}[!htbp]
+  \centering
+  \caption{项目分阶段研究进度规划表}
+  \label{tab:schedule}
+  \vspace{3pt}
+  \small
+  \begin{tabular}{p{22mm}p{19mm}p{68mm}p{32mm}}
+    \toprule
+    \textbf{研究阶段} & \textbf{时间窗口} & \textbf{核心研究与工程内容} & \textbf{阶段里程碑} \\
+    \midrule
+    阶段一：\newline 调研与立项 & 第 10 周 & 完成领域文献综述与三数据集探索，确立三路线总体方案与统一接口规范，撰写并提交项目计划书 & 完成文献梳理与《项目计划书》提交 \\[4pt]
+    阶段二：\newline 基准模块构建 & 第 11 周 & 完成数据防泄漏划分与几何缓存；并行开展模块一与模块三的从零训练及预训练对照；打通传统匿名基线 & 冻结可靠 M1/M3 基准模型；打通联合评测闭环 \\[4pt]
+    阶段三：\newline 匿名研发评测 & 第 12--13 周 & 并行推进从零训练条件 GAN 与预训练扩散控制模型训练；批量生成多强度匿名图并开展联合评测与消融实验 & 产出三路线隐私—效用权衡曲线、画质及延迟数据 \\[4pt]
+    阶段四：\newline 集成与结题 & 第 14 周 & 汇总正反例可视化与失败模式分析；搭建单帧交互演示原型；完成最终报告、汇报 PPT 与源代码整理归档 & 完成课堂汇报演示、最终报告与源码包提交 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{潜在风险识别与应对策略}
+针对本项目可能面临的跨数据集评测与生成模型训练风险，预先制定如下应对预案：
+\begin{enumerate}
+  \item \textbf{跨数据集域偏移引发表情评估失真}：拟在系统初期即通过单元测试锁定“同框内脸裁剪 + 训练评测对称灰度归一化”，并引入有效类别数与预测分布熵作为常规防退化自检项。
+  \item \textbf{生成模型收敛不稳或高强度匿名产生伪影}：拟在从零训练 GAN 中引入自适应判别器增强与阶段性验证监控；在扩散路线中对不同重绘强度进行细粒度扫描，合理界定隐私保护与视觉自然度的均衡工作点。
+  \item \textbf{训练与评测特征耦合导致隐私评估偏高}：拟严格隔离训练期辅助身份编码器与模块一评测器，所有匿名化路线均在同一冻结评测器与相同共同测试子集上统一评估。
+  \item \textbf{多人并行集成与算力调度风险}：拟采用“接口先行、基线先通”策略，先以传统匿名基线跑通端到端评测与演示框架，再将生成式模型按统一接口插件化接入；同时依托 AutoDL 平台按需弹性调度 GPU 实例并优先在独立小规模冒烟目录验证显存与耗时，确保全量训练与整体交付进度可控。
+\end{enumerate}
+
+% ==================== 参考文献 ====================
+\begin{thebibliography}{13}
+\footnotesize
+\setlength{\itemsep}{0.5pt}
+\setlength{\parskip}{0pt}
+\bibitem{ciagan}
+M. Maximov, I. Elezi, and L. Leal-Taix\'e, ``CIAGAN: Conditional Identity Anonymization Generative Adversarial Networks,'' in \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2020.
+
+\bibitem{ganonymization}
+F. Hellmann, S. Mertes, M. Benouis, A. Hustinx, T.-C. Hsieh, C. Conati, P. Krawitz, and E. Andr\'e, ``GANonymization: A GAN-based Face Anonymization Framework for Preserving Emotional Expressions,'' \emph{ACM Transactions on Multimedia Computing, Communications and Applications (TOMM)}, vol. 21, no. 1, 2025.
+
+\bibitem{controlnet}
+L. Zhang, A. Rao, and M. Agrawala, ``Adding Conditional Control to Text-to-Image Diffusion Models,'' in \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, 2023.
+
+\bibitem{nullface}
+``NullFace: Training-Free Localized Face Anonymization,'' in \emph{IEEE International Conference on Automatic Face and Gesture Recognition (FG)}, 2026.
+
+\bibitem{arcface}
+J. Deng, J. Guo, N. Xue, and S. Zafeiriou, ``ArcFace: Additive Angular Margin Loss for Deep Face Recognition,'' in \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2019.
+
+\bibitem{scn}
+K. Wang, X. Peng, J. Yang, S. Lu, and Y. Qiao, ``Suppressing Uncertainties for Large-Scale Facial Expression Recognition,'' in \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2020.
+
+\bibitem{falsesense}
+``A False Sense of Privacy: Towards a Reliable Evaluation Methodology for the Anonymization of Biometric Data,'' \emph{Proceedings on Privacy Enhancing Technologies (PoPETs)}, vol. 2024, no. 1, pp. 116--132, 2024.
+
+\bibitem{ada}
+T. Karras, M. Aittala, J. Hellsten, S. Laine, J. Lehtinen, and T. Aila, ``Training Generative Adversarial Networks with Limited Data,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{cleanfid}
+G. Parmar, R. Zhang, and J.-Y. Zhu, ``On Aliased Resizing and Surprising Subtleties in GAN Evaluation,'' in \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2022.
+
+\bibitem{fer2013}
+I. J. Goodfellow \emph{et al.}, ``Challenges in Representation Learning: A Report on Three Machine Learning Contests,'' \emph{ICML Workshops / arXiv:1307.0414}, 2013.
+
+\bibitem{celeba}
+Z. Liu, P. Luo, X. Wang, and X. Tang, ``Deep Learning Face Attributes in the Wild,'' in \emph{Proceedings of the IEEE International Conference on Computer Vision (ICCV)}, 2015.
+
+\bibitem{libreface}
+D. Chang, Y. Yin, Z. Li, M. Tran, and M. Soleymani, ``LibreFace: An Open-Source Toolkit for Deep Facial Expression Analysis,'' in \emph{Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)}, 2024.
+
+\bibitem{libreface2}
+X. Guan, A. Chaubey, M. Siniukov, A. Hsieh, Z. Li, and M. Soleymani, ``LibreFace 2.0: A Generalizable Facial Expression Analysis Toolkit Leveraging Synthetic Data,'' in \emph{IEEE International Conference on Automatic Face and Gesture Recognition (FG)}, 2026.
+\end{thebibliography}
+
+\end{document}
