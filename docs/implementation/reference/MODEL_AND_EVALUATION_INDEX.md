@@ -72,6 +72,7 @@ Pins 正式 M2 比较统一使用缓存 256×256 canvas、内脸 mask 和对应�
 | 十二组 Val 质量 | `configs/eval/quality_cgan_val.yaml` | `outputs/reports/val/quality/cgan.json` |
 | 完整 Val 审计与汇总 | `scripts/eval/audit_cgan_val.py` | `outputs/reports/val/cgan_completion.json` |
 | [表情引导扩容的三档配对](../results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md) | `scripts/eval/cgan_expression_scale.py` 与 `scripts/eval/external/cgan_expression_scale.py` | `outputs/reports/validation/cgan_{expression_scale,expression_balance,expression_fidelity,expression_privacy,expression_glint,expression_adversarial,expression_contour,expression_deep_discriminator}_paired_val/` |
+| [四组 cGAN 视觉伪影诊断](../results/M2_CGAN_VISUAL_ARTIFACTS.md) | [离线图册](../results/M2_CGAN_VISUAL_ARTIFACTS.html)与[算力机查看方法](../REMOTE_RUNBOOK.md#cgan-视觉伪影诊断) | M2 工作树的 `outputs/reports/diagnostics/cgan_artifacts_6fc3c56_seed42/` |
 | cGAN 双 M3 同图 Test / Val | `scripts/eval/compare_cgan_m3_evaluators.py`；`configs/eval/joint_cgan_{v6_best,structure_rgb_best}_{test,val}_m3_pretrained.yaml` | `outputs/reports/validation/cgan_m3_evaluator_comparison/`（逐图概率、双评测器报告及完成审计） |
 | ControlNet Test | `configs/eval/joint_controlnet_v1.yaml` | `outputs/reports/joint/m2_core2_controlnet_v1.json` |
 | ControlNet 质量与延迟 | `configs/eval/quality_controlnet_v1.yaml`，`fr-benchmark-controlnet` | `outputs/reports/quality/m2_core2_controlnet_v1{,_latency}.json` |

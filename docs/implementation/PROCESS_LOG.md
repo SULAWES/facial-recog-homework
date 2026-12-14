@@ -456,3 +456,5 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 七组实验至此结束。已核对训练记录、权重、逐图预测和报告，共用相同的 2,604 张图、105 个身份、代理与冻结评测器。首组和 AU 权重组通过主标准及容限。未启动扩容模型的 Test、十一档扫描或 Buffalo S 复核。[汇总与算力机产物](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)和[取舍依据](decisions/M2_CGAN_EXPRESSION_SCALE.md#七组三档验证后的取舍)。
 
 2026-12-14，`38e4a3d` 在独立 M2 工作树完成 [`expression_deep_discriminator`](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#五层-patchgan-单变量对照)。核对实际导入源码和 `expression_balance` 旧训练记录后，只将判别器从四层加深到五层。batch 96 冒烟通过，40 轮从头训练，best/last 均为第 40 轮。强档 ECR 57.14%，TAR 17.93%，Clean-FID 49.868。完成三档 Pins Val 配对、五模型复核、质量和计时后停止，未启动新训练或 Test。
+
+2026-12-14，在 `6fc3c56` 只读重放 balance、fidelity、contour 和 deep_discriminator。复用 comparison 六例及原代理，另以种子 42 抽取 128 张 Pins Val。三档 1,608 张正式融合图均精确复现。调色和截断加重下颌暗带，部分虚线和眼部损坏在生成阶段已存在。[诊断报告](results/M2_CGAN_VISUAL_ARTIFACTS.md)与[单文件图册](results/M2_CGAN_VISUAL_ARTIFACTS.html)随本次提交发布固定六例的展示图，64 张图经浏览器还原后逐张核验 RGB。随机样本图像、数组和原始评测明细保留在算力机。

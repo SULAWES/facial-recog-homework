@@ -10,6 +10,8 @@
 
 [单独加深 PatchGAN](#五层-patchgan-单变量对照)后，强档 Clean-FID 从 54.048 降至 49.868。ECR 为 57.14%，比四层的 `expression_balance` 高 1.88 个百分点，配对区间下限为零。TAR 升至 17.93%，超过预设的 15.98% 上限。
 
+局部伪影另见[四组模型的逐阶段诊断](M2_CGAN_VISUAL_ARTIFACTS.md)和[离线图册](M2_CGAN_VISUAL_ARTIFACTS.html)。下文的主评测覆盖完整的 2,604 张可用 Val 图像，伪影统计单独使用随机抽取的 128 张。
+
 同一 Pins Val 的 2,604 张图、105 个身份，所有行均取各组按内部验证选出的 best。模型名后的八列为强档 α=1，最后两列为中档 α=0.5。除 AU、Clean-FID 外数值均为百分比。身份 Top-1 和配对 TAR（FAR 1%）越低越好，ECR、Macro-ECR、非中性 ECR 和再检测率越高越好。AU 为训练教师 LibreFace 的平均绝对误差，AU 和 Clean-FID 越低越好。
 
 | 模型 | Top-1 | TAR | ECR | Macro | 非中性 | AU | FID | 再检测 | 中档 TAR | 中档 ECR |

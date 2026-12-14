@@ -10,6 +10,7 @@
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
 | M2 cGAN 表情引导扩容 | 八组 40 轮训练和三档 Pins Val 已完成，未跑 Test | [五层 PatchGAN 单变量对照](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#五层-patchgan-单变量对照)相对 AU 权重组，强档 Clean-FID 54.048 → 49.868，ECR 55.26% → 57.14%，TAR 15.94% → 17.93%。未通过隐私标准，保留 v6 主结果。 |
+| M2 cGAN 视觉伪影 | [只读诊断](results/M2_CGAN_VISUAL_ARTIFACTS.md)完成，1,608 张成品与归档逐像素一致 | 生成器已有下颌暗带、虚线和眼部模糊。随机组强档的下颌近黑比例为 4.561%，同输出关闭调色后为 0.314%。[离线图册](results/M2_CGAN_VISUAL_ARTIFACTS.html)展示各阶段。未改正式推理。 |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
 | M2 同预算局部换脸 | 已完成 Pins Val 384 张五组，保留 A | SimSwap 四选一主 ECR 68.98%，Top-1 27.09% 未达标。Mix4 只选中 15 张 S，主 ECR 52.60%，低于 A 的 57.12%。盲评页已生成，未收集人工答卷。[配对结果与诊断](results/M2_PORTRAIT_SWAP.md) |
 | M2 固定上限 C+ | 已完成 Pins Val 384 张，保留 A，停止扩大 | C+ 相对 C 的成品辅助 AU 残差能量降幅增加 12.34 个百分点，独立 AU 误差基本持平。主 ECR 提高 1.47 个百分点，95% 区间 [−0.49, +3.42]。非中性净减 1 张。[配对实测](results/M2_PORTRAIT_CPLUS.md) |

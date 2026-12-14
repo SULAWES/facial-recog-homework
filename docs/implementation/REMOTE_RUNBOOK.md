@@ -136,6 +136,22 @@ PYTHONPATH="$PWD/src:$PWD:/root/miniconda3/lib/python3.12/site-packages:$ort" \
   python -u -m scripts.eval.external.cgan_identity_transfer --variant "$variant"
 ```
 
+### cGAN 视觉伪影诊断
+
+先看[结果与口径](results/M2_CGAN_VISUAL_ARTIFACTS.md)。下载[单文件 HTML](results/M2_CGAN_VISUAL_ARTIFACTS.html)后在浏览器打开，六张固定样本的全部展示图和随机组汇总无需 SSH。查看全部 134 张的原始阶段输出和分区明细时，使用算力机的 M2 工作树。
+
+```bash
+cd /root/autodl-tmp/facial-m2-cGAN/outputs/reports/diagnostics/cgan_artifacts_6fc3c56_seed42
+cat verification.json
+sha256sum files.csv
+```
+
+将清单哈希与 `verification.json` 中的 `inventory_sha256` 比对。此目录为冻结归档，直接读取已有文件。
+
+- `index.html` 为完整图册入口，配合相邻的 `inputs/`、`stages/`、`plates/` 和 `profiles/`。例如 `stages/F01/balance/a1/rgb.npz` 内含原始生成、未截断的调色值、截断值、正式融合及无调色融合。
+- `selection.json`、`samples.csv`、`capture.json` 和 `color_and_parity.csv` 记录样本与代理、配置和权重哈希、重放精度及原归档核对。统计表在 `metrics/`，取点坐标与亮度在 `profiles/scanlines.csv`。
+- 已配置诊断查看器的本地工作树可运行 `python3 ~/facial-m2-cGAN/outputs/reports/diagnostics/cgan_artifacts_6fc3c56_seed42/code/view.py`，打开打印的本机网址，按 Ctrl+C 关闭。该脚本位于两端的独立归档，普通 Git 检出不含此脚本。
+
 ## 常用命令
 
 M2-cGAN 工作树已使用共享划分和几何缓存，跳过下方的数据初始化命令。下列训练命令保留用于历史复现。已有正式目录不得覆盖，重新训练时需改为独立目录。日常查看模型与结果请用[模型索引](reference/MODEL_AND_EVALUATION_INDEX.md)，复现历史主对照时使用后文[当前 v6 入口](#当前-v6-冻结权重复现)。CLI 的历史默认 v3 不作为主结果推荐。

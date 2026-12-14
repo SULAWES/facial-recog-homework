@@ -6,6 +6,8 @@
 [模型与评测索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md)。
 `main` 保留 **v6 best（epoch 21）** 为 cGAN 主结果。本分支 `codex/m2-cgan-expression-scale` 从 v8 的遮挡式生成器出发，增加解码深度、表情条件和独立身份约束。见[路线选择](docs/implementation/decisions/M2_CGAN_EXPRESSION_SCALE.md)、[配对实验结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)和[实施文档索引](docs/implementation/README.md)。
 
+本分支的 [cGAN 视觉伪影诊断](docs/implementation/results/M2_CGAN_VISUAL_ARTIFACTS.md)逐阶段追踪下颌缺口、虚线和眼部损坏。[离线 HTML 图册](docs/implementation/results/M2_CGAN_VISUAL_ARTIFACTS.html)包含六张固定样本的 64 张展示图和 128 张随机样本的汇总统计，下载后用浏览器打开。
+
 ## 当前里程碑
 
 - 三数据集可复现划分：Pins 类内 pHash 聚类防泄漏、CelebA-HQ 27k/3k、FER-2013 官方训练集 90/10 分层切分。
