@@ -22,7 +22,7 @@ from ..motion_metrics import Paired, estimate
 from ..protocol import FIXED, check, digest, read, write
 from ..subset384 import DETECTOR
 from . import contract as c
-from . import evidence, plus, score
+from . import evidence, four, plus, score
 
 REFERENCE = direct.ARCHIVE / "outputs/reports/val/geoanon_v1/full"
 REFERENCE_SEAL = "f8d4b9f7201499c98898f8a29fd89ad5a994e4acc9095fb94308bccd83a20063"
@@ -291,17 +291,49 @@ def reference_sensitivity(a, b, probes, fixed, arms):
     )
 
 
+def released(items, control):
+    """Attach optional frozen Four references without mutating the original selection."""
+    if control is None:
+        return plus.REMAINING, items
+    rows = [dict(t, Four=ref) for t, ref in zip(items, control, strict=True)]
+    return ["First0", "First", "Four", "Dplus"], rows
+
+
+def identical_outputs(data, d):
+    """Repeated files still go through ordinary scoring. Audit any batch-size effects."""
+    results = {}
+    names = data["columns"].tolist()
+    sha = data["png_sha256"]
+    for i, j in combinations(range(len(names)), 2):
+        same = sha[:, i] == sha[:, j]
+        if not same.any():
+            continue
+        results[f"{names[j]}-{names[i]}"] = dict(
+            n=int(same.sum()),
+            top1=int(np.count_nonzero(d["top1_hit"][same, i] != d["top1_hit"][same, j])),
+            fixed=int(
+                np.count_nonzero((d["cosine"][same, i] >= TAU) != (d["cosine"][same, j] >= TAU))
+            ),
+            classifications=int(np.count_nonzero(d["pred_cls"][same, i] != d["pred_cls"][same, j])),
+            redetection=int(np.count_nonzero(d["detected"][same, i] != d["detected"][same, j])),
+            max_cosine_delta=float(np.abs(d["cosine"][same, i] - d["cosine"][same, j]).max()),
+        )
+    return results
+
+
 @torch.inference_mode()
-def evaluate(run, prior):
+def evaluate(run, prior, prefix=None):
     root = c.local(c.BASE / run)
     dest = c.local(root / "evaluation")
     started = time.perf_counter()
     full, subset, items = reopen(run, prior)
+    controls = four.bind(prefix, run, items) if prefix else None
+    prefix_lock = digest(c.BASE / prefix / "frozen.json") if prefix else None
+    arms, items = released(items, controls)
     old, gallery = development(prior, plus.DEV)
     delta = audit_reference(prior)
     np.testing.assert_array_equal(old["paths"], [full[j].path for j in subset])
     original = reference(full, items)
-    arms = plus.REMAINING
     index = [t["full_index"] for t in items]
     records = [full[i] for i in index]
     views = [
@@ -370,8 +402,9 @@ def evaluate(run, prior):
                 p95_ms=1000 * np.percentile([t[k]["seconds"] for t in items], 95),
                 peak_mib=max(t[k]["peak_bytes"] for t in items) / 2**20,
             )
-            for k in arms
+            for k in plus.REMAINING
         },
+        repeated_png=identical_outputs(data, d),
         evaluation_seconds=time.perf_counter() - started,
         reference_sensitivity=delta,
         cohort="Val complement, uniform weights",
@@ -379,7 +412,9 @@ def evaluate(run, prior):
     )
     write(dest / "results.json", report)
     score.tables(dest, report)
-    all_data = census(single(old, 1), single(d, 2), subset, index)
+    all_data = census(
+        single(old, plus.DEV.index("Dplus")), single(d, arms.index("Dplus")), subset, index
+    )
     np.testing.assert_array_equal(all_data["paths"], [r.path for r in full])
     whole = summarize(all_data, ["Dplus"])
     whole.update(cohort="Val census including development images, uniform weights")
@@ -389,6 +424,7 @@ def evaluate(run, prior):
         dict(
             frozen=digest(root / "frozen.json"),
             prior=digest(c.BASE / prior / "evaluation/completion.json"),
+            four=prefix_lock,
             code=digest(__file__),
             reference=REFERENCE_SEAL,
             features=FEATURES,
@@ -407,6 +443,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("run", type=c.name)
     parser.add_argument("--prior", type=c.name, required=True)
+    parser.add_argument("--four", type=c.name, help="Optional precommitted four-candidate control")
     args = parser.parse_args()
     torch.set_num_threads(2)
-    evaluate(args.run, args.prior)
+    evaluate(args.run, args.prior, args.four)

@@ -74,3 +74,25 @@ def test_reference_check_counts_crossings_without_overwriting_originals():
     np.testing.assert_array_equal(fixed, original)
     with pytest.raises(AssertionError):
         holdout.reference_sensitivity(a, b, probes, fixed * 0, ["A", "B"])
+
+
+def test_optional_four_does_not_replace_an_arm_and_repeated_png_is_audited():
+    rows = [dict(Dplus=dict(png="best"))]
+    assert holdout.released(rows, None)[0] == ["First0", "First", "Dplus"]
+    names, combined = holdout.released(rows, [dict(png="control")])
+    assert names == ["First0", "First", "Four", "Dplus"]
+    assert "Four" not in rows[0] and combined[0]["Dplus"] == rows[0]["Dplus"]
+    with pytest.raises(ValueError):
+        holdout.released(rows, [])
+    data = dict(columns=np.array(names), png_sha256=np.array([["a", "b", "c", "c"]]))
+    d = dict(
+        cosine=np.array([[0.5, 0.2, 0.19, 0.19]]),
+        top1_hit=np.zeros((1, 4), dtype=bool),
+        detected=np.ones((1, 4), dtype=bool),
+        pred_cls=np.ones((1, 4, 5), dtype=int),
+    )
+    d["pred_cls"][0, 3, 2] = 2
+    check = holdout.identical_outputs(data, d)
+    assert list(check) == ["Dplus-Four"]
+    assert check["Dplus-Four"]["n"] == check["Dplus-Four"]["classifications"] == 1
+    assert check["Dplus-Four"]["max_cosine_delta"] == 0

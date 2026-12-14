@@ -57,6 +57,54 @@ def test_independent_selection_is_fixed_and_rejects_trace_drift():
         partners.penalty(dict(items[0]["independent"], au=float("nan")))
 
 
+def test_four_way_prefix_reuses_only_original_slots_and_keeps_tie_order():
+    from scripts.portrait_val.anon import four
+
+    items = traces(31)
+    for j, t in enumerate(items):
+        t.update(png=f"original/{j}.png", sha256=str(j))
+        t["independent"]["z"] = [1 if j in (0, 1) else 0] * 4
+        t["cost"] = partners.penalty(t["independent"])
+    row = dict(index=1, full_index=31, proposals=items, choice=partners.choose(items, 31))
+    assert four.pick(row)["slot"] == 2
+    items[14]["independent"]["z"] = [-1] * 4
+    items[14]["cost"] = partners.penalty(items[14]["independent"])
+    with pytest.raises(ValueError, match="Original selection"):
+        four.pick(row)
+    row["choice"] = partners.choose(items, 31)
+    assert row["choice"]["slot"] == 14
+    ref = four.pick(row)
+    assert (ref["slot"], ref["png"], ref["sha256"]) == (2, "original/2.png", "2")
+    items[15]["cost"]["total"] = 200
+    with pytest.raises(ValueError, match="trace"):
+        four.pick(row)
+
+
+def test_four_plan_requires_the_val_complement_and_precedes_scores(tmp_path, monkeypatch):
+    from scripts.portrait_val.anon import contract, four
+
+    monkeypatch.chdir(tmp_path)
+    base = contract.BASE / "rest"
+    base.mkdir(parents=True)
+    fixed = dict(count=16, code={"partners.py": protocol.digest(partners.__file__)})
+    good = dict(split="val", n=2220, arms=plus.REMAINING, prior="development", recipe=fixed)
+    protocol.write(base / "plan.json", good)
+    four.run("plan", "control", "rest")
+    signed = protocol.read(contract.BASE / "control/plan.json")
+    assert signed["slots"] == [0, 1, 2, 3]
+    assert signed["plan"] == protocol.digest(base / "plan.json")
+    with pytest.raises(FileExistsError):
+        four.run("plan", "control", "rest")
+    (base / "evaluation").mkdir()
+    with pytest.raises(ValueError, match="before official"):
+        four.run("plan", "late", "rest")
+    other = contract.BASE / "dev"
+    other.mkdir()
+    protocol.write(other / "plan.json", dict(good, n=384, arms=plus.DEV))
+    with pytest.raises(ValueError, match="complement"):
+        four.run("plan", "different", "dev")
+
+
 def test_donor_rim_does_not_touch_hair_eyewear_clothing_or_scene():
     inner = np.zeros((256, 256), np.uint8)
     inner[35:199, 50:200] = 255
