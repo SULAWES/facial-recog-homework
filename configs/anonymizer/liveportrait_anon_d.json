@@ -1,0 +1,20 @@
+{
+  "seed": 20261215,
+  "pool": "train_a",
+  "train": 10240,
+  "internal": 768,
+  "batch": 8,
+  "width": 256,
+  "epochs": 10,
+  "patience": 3,
+  "lr": 0.00045,
+  "weight_decay": 0.01,
+  "bound_sigma": 1.5,
+  "temperature": 1.6,
+  "privacy_margin": 0.32,
+  "semantic": 0.6,
+  "au": 1.0,
+  "privacy": 4.0,
+  "motion": 0.07,
+  "stability": 0.4
+}

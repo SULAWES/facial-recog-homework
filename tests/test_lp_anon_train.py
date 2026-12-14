@@ -62,3 +62,117 @@ def test_fixed_bank_map():
     a = np.array([[0.4, 0, 25], [0, 0.4, 78]])
     m = locked_map({"A": {"mapping": a}}, a)
     np.testing.assert_allclose(m, np.eye(2, 3), atol=1e-5)
+
+
+def test_strict_config_and_lr():
+    from dataclasses import asdict
+
+    from scripts.portrait_val.anon.objective import Config, schedule
+    from scripts.portrait_val.anon.train import DEFAULT
+
+    cfg = Config.load(DEFAULT)
+    for change in (
+        dict(width=0),
+        dict(width=True),
+        dict(temperature=float("nan")),
+        dict(batch=9),
+        dict(pool=".."),
+        dict(privacy_margin=1),
+        dict(bound_sigma=100),
+    ):
+        with pytest.raises(ValueError):
+            Config(**{**asdict(cfg), **change})
+    with pytest.raises(TypeError):
+        Config(**asdict(cfg), unexpected=10)
+    assert schedule(0, 300, 1) < schedule(15, 300, 1)
+    assert schedule(299, 300, 1) == pytest.approx(0.1)
+
+
+def test_losses_include_image_gradients_and_motion_stability():
+    from scripts.portrait_val.anon.objective import Config, errors
+    from scripts.portrait_val.anon.train import DEFAULT
+
+    cfg = Config.load(DEFAULT)
+    x = torch.rand(2, 3, 8, 8, requires_grad=True)
+    feature = x.flatten(1)
+    batch = dict(
+        logits=torch.zeros(2, 7),
+        au=torch.zeros(2, 12),
+        id=torch.ones(2, 3),
+        base=torch.zeros((2, 8, 8, 3), dtype=torch.uint8),
+        alpha=torch.ones(2, 8, 8),
+    )
+    pred = dict(logits=feature[:, :7], au=feature[:, 7:19], id=feature[:, 19:22] + 0.4)
+    rel = torch.ones(2, 45, requires_grad=True)
+    result = errors(pred, batch, x, rel, torch.ones(12), cfg)
+    for key in ("semantic", "au", "privacy", "stability"):
+        assert torch.autograd.grad(result[key].mean(), x, retain_graph=True)[0].abs().sum() > 0
+    result["total"].mean().backward()
+    assert rel.grad.abs().sum() > 0 and torch.isfinite(x.grad).all()
+
+
+def test_frozen_state_includes_buffers():
+    from scripts.portrait_val.anon.motion import frozen_digest
+
+    layer = torch.nn.BatchNorm1d(10).requires_grad_(False).eval()
+    old = frozen_digest([layer])
+    layer.running_mean.add_(1)
+    assert old != frozen_digest([layer])
+    layer.train()
+    with pytest.raises(ValueError):
+        frozen_digest([layer])
+
+
+def test_resume_preserves_order_best_and_optimizer(tmp_path, monkeypatch):
+    """Exercise the real checkpoint loop with a CPU toy objective and an interruption."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from scripts.portrait_val.anon import train
+    from scripts.portrait_val.anon.objective import Config
+
+    cfg = replace(Config.load(train.DEFAULT), train=16, internal=8, epochs=4, patience=2)
+    monkeypatch.setattr(train, "contract", lambda cfg: dict(config=train.asdict(cfg)))
+    monkeypatch.setattr(train, "commit", lambda: "fixed")
+    monkeypatch.setattr(train.torch.cuda, "max_memory_allocated", lambda: 0)
+    monkeypatch.setattr(train, "batch", lambda arrays, ix: ix.float())
+    monkeypatch.setattr(train.motion, "frozen_digest", lambda modules: "frozen")
+    monkeypatch.setattr(
+        train, "validate", lambda cfg, root, e, *a: dict(total=float([8, 3, 2, 3, 4][e]))
+    )
+
+    def loss(renderer, model, teacher, b, scale, cfg):
+        return dict(total=model((b[:, None] - 11) / 5).square().flatten()), None, None
+
+    def run(root, resume):
+        model = torch.nn.Linear(1, 1)
+        model.weight.data.fill_(1)
+        model.bias.data.fill_(0.5)
+        train.fit(cfg, root, {}, SimpleNamespace(frozen=()), None, model, None, "frozen", resume)
+        return train.load(root / "last.pt")
+
+    monkeypatch.setattr(train, "losses", loss)
+    for p in ("full", "restart"):
+        folder = tmp_path / p
+        folder.mkdir()
+        (folder / "plan.json").write_text("{}")
+    full = run(tmp_path / "full", False)
+
+    def outage(*args):
+        if (folder / "best.pt").is_file():
+            raise OSError("interrupted")
+        return loss(*args)
+
+    monkeypatch.setattr(train, "losses", outage)
+    with pytest.raises(OSError, match="interrupted"):
+        run(folder, False)
+    monkeypatch.setattr(train, "losses", loss)
+    restarted = run(folder, True)
+    assert restarted["epoch"] == 4 and restarted["steps"] == 8 and restarted["best_epoch"] == 2
+    for key, value in full["model"].items():
+        torch.testing.assert_close(value, restarted["model"][key], rtol=0, atol=0)
+    best = train.load(folder / "best.pt")
+    best["optimizer"]["state"][0]["step"] += 1
+    torch.save(best, folder / "best.pt")
+    with pytest.raises(ValueError, match="AdamW"):
+        train.state_audit(folder)

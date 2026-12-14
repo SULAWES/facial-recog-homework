@@ -13,7 +13,9 @@ for d in data/processed checkpoints/anonymizer outputs/logs outputs/reports/val 
     test "$(realpath -m "$d/liveportrait_anon")" = "$PWD/$d/liveportrait_anon"
 done
 case "${1:?choose a stage}" in
-    bplus|pool|cache|train|render) ;;
+    bplus|pool|cache|render) ;;
+    train)
+        if [[ "${2:-}" != smoke ]]; then test -z "$(git status --porcelain)"; fi ;;
     score)
         assets=/root/autodl-tmp/m3_external_assets
         export PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" ;;
@@ -26,8 +28,14 @@ import importlib, sys
 from pathlib import Path
 root = Path.cwd()
 print(sys.executable, root)
-for name in ("facial_recog", "facial_recog.core.config", "facial_recog.preprocessing.face_geometry",
-             "scripts.portrait_val.anon.fusion", sys.argv[1]):
+names = ["facial_recog", "facial_recog.core.config", "facial_recog.preprocessing.face_geometry",
+         "scripts.portrait_val.anon.fusion", sys.argv[1]]
+if sys.argv[1].endswith(".train"):
+    names += ["facial_recog.datasets.anonymizer", "facial_recog.models.anonymizer.au",
+              "facial_recog.models.anonymizer.cgan", "scripts.portrait_val.adapter",
+              "scripts.portrait_val.anon.cache", "scripts.portrait_val.anon.motion",
+              "scripts.portrait_val.anon.objective", "scripts.portrait_val.anon.teachers"]
+for name in names:
     p = Path(importlib.import_module(name).__file__).resolve(strict=True)
     print(name, p)
     expected = (root if name.startswith("scripts.") else root / "src").joinpath(*name.split("."))
