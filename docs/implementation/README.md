@@ -12,6 +12,7 @@
 ## 实验结果
 
 - [M3 可靠性与 LivePortrait 表情保持](results/M3_RELIABILITY.md)分开检查 FER 准确率、Pins 原判稳定性、同图跨模型差异和候选损失，附逐类汇总、[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)、[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)和[复测命令](REMOTE_RUNBOOK.md#冻结-m3-可靠性诊断)。
+- [LivePortrait-guided GeoAnon（方案 C）](results/M2_LIVEPORTRAIT_GUIDED_GEOANON.md)比较整幅 C+、直接回贴、同代理空外观与动态外观，记录配对区间、原场景失败案例和离线图册。
 - [LivePortrait Direct Composite（B）](results/M2_PORTRAIT_DIRECT.md)比较整幅 C+ 与直接回贴原场景的身份泄露、表情一致率、遮挡保留和耗时。
 - [同预算 LivePortrait 与 SimSwap 对照](results/M2_PORTRAIT_SWAP.md)记录固定四槽混合、隐私代价、104 张难例归因与离线盲评。
 - [LivePortrait C+ 约束求解](results/M2_PORTRAIT_CPLUS.md)在同一批 384 张上核对线性预测、回退前后 AU、分区几何与正式评测。

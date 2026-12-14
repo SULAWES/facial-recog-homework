@@ -10,6 +10,7 @@
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
+| M2 LivePortrait 引导 GeoAnon | 384 对已封存并评测，停止扩展 | C1 Top-1 3.38%、固定 TAR 12.62% 达标。主 ECR 53.52%、Macro-ECR 31.30% 未达标。同代理下主 ECR 仅增加 0.10 个百分点，救回和丢失各 29 张。[四组结果与视觉检查](results/M2_LIVEPORTRAIT_GUIDED_GEOANON.md) |
 | M2 LivePortrait 直接回贴 | 已完成分层 Pins Val 384 张 | B 加权 Top-1 为 7.77%，通过点估计门槛。固定对齐 TAR 从 5.45% 升至 29.66%，主 ECR 从 58.94% 变为 58.36%。保留整幅 C+ 作为本次对照中匿名性更强的方案。[配对结果与视觉检查](results/M2_PORTRAIT_DIRECT.md) |
 | M2 同预算局部换脸 | 已完成 Pins Val 384 张五组，保留 A | SimSwap 四选一主 ECR 68.98%，Top-1 27.09% 未达标。Mix4 只选中 15 张 S，主 ECR 52.60%，低于 A 的 57.12%。盲评页已生成，未收集人工答卷。[配对结果与诊断](results/M2_PORTRAIT_SWAP.md) |
 | M2 固定上限 C+ | 已完成 Pins Val 384 张，保留 A，停止扩大 | C+ 相对 C 的成品辅助 AU 残差能量降幅增加 12.34 个百分点，独立 AU 误差基本持平。主 ECR 提高 1.47 个百分点，95% 区间 [−0.49, +3.42]。非中性净减 1 张。[配对实测](results/M2_PORTRAIT_CPLUS.md) |

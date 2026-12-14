@@ -55,3 +55,7 @@ Compatibility-aware GeoAnon 单独维护 64 个 StyleGAN2-FFHQ 合成代理。�
 ## C+ 直接回贴原场景
 
 2026-12-15，[LivePortrait Direct Composite（B）](../results/M2_PORTRAIT_DIRECT.md)将历史 C+ 最终成品作为本次 A。B 保留掩码外原像素，Top-1 点估计 7.77% 低于 10%，95% 区间 [5.01%, 10.73%]。两种对齐的 TAR 分别上升 24.21 和 22.85 个百分点。主 ECR 差值区间包含零，五模型平均一致率及独立 AU 误差的改善不足以抵消身份泄露。B 不替代整幅 C+，不改变先前各轮默认方案。
+
+## LivePortrait 动态外观对照（方案 C）
+
+2026-12-15，在历史 384 张分层 Pins Val 上冻结 C+ 的最终代理和成品。两路复用 v2 渲染，C0 的正向外观为空，C1 使用已对齐的 C+ 匿名肖像编码。其余条件、噪声和回贴完全配对。与 C0 相比，C1 固定 TAR 下降 4.19 个百分点，主 ECR 差值为 +0.10 个百分点，95% 区间 [−3.82, +4.02]。保留该结果作为原场景匿名性的对照，不据此变更生产默认值或扩大评测。见[四组配对结果](../results/M2_LIVEPORTRAIT_GUIDED_GEOANON.md)。
