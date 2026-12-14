@@ -103,3 +103,20 @@ def test_auxiliary_batch_is_invariant_to_panel_size():
     for n in (0, 1, 6):
         with pytest.raises(ValueError):
             fixed_images(list(range(n)))
+
+
+def test_group_effects_keep_the_original_denominators():
+    from scripts.portrait_val.anon.diagnose import conditional, coverage
+    from scripts.portrait_val.motion_metrics import Paired
+
+    boot = Paired(np.arange(384) % 102, np.ones(384))
+    before, after = np.ones(384), np.tile([0, 1], 192)
+    out = conditional(before, after, after > 0, boot)
+    assert out["interaction"]["mean"] == 1
+    assert out["yes"]["n"] == out["no"]["n"] == 192
+    with pytest.raises(ValueError):
+        conditional(before, after, before > 0, boot)
+    gain = np.arange(384)
+    result = coverage(gain, before, 1 - gain / 384, 0.5, boot)
+    assert result["largest_minus_smallest"]["mean"] == -1
+    assert result["rho"] == pytest.approx(-1)
