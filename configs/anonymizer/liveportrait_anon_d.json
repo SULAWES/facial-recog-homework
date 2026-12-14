@@ -1,6 +1,6 @@
 {
   "seed": 20261215,
-  "pool": "train_a",
+  "pool": "train_clean",
   "train": 10240,
   "internal": 768,
   "batch": 8,
