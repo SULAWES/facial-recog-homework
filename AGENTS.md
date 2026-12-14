@@ -1,0 +1,128 @@
+# 项目工作惯例
+
+本文件适用于整个仓库。实现方向以 `docs/proposals/技术方案_v2.md` 为基线，但已验证的代码、配置和实验结果优先于早期路线描述。
+
+## 本地与远端边界
+
+- 当前主算力别名为 `autodl-face-homework-4080s`，项目目录为 `/root/autodl-tmp/facial-recog-homework`。
+- 旧别名 `autodl-face-homework` 必须保留；不要擅自覆盖、删除或改指向。
+- 源码、配置、测试和文档在本地与算力远端各保留一份。修改验证后应同步两端，并检查远端 Git 工作树。
+- 数据集、几何缓存、checkpoint、匿名图和评测原始产物只保存在算力远端，不同步回本地，也不纳入 Git。
+- 不在仓库或日志中保存 SSH 密码、私钥或其他凭据；远端连接使用专用公钥。
+
+## Git Worktree 与 M3 开发
+
+- M3 和 M3+ 的日常开发使用本地 `/home/sulawesi/facial-m3` 与算力机 `/root/autodl-tmp/facial-m3`，当前分支为 `codex/m3-plus`。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
+- 开始前用 `git worktree list`、`git status -sb`、`git rev-parse --show-toplevel HEAD` 确认位置和版本。使用 `git -C <工作树>` 明确操作对象。不要为了切分支而改动其他会话的工作树。移动前检查进程和未提交内容，使用 `git worktree move`，之后复核软链接和环境变量。
+- 算力端仅按需链接原项目的原始数据、固定划分、几何缓存及冻结权重。软链接可写，按只读输入使用，禁止就地重建、覆盖或清理。用 `readlink -f` 检查目标。新实验使用独立目录，禁止整体链接 `checkpoints/`、`outputs/` 或复用已冻结的实验名。模型下载缓存沿用下节的数据盘环境变量。
+- 共享 Python 环境的可编辑安装可能仍指向其他工作树。不要在共享环境反复执行 `pip install -e .` 切换项目。每次切换工作树都重新设置 `PYTHONPATH`。**每次训练（含冒烟、续训）前，必须在实际启动训练的同一个 shell、同一个 Python 环境中核对真实导入路径。** 使用 `screen` 时把检查放进后台启动脚本，任一项失败立即停止。在其他工作树或使用其他入口时替换目录和模块名。
+
+以下示例只做检查。先导出下节缓存变量，再在算力机执行。正式启动命令紧接检查，使用同一个 `python -m` 入口。
+
+```bash
+set -e
+cd /root/autodl-tmp/facial-m3
+test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
+git status -sb
+git rev-parse HEAD
+export PATH="/root/miniconda3/bin:$PATH"
+export PYTHONPATH="$PWD/src:$PWD"
+python - <<'PY'
+from importlib import import_module
+from pathlib import Path
+import sys
+
+root = Path.cwd().resolve()
+print("python", sys.executable, "cwd", root)
+for name in ("facial_recog", "facial_recog.core.config", "scripts.train.m3_plus",
+             "facial_recog.trainers.ferplus"):
+    path = Path(import_module(name).__file__).resolve(strict=True)
+    expected = root / ("scripts" if name.startswith("scripts.") else "src/facial_recog")
+    print(name, path)
+    if not path.is_relative_to(expected):
+        raise SystemExit(f"源码来自其他工作树，停止启动训练: {path}")
+PY
+```
+
+## 远端存储与运行环境
+
+- 系统盘不可扩容。大文件、模型缓存和临时训练文件必须放到 `/root/autodl-tmp`。
+- 远端长期使用以下路径：
+
+  ```bash
+  export HF_HOME=/root/autodl-tmp/.cache/huggingface
+  export TORCH_HOME=/root/autodl-tmp/.cache/torch
+  export PIP_CACHE_DIR=/root/autodl-tmp/.cache/pip
+  export XDG_CACHE_HOME=/root/autodl-tmp/.cache/xdg
+  export TMPDIR=/root/autodl-tmp/tmp
+  ```
+
+- 不要把大型 smoke checkpoint 或模型副本写到系统 `/tmp`。清理磁盘前先用 `du`、`lsof` 和进程列表确认目标，只删除已解析出的精确目录。
+- 网络下载确实受阻时，可在远端显式执行 `source /etc/network_turbo`；不要默认依赖它。
+
+## Git 约定
+
+- 开始修改前检查 `git status`，保留用户已有修改和未跟踪文件。
+- `docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 当前必须保持未提交状态，除非用户明确要求纳入 Git。
+- 使用显式文件列表暂存，避免 `git add .`。按类别提交代码/测试、配置和文档；可独立修复的问题尽量一项一提交。
+- 提交信息统一使用 `类型: 中文描述` 格式：类型前缀保留英文小写（如 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`），英文冒号后空一格，描述使用中文，可保留必要的技术名词；例如 `feat: 添加 AU 空间调制`、`docs: 更新训练评测结果`。
+- 提交前运行相应检查；推送前确认本地、GitHub 和算力远端指向同一提交。
+- 远端迁移若丢失 `.git`，可从本地同步 Git 元数据，但不得覆盖数据、checkpoint 或 outputs；恢复后检查 `safe.directory`、HEAD、origin 和工作树状态。
+
+## 实现与配置要求
+
+- 运行时 YAML 必须走严格 schema。新增字段必须真正接入实现和测试；未知字段、无效值及不支持组件应立即报错，不得静默忽略。
+- 新实验使用独立的 checkpoint、output 和 report 目录，不覆盖历史产物。旧错误口径的模型和报告只能标记为 legacy，不能冒充修复后的正式结果。
+- 正式 M2 图像统一使用几何缓存的 `256×256` canvas、`inner_face_mask` 和显式坐标转换；不得退化为中心椭圆或混用原图坐标。
+- 正式生成和评测按 `splits.csv` 选择集合。Pins 联合比较使用具有几何缓存的共同 Test 子集，并固定冻结的 scratch M1/M3 评测器。
+- 缩小图像时启用抗混叠；FER 灰度链路保持“灰度化 → 抗混叠缩放 → CLAHE”的顺序。
+
+## 验证顺序
+
+1. 本地先做可用的静态检查，如 `compileall`、配置加载和 `git diff --check`。
+2. 在算力远端运行 Ruff 和与修改直接相关的目标测试。
+3. 目标测试通过后运行完整 pytest；测试数量会随仓库变化，不要硬编码旧数量作为唯一标准。
+4. 涉及 GPU 的修改先使用独立 smoke 目录，并用正式 batch size 做至少一步显存冒烟；出现 OOM 时再降低 batch 或使用梯度累积。
+5. 正式训练前确认 Git 工作树、配置、数据数目和输出目录；正式训练使用 `screen` 后台运行，日志写到 `outputs/logs/`，并记录训练提交。
+6. 训练结束后先核验 history、best/last checkpoint 和关键状态字段，再生成小规模或三档结果；只有报告需要时再补完整稠密扫描和质量评测。
+
+常用远端检查：
+
+```bash
+/root/miniconda3/bin/python -m ruff check src tests scripts
+/root/miniconda3/bin/python -m pytest -q
+```
+
+## 评测和结论
+
+- 训练 loss、内部 Val、Pins 外部隐私指标、ECR、FID 和人脸再检测率是不同口径，不得互相替代。
+- 比较实验必须保持数据子集、几何画布、评测 checkpoint 和采样点一致；三点评测与十一点评测的逐样本单调率不能直接混用。
+- 没有显著提升时明确记录“修复实验定义但性能基本持平”，不要把正确性修复包装成模型升级。
+- 原始 JSON/CSV/PNG 以远端 `outputs/reports/` 为准；文档只保存可追溯的摘要和产物路径。
+
+## 文档结构与命名
+
+- `docs/implementation/` 根目录只保留持续维护的入口文档：
+  - `README.md`：分类索引。
+  - `STATUS.md`：当前状态、限制和下一步；文件名不附日期。
+  - `PROCESS_LOG.md`：按阶段追加的过程记录；文件名不附日期。
+  - `REMOTE_RUNBOOK.md`：远端运行环境和命令备忘。
+- 专项文档按用途分类：
+  - `docs/implementation/results/`：训练、评测和消融结果。
+  - `docs/implementation/decisions/`：路线选择、问题分析和修复决策。
+  - `docs/implementation/reference/`：依赖资产等参考登记。
+  - `docs/implementation/archive/`：不再更新的历史快照。
+- 持续更新的文档不得在文件名中加入日期。日期仅保留在冻结的历史快照文件名或正文记录中。
+- 新增专项文档时使用稳定、可识别的模块名和用途名，例如 `M2_CORE1_V3_ADA_RESULTS.md`，避免把创建日期当作主要分类。
+- 移动或重命名文档后，必须用 `rg` 清理旧路径引用，并验证仓库内全部相对 Markdown 链接可解析。
+
+## 文档更新流程
+
+- 完成一项重要修复或正式实验后，至少检查并按需更新：
+  - `docs/implementation/PROCESS_LOG.md`
+  - `docs/implementation/STATUS.md`
+  - `docs/implementation/README.md`
+  - `results/` 中对应的结果文档
+  - `decisions/` 中对应的问题或路线文档
+- 文档保持简洁但应包含：数据边界、配置/提交、best epoch、关键指标、与旧结果的同口径差异、限制和远端产物路径。
+- 在文档和最终汇报中区分“已验证”“正在运行”“尚未补跑”，不要把计划写成已完成。
