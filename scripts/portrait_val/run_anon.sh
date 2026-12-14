@@ -13,7 +13,7 @@ for d in data/processed checkpoints/anonymizer outputs/logs outputs/reports/val 
     test "$(realpath -m "$d/liveportrait_anon")" = "$PWD/$d/liveportrait_anon"
 done
 case "${1:?choose a stage}" in
-    bplus) ;;
+    bplus|pool|cache|train|render) ;;
     score)
         assets=/root/autodl-tmp/m3_external_assets
         export PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" ;;
