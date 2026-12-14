@@ -45,6 +45,97 @@ data/processed/
 └── pins/{splits.csv,geometry/}
 ```
 
+## M3+ v1 独立实验
+
+### 只读核验已有归档
+
+原实验的[提交对应关系](results/M3_PLUS_V1_RESULTS.md#提交溯源)和下列 SHA-256 均指向同一次训练。原始产物保留在原项目根目录。`codex/m3-plus` 的独立工作树位于 `/root/autodl-tmp/facial-recog-homework-m3-plus`，仅提供源码、配置、测试和文档。
+
+以下命令在算力机上读取原归档，用新工作树的 `verify` 在 CPU 核验两份权重、40 轮历史、配置和样本哈希。`-P` 避免优先导入原目录的代码。核验不训练、不预测、不写报告。
+
+<details>
+<summary>核对 21 个文件的 SHA-256 和 checkpoint 元数据</summary>
+
+```bash
+(
+  set -e
+  cd /root/autodl-tmp/facial-recog-homework
+  sha256sum --check <<'SHA'
+a27d952a56ae7c0d984a0bbe0a5f25c715d148356e23158f5f9cc3a34c34d0a6  data/processed/fer2013/splits.csv
+9206e20d62f56475939f516847d61753e4860caeac9718b560129541b776fc2c  data/raw/ferplus/fer2013new.csv
+3b8d9617d1017f34733c8f2474d7784c563ce86c40a86ac12c2d37cc968f871b  data/raw/ferplus/fer2013-kaggle.csv
+6fa21f8d88da1d698876a145f70884403d90bbc66bf3198f93d100128a48f1cd  checkpoints/fer/m3_plus_v1/best.pt
+56e0c7e93a4f6a93129fcc37944d7f6ab2f5578863772effac68dfa02b82301d  checkpoints/fer/m3_plus_v1/last.pt
+106b3cf34a27494f547ad288380683f589164e3e7f5827cf978743dd79a4662a  checkpoints/fer/m3_plus_v1/history.json
+f4e8770caecc43644d02353aa42c3625c0af4ad357e53d833f1d5c63d1d56d1d  outputs/logs/m3_plus_v1.log
+1634789d352680eb4b0abee67a21d0263becf6d379b55be8f7f515e620989709  outputs/logs/m3_plus_v1_smoke.log
+d0719f842940fe18acc69661e35b1e4396689fb2a826536e4693b052719207d6  outputs/logs/m3_plus_v1_eval.log
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  outputs/logs/m3_plus_v1.exit
+fcaff0a091340747fe3c6e257669b36e5ee14093b4b1da846f95cd6c982b4d89  outputs/reports/fer/m3_plus_v1/audit/alignment.csv
+f91255dc12ed43dbe66c244de28898f0c4c44e2130b3880637cf9e11a5309cac  outputs/reports/fer/m3_plus_v1/audit/audit.json
+45717e0be55ce2231c730a3d9563de8a33d9d818b93e3416f153ed74df94f0f9  outputs/reports/fer/m3_plus_v1/audit/samples.csv
+95a9c75de23e21832f2600e34a87341dd3d6402a051f6882533e103f56f44d75  outputs/reports/fer/m3_plus_v1/by_label.json
+0a51657d1df782a3e22cfceb2a6b2d006d6e3d3df3f99de0b8350c81e8fdf1b5  outputs/reports/fer/m3_plus_v1/smoke.json
+1de4f27809a524023e7365e9d99e93298157f837d53a224f0442d84974cb9de5  outputs/reports/fer/m3_plus_v1/training.json
+24f9023a2fdf7d3d9d11622eae0c6e751a126415c0219d84a2010b23cee5b56f  outputs/reports/fer/m3_plus_v1/test/calibration.csv
+252b263c82c8903d4f5b9c19c24176a2a70f1d72e19a3906a817fa35cb65464b  outputs/reports/fer/m3_plus_v1/test/calibration.png
+c59c778460fc587ae96a4f9989c8bd4712f93ecf53698400496a66703b9d2b4f  outputs/reports/fer/m3_plus_v1/test/predictions.csv
+c410098b922722716babe30279203ee128871ff04310becbf8b11db261046697  outputs/reports/fer/m3_plus_v1/test/summary.json
+1f3d9de23e153bcccc9fd5d0321593ea311639976080bd5a9207effedbb3ebdb  outputs/reports/val/m3_external_v2/predictions/fer_test.npz
+SHA
+  code=/root/autodl-tmp/facial-recog-homework-m3-plus
+  cmp configs/fer/m3_plus_v1.yaml "$code/configs/fer/m3_plus_v1.yaml"
+  PYTHONPATH="$code/src:$code" CUDA_VISIBLE_DEVICES="" \
+    /root/miniconda3/bin/python -B -P -m scripts.train.m3_plus verify
+)
+```
+
+</details>
+
+### 在全新目录复现实验
+
+下列命令记录原实验流程。请从独立的项目根目录开始，保留已有归档目录供只读核验。复现时新的提交号会写入新产物。
+
+先导出本页开头的数据盘环境变量，安装项目的 `data`、`eval`、`dev` 依赖。在全新实验目录复现时，保留原 FER JPEG、`splits.csv` 及冻结 M3 归档，将[两份指定 CSV](decisions/M3_PLUS_V1_PROTOCOL.md#数据来源与行序)放到 `data/raw/ferplus/`。不要重建划分。审计、训练和评测入口会拒绝覆盖各自的已有产物。
+
+```bash
+export PATH="/root/miniconda3/bin:$PATH"
+export PYTHONPATH="$PWD/src:$PWD"
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 MPLBACKEND=Agg
+git status -sb
+git rev-parse HEAD
+python -m scripts.preprocess.audit_ferplus
+python -m ruff check src tests scripts
+python -m pytest -q tests/test_ferplus.py tests/test_ferplus_eval.py tests/test_config.py
+python -m pytest -q
+mkdir -p outputs/logs
+set -C
+python -u -m scripts.train.m3_plus smoke --workers 4 >outputs/logs/m3_plus_v1_smoke.log 2>&1
+```
+
+核对 `outputs/reports/fer/m3_plus_v1/audit/audit.json` 已通过，Train / Val / Test 为 25,435 / 2,645 / 6,584，跨集合重复为零。检查 `smoke.json` 和冒烟日志中 batch 128 的有效更新。下一步从 ImageNet 初始化，使用干净工作树并记录提交。固定配置在 [m3_plus_v1.yaml](../../configs/fer/m3_plus_v1.yaml)。
+
+```bash
+screen -dmS m3_plus_v1 bash -c '
+  set -C
+  python -u -m scripts.train.m3_plus train --workers 4 >outputs/logs/m3_plus_v1.log 2>&1
+  code=$?
+  echo "$code" >outputs/logs/m3_plus_v1.exit
+  exit "$code"
+'
+```
+
+等训练退出后再核对 40 轮记录和两份 checkpoint。已有训练产物可单独运行 `verify`。评测只读使用 `outputs/reports/val/m3_external_v2/predictions/fer_test.npz` 及 `outputs/reports/fer/` 下冻结的 `scratch_r18_cbam_regularized_v2_test.json` 和 `pretrained_r34_imagenet_v1_test.json`。
+
+```bash
+test "$(cat outputs/logs/m3_plus_v1.exit)" = 0 &&
+  python -m scripts.train.m3_plus verify &&
+  python -u -m scripts.eval.m3_plus --workers 4 &&
+  python -m scripts.eval.m3_plus_by_label
+```
+
+审计、训练核验和逐图评测均在 `outputs/reports/fer/m3_plus_v1/`。最后一步只读取已有的预测，生成按原硬标签分组的 `by_label.json`。正式权重在 `checkpoints/fer/m3_plus_v1/`，冒烟目录另加 `_smoke`。该流程不调用 M2，也不修改联合评测配置。见[独立结果](results/M3_PLUS_V1_RESULTS.md)。
+
 ## 常用命令
 
 下列训练命令保留用于历史复现；已有正式目录不得覆盖，重新训练时需改为独立目录。cGAN 迭代已按用户要求结束，日常查看模型与结果请用[模型索引](reference/MODEL_AND_EVALUATION_INDEX.md)，推理主结果使用后文[当前 v6 入口](#当前-v6-冻结权重复现)。CLI 的历史默认 v3 不作为主结果推荐。

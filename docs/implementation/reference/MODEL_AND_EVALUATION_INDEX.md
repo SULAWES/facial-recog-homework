@@ -1,6 +1,6 @@
 # 模型与评测索引
 
-更新至 2026-12-11。仓库保存实现、配置、测试和实验摘要；数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint；新增 ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
+更新至 2026-12-14。仓库保存实现、配置、测试和实验摘要；数据、权重及原始报告仅在 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。下列远端路径均相对该项目根目录。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint；新增 ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
 
 后续六组轻量采样消融位于 `codex/controlnet-sampling-ablations`，继续复用同一 ControlNet 第 12 轮 best。`configs/anonymizer/controlnet_sampling_cfg4p5.yaml` 是单 strength=0.80 的整体 ECR 优先候选，未改变默认模型；没有新 checkpoint，实际生成须显式指定 `checkpoints/anonymizer/controlnet_v1/best`。
 
@@ -12,6 +12,7 @@
 | M1 ImageNet | `configs/face_id/pretrained_r50_imagenet.yaml` | `checkpoints/face_id/pretrained_r50_imagenet_freeze_fix_v2/best.pt` | 23 | 预训练对照；不替换联合评测器 |
 | M3 scratch | `configs/fer/scratch_r18_cbam.yaml` | `checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt` | 49 | 正式联合表情评测器 |
 | M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照及 cGAN 双评测器补充验证；不更换既有联合口径 |
+| M3+ v1 | `configs/fer/m3_plus_v1.yaml` | `checkpoints/fer/m3_plus_v1/best.pt` | 15 | [FER+ 九维投票预测和七分类兼容性](../results/M3_PLUS_V1_RESULTS.md)，未用于 M2 |
 | M2 cGAN v6 | `configs/anonymizer/cgan_alpha_v6_contour_decay.yaml` | `checkpoints/anonymizer/cgan_alpha_v6_contour_decay/best.pt` | 21 | 当前 AU/表情主结果，保留隐私代价说明 |
 | M2 ControlNet | `configs/anonymizer/controlnet_v1.yaml` | `checkpoints/anonymizer/controlnet_v1/best/` | 12 | 扩散路线；0.75 展示点，0.80 为 Val 近似 TAR 对照点 |
 

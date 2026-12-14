@@ -30,6 +30,8 @@
 | M3-Core-1 | ResNet-18 + CBAM（scratch） | Accuracy 63.88% | Accuracy/Macro Accuracy 64.91%/64.16% |
 | M3-Core-2 | ImageNet ResNet-34 | Accuracy 68.06% | Accuracy/Macro Accuracy 70.13%/69.32% |
 
+独立的 [M3+ v1](docs/implementation/results/M3_PLUS_V1_RESULTS.md) 预测 FER+ 九维投票分布。在过滤并排除跨集合重复的 6,584 张 Test 上，软交叉熵为 **0.9277**，训练均值基线为 1.7994。使用原 FER-2013 标签，同图七分类准确率为 59.08%，低于原 R34 的 68.12%。联合评测继续使用原 M3。
+
 传统匿名化的 8 档已在 Pins 共同 Test 2,585 张上按 256×256 几何画布生成，共 20,680 张。cGAN v6 完成 30 轮，best epoch 21 / last epoch 30；当前主结果采用固定代理的三档评测：
 
 | v6 best，Pins Test | 身份 Top-1 | 配对 TAR@Val FAR=1% | ECR | raw AU L1 |
