@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>LivePortrait-Anon · Pins Val 配对图册</title>
+<style>
+:root{color-scheme:dark;--bg:#10151a;--line:#35414d;--hint:#afbbc6;--mint:#8ae2ca;--tile:#1b242d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f0f3f5;font:15px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1632px;padding:clamp(14px,2.5vw,40px);padding-top:clamp(18px,2.5vh,36px)}
+header,nav,footer,.tools,.pair,.actions,form{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+header,nav,footer,.pair,.actions{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:15px}
+h1{margin:2px 0 0;font-size:clamp(23px,2.2vw,34px);line-height:1.2;font-weight:620;letter-spacing:-.02em}
+small,footer,#notice{font-size:13px;color:var(--hint)}
+header small{font-size:12px;letter-spacing:.12em;font-weight:580}
+b{color:var(--mint)}
+button,input,select{color:inherit;background:var(--tile);border:1px solid #40505f;font:inherit;border-radius:6px;min-height:37px;padding:6px 11px;max-width:100%}
+input[type=number]{width:73px}
+input[type=checkbox],input[type=range]{accent-color:var(--mint);min-height:0}
+button,select,label{cursor:pointer}
+button:hover,select:hover,:focus-visible{border-color:var(--mint);outline-color:var(--mint);color:var(--mint)}
+nav{margin:14px 0 8px}
+#page{min-width:72px;text-align:center}
+#sample{font-size:19px;letter-spacing:.05em}
+#metadata{font-size:13px;color:var(--hint)}
+#scene{overflow:auto;padding:3px 0 14px}
+#grid{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));column-gap:5px;row-gap:9px;margin:auto}
+figure{min-width:0;margin:0}
+figcaption{display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:6px 3px;font-size:clamp(13px,1vw,16px);font-weight:560;min-height:36px}
+figcaption span{color:var(--hint);font-size:13px;font-weight:450}
+figcaption .same,.accent{color:var(--mint)}
+.tile{display:block;position:relative;aspect-ratio:1;border:1px solid transparent;border-radius:3px;overflow:hidden;padding:0;background:var(--tile);width:100%;cursor:zoom-in}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1}
+footer{border-top:1px solid var(--line);padding-top:15px}
+footer label{display:inline-flex;align-items:center;gap:5px;color:#ebf0f3}
+#notice:not(:empty){margin:7px 0;color:#ffd69b}
+dialog{padding:13px;background:var(--bg);border:1px solid #42515e;border-radius:11px;width:min(96vw,82vh,820px);max-height:98vh;overflow:auto}
+dialog::backdrop{background:#010609df}
+#stage{width:min(100%,73vh);margin:10px auto;position:relative;cursor:ew-resize;touch-action:none}
+#stage canvas+canvas{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#marker{position:absolute;top:0;bottom:0;left:var(--split);width:1px;background:white;box-shadow:0 0 2px #000;pointer-events:none}
+.pair select{min-width:0;flex:1 1 90px}
+#slide{flex:auto;min-width:90px;padding:0}
+#zoomId{min-width:50px}
+.actions{gap:6px}
+@media(max-width:1020px){#grid.fit{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:710px){#grid.fit{grid-template-columns:repeat(2,minmax(0,1fr))}#meta{width:100%}
+button,input,select{font-size:14px;padding:7px}header .tools{gap:5px}dialog{padding:8px}figcaption{min-height:48px}}
+@media(max-width:475px){
+  header .tools,nav .tools{width:100%;gap:6px}
+  #mode{flex:1 1 100%}#set,#scale{flex:1}
+  nav .tools:last-child{justify-content:space-between}nav form{gap:4px}
+  #prev,#next{font-size:18px;min-width:36px;line-height:1}
+  #prev span,#next span{display:none}
+  #num{width:58px}#page{min-width:55px}
+  .pair{gap:4px}.pair select{font-size:12px}.actions{justify-content:center}#slide{width:80px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><small>M2　/　PINS VAL　/　α = 1</small><h1>LivePortrait-Anon</h1></div>
+  <div class="tools">
+    <select id="mode" aria-label="样本组"></select>
+    <select id="set" aria-label="对照方案">
+      <option value="main">主要方案</option><option value="blend">融合对照</option>
+      <option value="train">训练对照</option><option value="all">全部方案</option>
+    </select>
+    <select id="scale" aria-label="图像缩放"><option value="0">适应屏幕</option>
+      <option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option>
+    </select>
+  </div>
+</header>
+<nav>
+  <div class="tools" id="meta"><b id="sample"></b><span id="metadata"></span></div>
+  <div class="tools">
+    <form id="locate"><input type="number" id="num" aria-label="样本编号" min="0" max="383" required><button type="submit">跳转</button></form>
+    <button id="prev" aria-label="上一张">←<span> 上一张</span></button><b id="page" aria-live="polite"></b><button id="next" aria-label="下一张"><span>下一张 </span>→</button>
+  </div>
+</nav>
+<div id="notice" role="status"></div>
+<div id="scene"><div id="grid" class="fit"></div></div>
+<footer>
+  <label><input type="checkbox" id="predictions">显示主 M3 分类</label>
+  <span id="hint">原始画布 256 × 256　·　点击图片放大或拖动分界线比较</span>
+  <span>← → 翻页　·　Esc 关闭　·　离线图册</span>
+</footer>
+</main>
+<dialog id="zoom" aria-label="放大与滑动对照">
+  <div class="pair"><select id="left" aria-label="左侧方案"></select><button id="swap" aria-label="交换左右">⇄</button>
+    <select id="right" aria-label="右侧方案"></select><button id="close">关闭</button>
+  </div>
+  <div id="stage"><canvas id="after"></canvas><canvas id="before"></canvas><div id="marker"></div></div>
+  <div class="actions">
+    <b id="zoomId"></b><button id="back" aria-label="上一张">←</button><button id="forward" aria-label="下一张">→</button>
+    <input id="slide" type="range" min="0" max="100" value="50" aria-label="左图占比">
+    <button id="half">对半</button><button id="single">单图</button>
+  </div>
+</dialog>
+<!--IMAGES-->
+<script>
+"use strict";
+const db=/*INDEX*/;
+const $=id=>document.getElementById(id), keys=db.cols, groups=Object.keys(db.groups);
+const pad=i=>String(i).padStart(3,"0"), col=k=>keys.indexOf(k), last=keys.includes("Dplus")?"Dplus":"D";
+const views={
+  main:["source","proxy","A","B",...(last==="D"?["C0"]:[]),"C1","B1","B2","D0","D","Dplus"],
+  blend:["source","A","B","B1","B2"],
+  train:["source","B2","D0","D","Dplus"],
+  all:keys
+};
+let group=0, pos=0, current=-1, sheet=null;
+const mode=$("mode"), scale=$("scale"), grid=$("grid"), zoom=$("zoom");
+groups.forEach((k,i)=>mode.add(new Option(k,i)));
+for(const side of ["left","right"]) keys.forEach((k,i)=>$(side).add(new Option(db.labels[i],k)));
+function draw(canvas,k){
+  const j=col(k);
+  canvas.width=canvas.height=256;
+  if(sheet && j>=0) canvas.getContext("2d").drawImage(sheet,j*256,0,256,256,0,0,256,256);
+}
+function name(k,row){
+  let label=db.labels[col(k)];
+  if(k==="proxy" || k==="partner") label+=" "+String(row[k]).padStart(2,"0");
+  return label;
+}
+function render(){
+  if(!sheet)return;
+  const row=db.rows[current], shown=views[$("set").value].filter(k=>keys.includes(k));
+  const n=shown.length<=5?shown.length:Math.ceil(shown.length/2), s=Number(scale.value);
+  grid.style.setProperty("--n",n);
+  grid.classList.toggle("fit",!s);
+  grid.style.width=s?(256*n*s+(n-1)*5)+"px":"100%";
+  grid.replaceChildren();
+  for(const k of shown){
+    const fig=document.createElement("figure"), cap=document.createElement("figcaption");
+    const btn=document.createElement("button"), canvas=document.createElement("canvas");
+    cap.textContent=name(k,row);
+    if(k===last)cap.className="accent";
+    if($("predictions").checked && !["proxy","partner"].includes(k)){
+      const p=k==="source"?row.truth:row.pred[col(k)-2];
+      const cls=document.createElement("span");
+      cls.textContent=db.classes[p];
+      if(p===row.truth)cls.className="same";
+      cap.append(cls);
+    }
+    btn.className="tile";
+    btn.setAttribute("aria-label","放大 "+name(k,row));
+    btn.onclick=()=>openZoom(k);
+    draw(canvas,k);
+    btn.append(canvas);fig.append(cap,btn);grid.append(fig);
+  }
+  if(zoom.open)redrawZoom();
+}
+function show(){
+  const indices=db.groups[groups[group]];
+  const index=indices[pos], row=db.rows[index], img=new Image();
+  current=index;sheet=null;
+  $("notice").textContent="";
+  $("sample").textContent="#"+pad(index);
+  $("num").value=index;
+  $("page").textContent=(pos+1)+" / "+indices.length;
+  $("metadata").textContent="代理 "+String(row.proxy).padStart(2,"0")+
+    (row.fallback?"　·　A 使用历史回退":"")+
+    (row.partner!=null?"　·　D+ 代理 "+String(row.partner).padStart(2,"0"):"");
+  grid.style.opacity=".36";
+  grid.inert=true;
+  img.onload=()=>{
+    if(current!==index)return;
+    if(img.width!==256*keys.length||img.height!==256){img.onerror();return;}
+    sheet=img;grid.style.opacity="1";grid.inert=false;render();
+  };
+  img.onerror=()=>{$("notice").textContent="图像解码失败，请检查文件是否完整。";};
+  img.src="data:image/webp;base64,"+$("s"+index).textContent;
+}
+function move(delta){
+  const n=db.groups[groups[group]].length;
+  pos=(pos+delta+n)%n;
+  show();
+}
+mode.onchange=()=>{group=Number(mode.value);pos=0;show();};
+$("prev").onclick=$("back").onclick=()=>move(-1);
+$("next").onclick=$("forward").onclick=()=>move(1);
+$("locate").onsubmit=e=>{
+  e.preventDefault();
+  const id=Number($("num").value);
+  let g=group;
+  if(!db.groups[groups[g]].includes(id))g=groups.findIndex(k=>db.groups[k].includes(id));
+  if(g<0){$("notice").textContent="样本 #"+pad(id)+" 在完整图册中。";return;}
+  group=g;mode.value=g;pos=db.groups[groups[g]].indexOf(id);show();
+};
+$("set").onchange=scale.onchange=$("predictions").onchange=render;
+$("predictions").addEventListener("change",()=>{
+  $("hint").textContent=$("predictions").checked?"以主 M3 对原图的预测为参照，浅绿色表示分类一致。":"原始画布 256 × 256　·　点击图片放大或拖动分界线比较";
+});
+function split(value){
+  $("slide").value=Math.round(Math.max(0,Math.min(100,value)));
+  $("stage").style.setProperty("--split",$("slide").value+"%");
+  $("marker").hidden=[0,100].includes(Number($("slide").value));
+}
+function redrawZoom(){
+  draw($("before"),$("left").value);
+  draw($("after"),$("right").value);
+  $("zoomId").textContent="#"+pad(current);
+}
+function openZoom(k){
+  const preferred={D:"D0",Dplus:"D",B2:"B1",B1:"B",B:"A",source:last};
+  $("left").value=preferred[k]||"source";$("right").value=k;
+  split(0);redrawZoom();zoom.showModal();
+}
+$("slide").oninput=()=>split($("slide").value);
+$("left").onchange=$("right").onchange=()=>{split(50);redrawZoom();};
+$("swap").onclick=()=>{
+  const left=$("left"),right=$("right");
+  [left.value,right.value]=[right.value,left.value];redrawZoom();
+};
+$("close").onclick=()=>zoom.close();
+$("half").onclick=()=>split(50);
+$("single").onclick=()=>split(0);
+const stage=$("stage");
+function drag(e){
+  const rect=stage.getBoundingClientRect();
+  split((e.clientX-rect.left)*100/rect.width);
+}
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);drag(e);};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))drag(e);};
+document.addEventListener("keydown",e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||/^(INPUT|SELECT)$/.test(e.target.tagName))return;
+  if(["ArrowRight","ArrowLeft"].includes(e.key)){
+    e.preventDefault();move(e.key==="ArrowRight"?1:-1);
+  }
+});
+show();
+</script>
+</body></html>
