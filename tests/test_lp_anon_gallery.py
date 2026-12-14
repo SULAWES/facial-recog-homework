@@ -89,3 +89,17 @@ def test_summary_keeps_aggregates_only(tmp_path):
     assert compact["flips"]["B-A"] == [3, 5]
     assert compact["metrics"]["tar"]["B-A"] == [0.1, 0.03, 0.2]
     assert "do-not-embed" not in html and "/*DATA*/" not in html
+
+
+def test_auxiliary_batch_is_invariant_to_panel_size():
+    from scripts.portrait_val.anon.auxiliary import fixed_images
+
+    for n in (2, 3, 4, 5):
+        panel = list(range(n))
+        out = fixed_images(panel)
+        assert len(out) == 5
+        assert out[:n] == panel and out[n:] == [n - 1] * (5 - n)
+        assert len(panel) == n
+    for n in (0, 1, 6):
+        with pytest.raises(ValueError):
+            fixed_images(list(range(n)))

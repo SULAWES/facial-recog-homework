@@ -24,6 +24,20 @@ from ..protocol import LOCK, check, digest, load_png, read, write
 from . import fusion, render, teachers
 
 BUFFALO = "/root/autodl-tmp/geoanon/selector/buffalo_s.onnx"
+WIDTH = 5  # source, A, B, B1 and B2 in the original reference run
+
+
+def fixed_images(images):
+    """Keep the BF16 teacher kernel shape fixed even for fewer comparison arms."""
+    if not 2 <= len(images) <= WIDTH:
+        raise ValueError("Unexpected auxiliary panel width")
+    return images + [images[-1]] * (WIDTH - len(images))
+
+
+def auxiliary_path(here, arms, smoke=False):
+    # The original five-column run already has the correct shape. Preserve prior attempts.
+    base = "aux_smoke" if smoke else "aux"
+    return c.local(here / (base if "B1" in arms else base + "_fixed"))
 
 
 class Buffalo:
@@ -56,9 +70,9 @@ def js(prob, reference):
 @torch.no_grad()
 def measure(run, smoke):
     here = c.local(c.BASE / run)
-    dest = c.local(here / ("aux_smoke" if smoke else "aux"))
     _, _, rows = direct.inputs()
     plan, items = c.sealed(run, rows)
+    dest = auxiliary_path(here, plan["arms"], smoke)
     records = {k: items for k in plan["arms"]}
     if "B1" in records:
         check(direct.REPORT / "frozen.json", B_SEAL)
@@ -81,11 +95,11 @@ def measure(run, smoke):
             t = values[i][col]
             images.append(load_png(t["png"], t["sha256"]))
         batch = {
-            k: torch.as_tensor(np.stack([x[k]] * len(images)), device="cuda")
+            k: torch.as_tensor(np.stack([x[k]] * WIDTH), device="cuda")
             for k in ("box", "quad", "theta")
         }
-        rgb = fusion.pixels(torch.from_numpy(np.stack(images)).cuda())
-        y = network(rgb, batch)
+        rgb = fusion.pixels(torch.from_numpy(np.stack(fixed_images(images))).cuda())
+        y = {k: v[: len(images)] for k, v in network(rgb, batch).items()}
         p = y["logits"].softmax(1).cpu().numpy().astype(float)
         ids = y["id"].cpu().numpy()
         buff = np.stack([buffalo(image, x["five"]) for image in images])
@@ -110,6 +124,7 @@ def measure(run, smoke):
         dest / "complete.json",
         dict(
             n=len(out),
+            batch=WIDTH,
             columns=list(records),
             order=order,
             sha256=digest(dest / "signals.npz"),
@@ -132,8 +147,11 @@ def join(runs):
     seals = {}
     original = None
     for run in runs:
-        folder = c.BASE / run / "aux"
+        here = c.BASE / run
+        folder = auxiliary_path(here, read(here / "plan.json")["arms"])
         meta = read(folder / "complete.json")
+        if meta.get("batch", 1 + len(meta["columns"])) != WIDTH:
+            raise ValueError("Auxiliary teacher batch mismatch")
         seals[run] = digest(folder / "complete.json")
         check(folder.parent / "frozen.json", meta["archive"])
         check(folder / "signals.npz", meta["sha256"])
