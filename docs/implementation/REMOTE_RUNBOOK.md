@@ -49,7 +49,7 @@ data/processed/
 
 ### 只读核验已有归档
 
-原实验的[提交对应关系](results/M3_PLUS_V1_RESULTS.md#提交溯源)和下列 SHA-256 均指向同一次训练。原始产物保留在原项目根目录。`codex/m3-plus` 的独立工作树位于 `/root/autodl-tmp/facial-recog-homework-m3-plus`，仅提供源码、配置、测试和文档。
+原实验的[提交对应关系](results/M3_PLUS_V1_RESULTS.md#提交溯源)和下列 SHA-256 均指向同一次训练。原始产物保留在原项目根目录。`codex/m3-plus` 的独立工作树位于 `/root/autodl-tmp/facial-m3`，用于 M3 开发。原始数据、划分、几何缓存和冻结权重按需通过软链接共享，按只读输入使用。新实验的 checkpoint、日志和报告独立存放。
 
 以下命令在算力机上读取原归档，用新工作树的 `verify` 在 CPU 核验两份权重、40 轮历史、配置和样本哈希。`-P` 避免优先导入原目录的代码。核验不训练、不预测、不写报告。
 
@@ -83,7 +83,7 @@ c59c778460fc587ae96a4f9989c8bd4712f93ecf53698400496a66703b9d2b4f  outputs/report
 c410098b922722716babe30279203ee128871ff04310becbf8b11db261046697  outputs/reports/fer/m3_plus_v1/test/summary.json
 1f3d9de23e153bcccc9fd5d0321593ea311639976080bd5a9207effedbb3ebdb  outputs/reports/val/m3_external_v2/predictions/fer_test.npz
 SHA
-  code=/root/autodl-tmp/facial-recog-homework-m3-plus
+  code=/root/autodl-tmp/facial-m3
   cmp configs/fer/m3_plus_v1.yaml "$code/configs/fer/m3_plus_v1.yaml"
   PYTHONPATH="$code/src:$code" CUDA_VISIBLE_DEVICES="" \
     /root/miniconda3/bin/python -B -P -m scripts.train.m3_plus verify
@@ -94,7 +94,7 @@ SHA
 
 ### 在全新目录复现实验
 
-下列命令记录原实验流程。请从独立的项目根目录开始，保留已有归档目录供只读核验。复现时新的提交号会写入新产物。
+下列命令记录原实验流程。请从独立的项目根目录开始，保留已有归档目录供只读核验。当前 `facial-m3` 已链接历史 `m3_plus_v1/best.pt`，不可在此目录原名重跑。复现时新的提交号会写入新产物。
 
 先导出本页开头的数据盘环境变量，安装项目的 `data`、`eval`、`dev` 依赖。在全新实验目录复现时，保留原 FER JPEG、`splits.csv` 及冻结 M3 归档，将[两份指定 CSV](decisions/M3_PLUS_V1_PROTOCOL.md#数据来源与行序)放到 `data/raw/ferplus/`。不要重建划分。审计、训练和评测入口会拒绝覆盖各自的已有产物。
 
