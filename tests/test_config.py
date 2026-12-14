@@ -80,6 +80,7 @@ RUNTIME_CONFIGS = {
     "configs/anonymizer/cgan_expression_glint.yaml": "cgan",
     "configs/anonymizer/cgan_expression_adversarial.yaml": "cgan",
     "configs/anonymizer/cgan_expression_contour.yaml": "cgan",
+    "configs/anonymizer/cgan_expression_deep_discriminator.yaml": "cgan",
     "configs/anonymizer/cgan_full_rgb_input.yaml": "cgan",
     "configs/anonymizer/cgan_full_rgb_gated_skips.yaml": "cgan",
     "configs/anonymizer/controlnet_organs512.yaml": "controlnet",
