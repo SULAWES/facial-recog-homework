@@ -68,7 +68,8 @@ python -m scripts.train.cgan_expression_scale check --variant "$variant"
 
 - 算力机链接原项目的四份原始数据、三份划分、两套几何缓存、MediaPipe、LibreFace、M1/M3 权重及 CASIA 代理校准。用 `find data checkpoints -type l -printf '%p -> %l\n'` 查看链接，用 `readlink -e` 核对实际目标。不要重建共享文件。CASIA 权重复用 `TORCH_HOME`，ViT 与 Glint 沿用 YAML 指定的数据盘路径。
 - 历史 v6、v8 和七组扩容模型的推理权重放在 `checkpoints/frozen/<模型目录名>/best.pt`，用 `--checkpoint` 显式指定。原始历史、PNG 和报告仍在原项目，未链接至新工作树。新训练写本树独立目录，禁止覆盖已有模型。仅新训练或正式复现才执行以下启动步骤。
-- 完整复现历史配对还依赖 v6、v8 的原始训练记录、历史 PNG 和报告。全流程针对备齐这些输入的独立环境。先复现 `expression_scale` 的 Val，再依次改用 `expression_balance`、`expression_fidelity`、`expression_privacy`、`expression_glint`、`expression_adversarial` 和 `expression_contour`。后续组的配对区间依赖之前各组的 Val 逐图预测。
+- 完整复现历史配对还依赖 v6、v8 的原始训练记录、历史 PNG 和报告。全流程针对备齐这些输入的独立环境。先复现 `expression_scale` 的 Val，再依次改用 `expression_balance`、`expression_fidelity`、`expression_privacy`、`expression_glint`、`expression_adversarial`、`expression_contour` 和 `expression_deep_discriminator`。后续组的配对区间依赖之前各组的 Val 逐图预测。
+- `expression_deep_discriminator` 的训练权重在本树 `checkpoints/anonymizer/cgan_expression_deep_discriminator/`。三档评测从原项目按需复制了 v6/v8 权重与训练记录、v6 验证图和联合报告、冻结外部评测清单与原图及 v6 预测、前七组的配对报告和逐图预测。复制件沿用相对路径，只读校验，未将本树输出目录链接回原项目。
 
 首次训练提交 `5959ac6` 使用数据盘 `tmp/run_expression_scale.sh`，正式 batch 冒烟脚本为 `tmp/expression_scale_smoke.py`。分支内的复训入口 `scripts/train/cgan_expression_scale.py` 适用于保留依赖和历史基线的全新计算目录。它要求工作树干净且本实验的 smoke、checkpoint、生成和报告目录均不存在，先跑两步 batch 96 并检查两份权重，再从头训练 40 轮。日志用独占写入。下例在后台重新检查导入，失败时立即退出。
 

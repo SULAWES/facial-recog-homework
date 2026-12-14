@@ -11,7 +11,7 @@
 
 ## 实验结果
 
-- [cGAN 表情引导扩容](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[路线选择和消融标准](decisions/M2_CGAN_EXPRESSION_SCALE.md)记录 v6、v8 与七组扩容模型在相同 Pins Val 图像和代理下的隐私、五模型表情一致性、AU、Clean-FID 与推理耗时。
+- [cGAN 表情引导扩容](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[路线选择和消融标准](decisions/M2_CGAN_EXPRESSION_SCALE.md)记录 v6、v8 与八组扩容模型在相同 Pins Val 图像和代理下的隐私、五模型表情一致性、AU、Clean-FID 与推理耗时。
 
 - [M3 可靠性与 LivePortrait 表情保持](results/M3_RELIABILITY.md)分开检查 FER 准确率、Pins 原判稳定性、同图跨模型差异和候选损失，附逐类汇总、[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)、[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)和[复测命令](REMOTE_RUNBOOK.md#冻结-m3-可靠性诊断)。
 - [同预算 LivePortrait 与 SimSwap 对照](results/M2_PORTRAIT_SWAP.md)记录固定四槽混合、隐私代价、104 张难例归因与离线盲评。

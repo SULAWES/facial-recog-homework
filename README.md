@@ -42,7 +42,7 @@
 
 [完整 cGAN Val](docs/implementation/results/M2_CGAN_VAL_RESULTS.md)覆盖 Pins Val 2,604 张、四检查点×三档共 31,248 张。v6 best 三档 FID 为 28.989/35.316/45.167，再检测率为 99.92%/99.88%/99.39%；这些是 **Val** 指标，不与上表 Test 混成一套结果。结构/RGB 的 FID 更低，但中间档身份泄露更多、强匿名表情未改善，不替换 v6。
 
-[表情引导扩容的七组对照](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)使用相同的 2,604 张 **Pins Val**。强档 `expression_balance` 相对同批 v6 的 ECR 从 48.20% 升至 55.26%，配对 TAR 从 20.08% 降至 15.94%。收益主要来自中性表情，Clean-FID 从 45.167 升至 54.048。扩容模型尚无独立 Test 结论。
+[表情引导扩容的八组对照](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)使用相同的 2,604 张 **Pins Val**。强档 `expression_balance` 相对同批 v6 的 ECR 从 48.20% 升至 55.26%，配对 TAR 从 20.08% 降至 15.94%。收益主要来自中性表情，Clean-FID 从 45.167 升至 54.048。只把判别器从四层加深到五层后，Clean-FID 降至 49.868，ECR 为 57.14%，TAR 升至 17.93%。扩容模型尚无独立 Test 结论。
 
 [ControlNet](docs/implementation/results/M2_CORE2_RESULTS.md)已完成五档 Test、FID、再检测和延迟，strength=0.75 暂作均衡展示点。旧 v1/v2 ADA 及原始变尺寸结果只作历史材料；本项目不宣称完全匿名、无损表情或所有样本连续单调。
 
@@ -162,7 +162,7 @@ fr-eval-joint --config configs/eval/joint_pareto.yaml
 
 ### 本分支的表情引导扩容
 
-以下命令以 AU 权重对照为例，在新目录生成一批 Pins Val 的三档成品。只需这一组的权重和依赖。切换到其他扩容实验时，按[模型索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md#cgan-实验登记)替换 `model` 的值。各组参数、取舍和完整评测见[配对结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[运行手册](docs/implementation/REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
+以下命令以 AU 权重对照为例，在新目录生成一批 Pins Val 的三档成品。只需这一组的权重和依赖。切换到其他扩容实验时，按[模型索引](docs/implementation/reference/MODEL_AND_EVALUATION_INDEX.md#cgan-实验登记)替换 `model` 的值。对 `cgan_expression_deep_discriminator`，还需将下方权重目录 `checkpoints/frozen/` 改为 `checkpoints/anonymizer/`。各组参数、取舍和完整评测见[配对结果](docs/implementation/results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md)与[运行手册](docs/implementation/REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
 
 ```bash
 model=cgan_expression_balance
@@ -193,6 +193,6 @@ CelebA-HQ Train 中 26,941 张有几何缓存，固定留出 1,500 张作内部 
 
 ## 验证与数据边界
 
-表情引导扩容实验已按正式 batch 96 完成 GPU 冒烟。新增工作树检查后，远端 Ruff、554 项完整测试和 6 项子测试通过。主分支合入早期 cGAN 时的 282 项测试记录另存于[实施状态](docs/implementation/STATUS.md)。各组使用各自的 YAML 和 checkpoint，训练、选模与评测结果见专项报告。
+表情引导扩容实验已按正式 batch 96 完成 GPU 冒烟。五层判别器对照已通过远端 Ruff 和完整 pytest。主分支合入早期 cGAN 时的 282 项测试记录另存于[实施状态](docs/implementation/STATUS.md)。各组使用各自的 YAML 和 checkpoint，训练、选模与评测结果见专项报告。
 
 数据、几何缓存、checkpoint、匿名图和评测 JSON/CSV/NPZ 仅保存在远端，不纳入 Git；本地与远端同步源码、配置、测试和文档。`docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 按用户要求保持未提交，历史技术方案不代替已验证实现。

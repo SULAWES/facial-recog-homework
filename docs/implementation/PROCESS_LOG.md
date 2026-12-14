@@ -454,3 +454,5 @@ M2 使用已有 `source_to_canvas_points` 并补齐图像与 box 转换，把原
 2026-12-14，`7addbef` 对应代码通过 Ruff、407 项目标测试、551 项全量测试和 6 项子测试。`expression_contour` 只移除眼口纹理损失，按 batch 96 冒烟两步后完成 40 轮，best/last 均为第 40 轮。07:17:48（UTC+8）完成 Pins Val 三档联合评测、五模型复核、质量与计时。强档 ECR 54.34%，TAR 16.13%，Clean-FID 45.235。相比同批 v6，五套总体 ECR 均提高，但 scratch 非中性 ECR 未改善。相对上一组，强档 TAR 和 ECR 均下降 2.61 个百分点。
 
 七组实验至此结束。已核对训练记录、权重、逐图预测和报告，共用相同的 2,604 张图、105 个身份、代理与冻结评测器。首组和 AU 权重组通过主标准及容限。未启动扩容模型的 Test、十一档扫描或 Buffalo S 复核。[汇总与算力机产物](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#各组对照)和[取舍依据](decisions/M2_CGAN_EXPRESSION_SCALE.md#七组三档验证后的取舍)。
+
+2026-12-14，`38e4a3d` 在独立 M2 工作树完成 [`expression_deep_discriminator`](results/M2_CGAN_EXPRESSION_SCALE_RESULTS.md#五层-patchgan-单变量对照)。核对实际导入源码和 `expression_balance` 旧训练记录后，只将判别器从四层加深到五层。batch 96 冒烟通过，40 轮从头训练，best/last 均为第 40 轮。强档 ECR 57.14%，TAR 17.93%，Clean-FID 49.868。完成三档 Pins Val 配对、五模型复核、质量和计时后停止，未启动新训练或 Test。
