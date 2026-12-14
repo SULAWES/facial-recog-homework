@@ -14,16 +14,57 @@
 
 | 用途 | 本地 | 算力机 | 当前分支 |
 |---|---|---|---|
+| M2（非 cGAN）开发 | `~/facial-m2` | `/root/autodl-tmp/facial-m2` | `codex/m2` |
 | M2-cGAN 开发 | `~/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
 | M3 / M3+ 开发 | `~/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
 
-- 本机 `~/facial-recog-homework` 用于 `main`。算力机同名目录保留在 `codex/m3-plus-v1`，也是共享输入的来源。用 `git -C /root/autodl-tmp/facial-recog-homework rev-parse refs/heads/main` 核对算力机主分支。需要检出主分支时使用独立工作树，保留原目录的分支和文件。
-- M2-cGAN 的源码、提交、测试、训练和评测在两端对应的专用工作树内进行。目录名区分大小写。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
+- 本机 `~/facial-recog-homework` 与算力机 `/root/autodl-tmp/facial-recog-homework` 当前均检出 `main`。算力机原项目继续提供共享输入和历史归档。同步前用 `git -C /root/autodl-tmp/facial-recog-homework rev-parse refs/heads/main` 核对主分支，并确认实际检出的分支。
+- 传统匿名化、ControlNet 和后续非 cGAN 的 M2 开发使用 `facial-m2`，cGAN 使用 `facial-m2-cGAN`，M3 / M3+ 使用 `facial-m3`。源码修改、提交、测试、训练和评测均在两端对应的专用工作树内进行。目录名区分大小写。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
 - 开始前用 `git worktree list`、`git status -sb`、`git rev-parse --show-toplevel HEAD` 确认位置和版本。使用 `git -C <工作树>` 明确操作对象。不要为了切分支而改动其他会话的工作树。移动前检查进程和未提交内容，使用 `git worktree move`，之后复核软链接和环境变量。
 - 算力端仅按需链接原项目的原始数据、固定划分、几何缓存及冻结权重。软链接可写，按只读输入使用，禁止就地重建、覆盖或清理。用 `readlink -f` 检查目标。新实验使用独立目录，禁止整体链接 `checkpoints/`、`outputs/` 或复用已冻结的实验名。模型下载缓存沿用下节的数据盘环境变量。
 - 临时评测树 `tmp/m3_external_evaluators` 和 `tmp/cgan_m3_evaluator` 曾将全部或部分输出链接回原项目。写入前用 `realpath -m` 检查具体目标（包括日志、报告和权重），确认位于本树独立目录。检查输入链接时同时用 `test -e` 验证目标存在。
 - 对失效登记先执行 `git worktree prune --dry-run --verbose`。清理前确认路径、分支、进程、未提交和忽略文件。临时目录或分离 HEAD 也可能含有未提交工作。
 - 共享 Python 环境的可编辑安装可能仍指向其他工作树。不要在共享环境反复执行 `pip install -e .` 切换项目。算力机的 Miniconda 默认导入原项目。训练、测试和评测前先进入目标工作树根目录，执行 `export PYTHONPATH="$PWD/src:$PWD"`，在同一 shell 中运行 `python -m`。非交互 SSH 会话还需显式设置下文的 PATH 和缓存变量。**每次训练（含冒烟、续训）前，必须在实际启动训练的同一个 shell、同一个 Python 环境中核对真实导入路径。** 使用 `screen` 时把检查放进后台启动脚本，任一项失败立即停止。在其他工作树或使用其他入口时替换目录和模块名。
+
+### M2（非 cGAN）训练前检查
+
+算力机 `facial-m2` 通过相对软链接读取原项目的以下输入，路径与现有配置一致。
+
+- `data/raw/` 下的 CelebA-HQ、Pins、FER2013、FER+，以及 `data/processed/` 下前三者的 `splits.csv` 和 CelebA-HQ、Pins 的 `geometry/`。需要重建时另设本树路径。
+- `checkpoints/external/` 下的 SD 1.5、MediaPipe 和 LibreFace，以及 `checkpoints/face_id/`、`checkpoints/fer/` 下冻结的 M1、M3 和 M3+ 评测器 `best.pt`。
+- `checkpoints/anonymizer/controlnet_v1/best` 和 `checkpoints/anonymizer/controlnet_organs512/best` 是共享权重，只供初始化或推理。禁止向这两个实验目录写入或续训。新实验显式指定本树独立的 `--checkpoint-dir`，日志、生成图和报告写入本树 `outputs/`。用 `realpath -m` 逐项核对最终路径，尤其是 `best` 子目录。
+
+以下以 `python -m facial_recog.cli.train_controlnet` 为例。先导出下节的缓存变量，把检查放在启动脚本内、训练命令之前，并记入同一日志。更换训练入口时同步调整模块清单，包含实际使用的训练脚本。检查失败立即停止。
+
+```bash
+set -e
+cd /root/autodl-tmp/facial-m2
+test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
+test "$(git branch --show-current)" = codex/m2
+git status -sb
+git rev-parse HEAD
+export PATH="/root/miniconda3/bin:$PATH"
+export PYTHONPATH="$PWD/src:$PWD"
+python - <<'PY'
+from importlib import import_module
+from pathlib import Path
+import sys
+
+root = Path.cwd().resolve(strict=True)
+print("python", sys.executable, "cwd", root)
+for name in (
+    "facial_recog", "facial_recog.core.config", "facial_recog.datasets.anonymizer",
+    "facial_recog.preprocessing.face_geometry", "facial_recog.models.anonymizer.controlnet",
+    "facial_recog.trainers.controlnet", "facial_recog.cli.train_controlnet",
+):
+    path = Path(import_module(name).__file__).resolve(strict=True)
+    print(name, path)
+    base = root if name.startswith("scripts.") else root / "src"
+    expected = base.joinpath(*name.split("."))
+    if path not in (expected.with_suffix(".py"), expected / "__init__.py"):
+        raise SystemExit(f"源码路径不符，停止启动训练: {path}")
+PY
+```
 
 ### M2-cGAN 训练前检查
 
@@ -108,7 +149,7 @@ PY
 
 ## 验证顺序
 
-仅修改文档时检查差异、相对链接和涉及的命令。同步工作树规范时用 `cmp` 核对三份 `AGENTS.md`。代码和配置变更按下列顺序验证。
+仅修改文档时检查差异、相对链接和涉及的命令。同步工作树规范时，在本机和算力机分别用 `cmp` 将 `facial-m2`、`facial-m2-cGAN`、`facial-m3` 的 `AGENTS.md` 与 `main` 的版本逐一比对。代码和配置变更按下列顺序验证。
 
 1. 本地先做可用的静态检查，如 `compileall`、配置加载和 `git diff --check`。
 2. 在算力远端运行 Ruff 和与修改直接相关的目标测试。
