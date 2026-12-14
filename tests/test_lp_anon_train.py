@@ -176,3 +176,21 @@ def test_resume_preserves_order_best_and_optimizer(tmp_path, monkeypatch):
     torch.save(best, folder / "best.pt")
     with pytest.raises(ValueError, match="AdamW"):
         train.state_audit(folder)
+
+
+def test_learning_curves_choose_first_trained_minimum():
+    from scripts.portrait_val.anon.curves import selected
+
+    def summary(total):
+        return dict(total=total, vit=0.63, au_mae=0.03, cosine=0.3)
+
+    history = [
+        dict(epoch=i, internal=summary(t), train=summary(t))
+        for i, t in enumerate((0.2, 0.5, 0.4, 0.4))
+    ]
+    assert selected(history) == 2
+    with pytest.raises(ValueError):
+        selected(history[1:])
+    history[3]["train"]["vit"] = float("nan")
+    with pytest.raises(ValueError):
+        selected(history)
