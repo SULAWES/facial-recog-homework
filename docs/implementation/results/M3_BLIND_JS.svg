@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="728" viewBox="0 0 1060 728" role="img" aria-labelledby="title desc">
+<title id="title">单人标注的保持组与变化组 JS 分布</title>
+<desc id="desc">四组模型概率散度直方图与负 JS 的 AUROC。两组重叠明显，所有区间都覆盖 0.5。</desc>
+<rect width="1060" height="728" fill="#fafbf9"/>
+<g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" fill="#183449">
+<text x="34" y="43" font-size="26" font-weight="700">人工判断保持时，模型预测的分布更接近吗？</text>
+<text x="35" y="76" fill="#456078">单人盲评  ·  68 对原图与固定 A  ·  52 个身份</text>
+<rect x="612" y="59" width="16" height="16" fill="#087d78"/><text x="638" y="73">保持  25 对</text>
+<rect x="815" y="59" width="16" height="16" fill="#c65532"/><text x="841" y="73">变化  43 对</text>
+<path d="M34 97H1026" stroke="#bccdd0"/>
+<text x="35" y="128" font-weight="bold">模型</text>
+<text x="192" y="128" font-weight="bold">JS 散度分布  ·  组内占比</text>
+<text x="722" y="128" font-weight="bold">AUROC 及 95% 区间</text>
+<text x="34" y="211" font-weight="bold" font-size="17">M3+ 九维</text>
+<path d="M192 254H652" stroke="#9cafb7"/><text x="181" y="259" font-size="14" text-anchor="end" fill="#52697c">0%</text>
+<path d="M192 213.5H652" stroke="#dfe7e9"/><text x="181" y="218.5" font-size="14" text-anchor="end" fill="#52697c">30%</text>
+<path d="M192 173H652" stroke="#dfe7e9"/><text x="181" y="178" font-size="14" text-anchor="end" fill="#52697c">60%</text>
+<path d="M197 254v-86.40h17V254ZM243 254v-21.60h17V254ZM289 254v-21.60h17V254ZM335 254v-5.40h17V254Z" fill="#087d78"/>
+<path d="M216 254v-59.65h17V254ZM262 254v-40.81h17V254ZM308 254v-21.98h17V254ZM354 254v-3.14h17V254ZM400 254v-3.14h17V254ZM446 254v-6.28h17V254Z" fill="#c65532"/>
+<text x="863" y="189" text-anchor="middle" font-size="17">0.583  [0.433, 0.730]</text>
+<path d="M836 200v51" stroke="#73899b" stroke-dasharray="4 3"/>
+<path d="M800 224H960" stroke="#244c76" stroke-width="4" stroke-linecap="round"/>
+<circle cx="881" cy="224" r="7" fill="#244c76" stroke="white" stroke-width="1.5"/>
+<text x="34" y="334" font-weight="bold" font-size="17">M3+ 七维</text>
+<path d="M192 377H652" stroke="#9cafb7"/><text x="181" y="382" font-size="14" text-anchor="end" fill="#52697c">0%</text>
+<path d="M192 336.5H652" stroke="#dfe7e9"/><text x="181" y="341.5" font-size="14" text-anchor="end" fill="#52697c">30%</text>
+<path d="M192 296H652" stroke="#dfe7e9"/><text x="181" y="301" font-size="14" text-anchor="end" fill="#52697c">60%</text>
+<path d="M197 377v-91.80h17V377ZM243 377v-21.60h17V377ZM289 377v-16.20h17V377ZM335 377v-5.40h17V377Z" fill="#087d78"/>
+<path d="M216 377v-62.79h17V377ZM262 377v-40.81h17V377ZM308 377v-12.56h17V377ZM354 377v-12.56h17V377ZM400 377v-3.14h17V377ZM492 377v-3.14h17V377Z" fill="#c65532"/>
+<text x="863" y="312" text-anchor="middle" font-size="17">0.628  [0.480, 0.775]</text>
+<path d="M836 323v51" stroke="#73899b" stroke-dasharray="4 3"/>
+<path d="M825 347H984" stroke="#244c76" stroke-width="4" stroke-linecap="round"/>
+<circle cx="905" cy="347" r="7" fill="#244c76" stroke="white" stroke-width="1.5"/>
+<text x="34" y="457" font-weight="bold" font-size="17">scratch M3</text>
+<path d="M192 500H652" stroke="#9cafb7"/><text x="181" y="505" font-size="14" text-anchor="end" fill="#52697c">0%</text>
+<path d="M192 459.5H652" stroke="#dfe7e9"/><text x="181" y="464.5" font-size="14" text-anchor="end" fill="#52697c">30%</text>
+<path d="M192 419H652" stroke="#dfe7e9"/><text x="181" y="424" font-size="14" text-anchor="end" fill="#52697c">60%</text>
+<path d="M197 500v-59.40h17V500ZM243 500v-48.60h17V500ZM289 500v-16.20h17V500ZM335 500v-5.40h17V500ZM427 500v-5.40h17V500Z" fill="#087d78"/>
+<path d="M216 500v-47.09h17V500ZM262 500v-37.67h17V500ZM308 500v-28.26h17V500ZM354 500v-12.56h17V500ZM400 500v-3.14h17V500ZM446 500v-3.14h17V500ZM492 500v-3.14h17V500Z" fill="#c65532"/>
+<text x="863" y="435" text-anchor="middle" font-size="17">0.572  [0.434, 0.707]</text>
+<path d="M836 446v51" stroke="#73899b" stroke-dasharray="4 3"/>
+<path d="M800 470H948" stroke="#244c76" stroke-width="4" stroke-linecap="round"/>
+<circle cx="875" cy="470" r="7" fill="#244c76" stroke="white" stroke-width="1.5"/>
+<text x="34" y="580" font-weight="bold" font-size="17">预训练 R34</text>
+<path d="M192 623H652" stroke="#9cafb7"/><text x="181" y="628" font-size="14" text-anchor="end" fill="#52697c">0%</text>
+<path d="M192 582.5H652" stroke="#dfe7e9"/><text x="181" y="587.5" font-size="14" text-anchor="end" fill="#52697c">30%</text>
+<path d="M192 542H652" stroke="#dfe7e9"/><text x="181" y="547" font-size="14" text-anchor="end" fill="#52697c">60%</text>
+<path d="M197 623v-37.80h17V623ZM243 623v-16.20h17V623ZM289 623v-10.80h17V623ZM335 623v-16.20h17V623ZM427 623v-21.60h17V623ZM473 623v-5.40h17V623ZM519 623v-16.20h17V623ZM611 623v-10.80h17V623Z" fill="#087d78"/>
+<path d="M216 623v-25.12h17V623ZM262 623v-18.84h17V623ZM308 623v-15.70h17V623ZM354 623v-21.98h17V623ZM400 623v-18.84h17V623ZM446 623v-6.28h17V623ZM492 623v-6.28h17V623ZM538 623v-12.56h17V623ZM584 623v-6.28h17V623ZM630 623v-3.14h17V623Z" fill="#c65532"/>
+<text x="863" y="558" text-anchor="middle" font-size="17">0.496  [0.333, 0.670]</text>
+<path d="M836 569v51" stroke="#73899b" stroke-dasharray="4 3"/>
+<path d="M746 593H928" stroke="#244c76" stroke-width="4" stroke-linecap="round"/>
+<circle cx="834" cy="593" r="7" fill="#244c76" stroke="white" stroke-width="1.5"/>
+<text x="192" y="649" text-anchor="middle" font-size="14">0.0</text>
+<text x="728" y="649" text-anchor="middle" font-size="14">0.3</text>
+<text x="284" y="649" text-anchor="middle" font-size="14">0.1</text>
+<text x="782" y="649" text-anchor="middle" font-size="14">0.4</text>
+<text x="376" y="649" text-anchor="middle" font-size="14">0.2</text>
+<text x="836" y="649" text-anchor="middle" font-size="14">0.5</text>
+<text x="468" y="649" text-anchor="middle" font-size="14">0.3</text>
+<text x="890" y="649" text-anchor="middle" font-size="14">0.6</text>
+<text x="560" y="649" text-anchor="middle" font-size="14">0.4</text>
+<text x="944" y="649" text-anchor="middle" font-size="14">0.7</text>
+<text x="652" y="649" text-anchor="middle" font-size="14">0.5</text>
+<text x="998" y="649" text-anchor="middle" font-size="14">0.8</text>
+<text x="422" y="678" text-anchor="middle">JS（自然对数） ·  越小越接近</text>
+<text x="863" y="678" text-anchor="middle">保持为正类  ·  分数为 −JS</text>
+<text x="34" y="711" font-size="15" fill="#52697c">分箱宽度 0.05，所有观测值均小于 0.50。虚线为随机排序水平，区间按身份配对重采样 5,000 次计算。</text>
+</g></svg>

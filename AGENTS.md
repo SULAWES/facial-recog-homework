@@ -17,7 +17,7 @@
 | M2-cGAN 开发 | `~/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
 | M3 / M3+ 开发 | `~/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
 
-- 本机 `~/facial-recog-homework` 用于 `main`。算力机同名目录保留在 `codex/m3-plus-v1`，也是共享输入的来源。用 `git -C /root/autodl-tmp/facial-recog-homework rev-parse refs/heads/main` 核对算力机主分支。需要检出主分支时使用独立工作树，保留原目录的分支和文件。
+- 本机 `~/facial-recog-homework` 与算力机 `/root/autodl-tmp/facial-recog-homework` 均已检出 `main`。算力机原项目继续提供共享输入和只读归档。使用前核对实际分支与工作树，M3 开发和复评在 `facial-m3` 进行。
 - M2-cGAN 的源码、提交、测试、训练和评测在两端对应的专用工作树内进行。目录名区分大小写。原 `facial-recog-homework` 保留给其他会话及历史归档。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
 - 开始前用 `git worktree list`、`git status -sb`、`git rev-parse --show-toplevel HEAD` 确认位置和版本。使用 `git -C <工作树>` 明确操作对象。不要为了切分支而改动其他会话的工作树。移动前检查进程和未提交内容，使用 `git worktree move`，之后复核软链接和环境变量。
 - 算力端仅按需链接原项目的原始数据、固定划分、几何缓存及冻结权重。软链接可写，按只读输入使用，禁止就地重建、覆盖或清理。用 `readlink -f` 检查目标。新实验使用独立目录，禁止整体链接 `checkpoints/`、`outputs/` 或复用已冻结的实验名。模型下载缓存沿用下节的数据盘环境变量。

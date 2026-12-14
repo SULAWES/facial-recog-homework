@@ -30,6 +30,7 @@
 | M3-Core-1 scratch | 已完成 | 正则化与早停版重训并完成官方 Test 评测 |
 | M3 预训练微调对照 | 已完成 | ImageNet ResNet-34，112×112 单通道适配并全量微调 |
 | M3+ v1 投票分布 | 独立训练 40 轮，best 第 15 轮，已完成 Test | 6,584 张上软交叉熵 0.9277，训练均值 1.7994。Contempt / Unknown 的 MSE 比基线低 16.83% / 20.96%。七分类 Accuracy 59.08%、Macro-F1 49.77%，低于原 M3，未用于 M2。[数据与结论](results/M3_PLUS_V1_RESULTS.md) |
+| M3 单人盲评诊断 | 已复评 68 对 | M3+ 九维 / 七维、scratch、R34 的 AUROC 为 0.583 / 0.628 / 0.572 / 0.496。区间均覆盖 0.5，正式评测不变。[分布与案例](results/M3_BLIND_JS.md) |
 | 联合隐私—效用评测 | 已重新运行 | M2-Core-0 与 M2-Core-1 均使用冻结 M1/M3 和 256×256 geometry canvas |
 
 ## 已验证的数据与缓存

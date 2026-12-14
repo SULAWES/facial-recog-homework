@@ -12,6 +12,7 @@
 ## 实验结果
 
 - [M3+ v1 投票分布预测](results/M3_PLUS_V1_RESULTS.md)记录原始图片核验、40 轮训练、九维校准与恒定基线、少数类、歧义度和同图七分类。另见[评测口径](decisions/M3_PLUS_V1_PROTOCOL.md)和[复现命令](REMOTE_RUNBOOK.md#m3-v1-独立实验)。
+- [M3 单人盲评配对复评](results/M3_BLIND_JS.md)比较 68 对原图与固定 A 的 JS 分布、负 JS 的 AUROC 和四个典型分歧。
 - [Pins Val 五套表情评测器复评](results/M3_EXTERNAL_VAL_RESULTS.md)，含[模型与指标协议](decisions/M3_EXTERNAL_EVALUATION.md)及[后续人工标签数据选择](reference/M3_EXTERNAL_DATASETS.md)。
 
 - [cGAN 双 M3 评测器验证](results/M2_CGAN_M3_EVALUATOR_RESULTS.md)：固定 v6 / 结构-RGB 的 Test、Val 三档 PNG，对照 scratch 与预训练 M3；保留旧口径，单列评测器敏感性。
