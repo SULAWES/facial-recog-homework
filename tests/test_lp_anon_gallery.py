@@ -62,3 +62,13 @@ def test_joint_success_requires_both_privacy_checks():
     result = evidence.outcomes(d, dict(columns=["A", "B"], threshold=0.31, classes=["neutral"]))
     assert result["verification_pairs"]["B-A"]["stopped_matching"] == 8
     assert result["private_and_retained"]["B-A"]["mean"] == 3 / 8
+
+
+def test_teacher_divergence_and_class_axis():
+    from scripts.portrait_val.anon.auxiliary import js
+
+    a = np.array([[0.25, 0.75]])
+    b = np.array([[0.25, 0.75], [0.0, 1.0], [1.0, 0.0]])
+    value = js(a, b)
+    assert value[0] == 0 and 0 < value[1] < value[2] <= np.log(2)
+    np.testing.assert_array_equal(value, js(b, a))
