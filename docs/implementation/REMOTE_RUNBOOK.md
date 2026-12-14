@@ -519,7 +519,7 @@ python scripts/eval/audit_cgan_val.py complete
 
 `codex/cgan-val-completion` 的全部 51 个增量提交已通过 merge commit `3e68e55` 合入 `main`，实验分支与原始提交继续保留。新增文档在 main 维护；原训练/评测记录中的提交号表示当时实际运行版本，不替换成后来的文档或合并提交。
 
-同步时先核对本地与远端工作树，只同步源码、配置、测试、文档和必要的 Git 元数据；禁止覆盖 `data/`、`checkpoints/`、`outputs/`。两份 `docs/proposals/project_proposal.{pdf,tex}` 按用户要求保持未提交，不进入 bundle 或暂存列表。主分支验收包含代码与已验证分支的差异检查、严格配置、Markdown 链接及文档命令检查；代码未变化时沿用已完成的 282 项测试和 GPU 验收记录。
+同步时先核对本地与远端工作树，只同步源码、配置、测试、文档和必要的 Git 元数据；禁止覆盖 `data/`、`checkpoints/`、`outputs/`。两份 `docs/proposals/project_proposal.{pdf,tex}` 已在 `main` 的 `69561ab` 提交，随主分支同步。主分支验收包含代码与已验证分支的差异检查、严格配置、Markdown 链接及文档命令检查；代码未变化时沿用已完成的 282 项测试和 GPU 验收记录。
 
 ## ControlNet Pins Val 与 0.05 扫描
 

@@ -24,7 +24,7 @@
 
 ### M2-cGAN 训练前检查
 
-先导出下节的数据盘缓存变量，在算力机执行下列只读检查。使用 `set -e` 的启动脚本，训练命令放在检查通过之后。每次新开 shell、切换工作树或更换解释器都要重做。在 `screen` 内重新设置目录和 `PYTHONPATH`，让检查、训练使用同一个 `python -m` 环境，并将检查结果写入训练日志。参见[后台启动示例](docs/implementation/REMOTE_RUNBOOK.md#cgan-表情引导扩容)。
+先导出下节的数据盘缓存变量，在算力机执行下列只读检查。使用 `set -e` 的启动脚本，训练命令放在检查通过之后。每次新开 shell、切换工作树或更换解释器都要重做。在 `screen` 内重新设置目录和 `PYTHONPATH`，让检查、训练使用同一个 `python -m` 环境，并将检查结果写入训练日志。以下命令仅在 `facial-m2-cGAN` 工作树执行。后台启动示例见该树[远端运行手册](docs/implementation/REMOTE_RUNBOOK.md)的“cGAN 表情引导扩容”一节。
 
 ```bash
 set -e
@@ -89,7 +89,7 @@ PY
 ## Git 约定
 
 - 开始修改前检查 `git status`，保留用户已有修改和未跟踪文件。
-- `docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 当前必须保持未提交状态，除非用户明确要求纳入 Git。
+- `docs/proposals/project_proposal.pdf` 与 `docs/proposals/project_proposal.tex` 已按用户要求在 `main` 提交（`69561ab`）。提案在 `main` 维护。
 - 使用显式文件列表暂存，避免 `git add .`。按类别提交代码/测试、配置和文档；可独立修复的问题尽量一项一提交。
 - 提交信息统一使用 `类型: 中文描述` 格式：类型前缀保留英文小写（如 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`），英文冒号后空一格，描述使用中文，可保留必要的技术名词；例如 `feat: 添加 AU 空间调制`、`docs: 更新训练评测结果`。
 - 提交前运行相应检查；推送前确认本地、GitHub 和算力远端指向同一提交。
