@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>LivePortrait-Anon · D+ 复核</title>
+<style>
+:root{color-scheme:dark;--bg:#10151a;--ink:#f1f4f7;--muted:#b7c4cf;--line:#31404b;--panel:#19232c;--mint:#83e4c9;--warm:#ffbe95}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:clamp(14px,3vw,38px)}
+header,section,.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header{margin-bottom:22px}
+h1,h2,p{margin:0}
+small,p{color:var(--muted)}small{font-size:12px;letter-spacing:.08em}
+h1{font-size:clamp(24px,3.4vw,34px);font-weight:610}h2{font-size:20px;font-weight:570}
+section{margin:30px 0 12px}
+b,.good,a{color:var(--mint)}.bad{color:var(--warm)}
+a,button,select{padding:7px 12px;border:1px solid #405261;background:var(--panel);border-radius:6px;cursor:pointer;font:inherit;text-decoration:none;max-width:100%}
+select,button{color:var(--ink)}
+:focus-visible,a:hover,button:hover,select:hover{border-color:var(--mint);outline-color:var(--mint)}
+.scroll{overflow:auto;margin-block:12px;overscroll-behavior-inline:contain}
+table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;text-align:right}
+td,th{border-bottom:1px solid var(--line);padding:8px clamp(9px,1.6vw,18px);font-weight:400}
+th{background:var(--panel);font-size:13px;color:var(--muted)}
+td:first-child,th:first-child{position:sticky;left:0;text-align:left;z-index:1}
+td:first-child{background:var(--bg)}
+td:nth-child(2){color:var(--muted)}
+#goals td:nth-child(3){font-weight:640;font-size:16px}
+#goals td:nth-child(4),#pairs td:nth-child(5){color:var(--muted)}
+tr:hover td{background:#202c35}
+tr.split td{border-top:1px solid #718390}
+.interval{position:relative;height:14px;min-width:160px;color:var(--muted)}
+.interval:before{content:"";position:absolute;left:50%;width:1px;height:24px;background:#657785;top:-5px}
+.interval i,.interval span{position:absolute;height:3px;border-radius:3px;background:currentColor;top:6px}
+.interval span{top:3px;width:9px;height:9px;border-radius:50%;margin-left:-4px}
+.interval.good{color:var(--mint)}.interval.bad{color:var(--warm)}
+p{font-size:14px;margin-top:8px}
+footer{margin-top:24px;border-top:1px solid var(--line);padding-top:8px}
+@media(max-width:580px){td,th{padding:7px 9px}.controls{gap:8px;width:100%}select{min-width:0;flex:1}body{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>LIVEPORTRAIT-ANON　/　PINS VAL　/　α = 1</small>
+<h1>D+ 在剩余 2,220 张上的表现</h1></div>
+<a href="sample.html">查看复核样本 →</a></header>
+<p id="design"></p>
+<section><h2>七项研究目标</h2><p id="count"></p></section>
+<div class="scroll"><table id="goals">
+<thead><tr><th>指标</th><th>目标 %</th><th>复核 %</th><th>95% 区间</th><th>与目标的距离</th><th>开发 384 张 %</th><th>全部 2,604 张 %</th></tr></thead>
+<tbody></tbody></table></div>
+<p>点是复核结果，横线是 95% 区间。竖线表示目标，向右表示更好，各行共用百分点刻度。浅绿表示区间均达标，橙色表示区间均未达标。灰色表示区间跨过门槛。</p>
+<p>开发子集按历史分层权重计算。复核与完整 Val 均按图片等权。全部 Val 已包含开发子集，不能再当作一次独立复核。</p>
+<section><h2>分开看残差和候选数量</h2><div class="controls">
+<select id="contrast" aria-label="配对比较"></select><button id="flip">交换方向</button>
+</div></section>
+<p>首位冻结与首位适配用同一名随机代理。4 选 1 和 16 选 1 都使用适配器和相同的独立代价，前四名候选完全相同。D+ 对应 16 选 1。</p>
+<p id="changes" aria-live="polite"></p>
+<div class="scroll"><table id="pairs">
+<thead><tr><th>指标</th><th id="from"></th><th id="to"></th><th>变化</th><th>配对 95% 区间</th><th>← 降低　0　升高 →</th></tr></thead>
+<tbody></tbody></table></div>
+<section><h2>原图教师分歧与主 ECR</h2></section>
+<p>检验在同一首位代理上开启残差后，主 M3 与原图同判的比例如何变化。按训练教师 ViT 和主 M3 对原图的判断分组。该分组仅用于事后解释。</p>
+<div class="scroll"><table id="transfer">
+<thead><tr><th>原图分组</th><th>张数</th><th>首位冻结 %</th><th>首位适配 %</th><th>变化（百分点）</th><th>配对 95% 区间</th></tr></thead>
+<tbody></tbody></table></div>
+<p id="interaction"></p>
+<footer>
+<p id="joint"></p>
+<p>使用固定的原图框、五点和身份阈值。重对齐 TAR 只以检出者为分母。ECR 衡量模型预测的一致性，缺少人工表情真值。五模型分别与自己的原图判断比较。</p>
+<p>比例以百分比、差值以百分点列出，余弦与 AU MAE 保留原单位。区间按身份配对重采样 5,000 次，未做多重检验校正。未运行 Pins Test。</p>
+</footer></main>
+<script>
+"use strict";
+const db=/*DATA*/;
+const $=id=>document.getElementById(id),m=db.metrics;
+const labels={First0:"首位冻结",First:"首位适配",Four:"4 选 1",Dplus:"D+ · 16 选 1"};
+const names={top1:"Top-1",tar:"固定 TAR",scratch:"主 ECR",scratch_macro:"Macro-ECR",nonneutral:"非中性 ECR",mean_ecr:"五模型平均",detected:"人脸重检测",
+top5:"Top-5",realigned_tar:"重对齐 TAR",cosine:"平均身份余弦",pyfeat_au:"Py-Feat AU MAE",
+pretrained:"预训练 R34",emotieff:"EmotiEff",poster:"POSTER++",pyfeat:"Py-Feat",
+angry:"愤怒",disgust:"厌恶",fear:"恐惧",happy:"高兴",neutral:"中性",sad:"悲伤",surprise:"惊讶"};
+const goals={top1:10,tar:18,scratch:60,scratch_macro:40,nonneutral:60,mean_ecr:62,detected:99};
+const lower=k=>["top1","tar","top5","realigned_tar","cosine","pyfeat_au"].includes(k);
+const proportion=k=>k!=="cosine"&&k!=="pyfeat_au";
+const keys=Object.keys(goals);
+const fmt=(v,k="",signed=false)=>{
+  const t=(v*(proportion(k)?100:1)).toFixed(k==="cosine"?5:k==="pyfeat_au"?6:2);
+  return (signed&&Number(t)>0?"+":"")+t.replace("-","−");
+};
+const bounds=(ci,k="",signed=false)=>"["+ci.map(v=>fmt(v,k,signed)).join(", ")+"]";
+function cell(row,text,style=""){const td=row.insertCell();td.textContent=text;td.className=style;return td;}
+function plot(row,values,limit,cls){
+  const [v,a,b]=values,pos=x=>(50+50*x/limit)+"%";
+  const line=document.createElement("div"),bar=document.createElement("i"),mark=document.createElement("span");
+  line.className="interval "+cls;
+  bar.style.left=pos(a);bar.style.width=50*(b-a)/limit+"%";mark.style.left=pos(v);
+  line.append(bar,mark);cell(row,"").append(line);
+}
+$("design").textContent="补集覆盖 "+db.ids+" 个身份，其中 "+db.overlap+" 个身份也在开发子集出现。两个集合没有重复图片。";
+function delta(k){const [v,a,b]=m[k].Dplus,cut=goals[k]/100;return lower(k)?[cut-v,cut-b,cut-a]:[v-cut,a-cut,b-cut];}
+const limit=x=>Math.max(0.01,...x.flat().map(Math.abs))*1.05;
+const gmax=limit(keys.map(delta));
+let met=0,confident=0;
+for(const k of keys){
+  const row=$("goals").tBodies[0].insertRow();
+  const [v,a,b]=m[k].Dplus, dist=delta(k);
+  const pass=x=>lower(k)?x>0:x>=0;
+  const cls=pass(dist[1])?"good":!pass(dist[2])?"bad":"";
+  met+=Number(pass(dist[0]));confident+=Number(cls==="good");
+  cell(row,names[k]+(lower(k)?" ↓":" ↑"));cell(row,(lower(k)?"< ":"≥ ")+goals[k]);
+  cell(row,fmt(v),cls);cell(row,bounds([a,b]));plot(row,dist,gmax,cls);
+  for(const key of ["dev","full"])cell(row,fmt(m[k][key][0]));
+}
+$("count").textContent="点估计达到 "+met+" / 7 项　·　区间整体达到 "+confident+" / 7 项";
+const pairs=["First-First0","Four-First","Dplus-Four","Dplus-First","Dplus-First0","Four-First0"];
+let reverse=false;
+function options(){
+  const old=$("contrast").selectedIndex;
+  $("contrast").replaceChildren();
+  for(const key of pairs){
+    const [b,a]=key.split("-");
+    $("contrast").add(new Option(reverse?labels[b]+" → "+labels[a]:labels[a]+" → "+labels[b],key));
+  }
+  $("contrast").selectedIndex=Math.max(0,old);
+}
+function compare(){
+  const key=$("contrast").value,[to,from]=reverse?key.split("-").reverse():key.split("-");
+  const xs=db.pairs[key],wins=reverse?xs.lost:xs.rescued,loss=reverse?xs.rescued:xs.lost;
+  $("from").textContent=labels[from];$("to").textContent=labels[to];
+  $("changes").textContent="主 M3 救回 "+wins+" 张，丢失 "+loss+" 张，净变化 "+(wins>loss?"+":"")+(wins-loss)+" 张。配对表以零为界，浅绿表示区间均有利，橙色表示区间均不利。";
+  const z=k=>{const [v,a,b]=m[k][key];return reverse?[-v,-b,-a]:[v,a,b];};
+  const extent=limit(Object.keys(names).filter(proportion).map(z));
+  const body=$("pairs").tBodies[0];body.replaceChildren();
+  for(const [k,name] of Object.entries(names)){
+    const [v,a,b]=z(k),row=body.insertRow();
+    const cls=a<=0&&b>=0?"":(lower(k)?b<0:a>0)?"good":"bad";
+    if(["top5","pretrained","angry"].includes(k))row.className="split";
+    cell(row,name+(lower(k)?" ↓":" ↑"));cell(row,fmt(m[k][from][0],k));cell(row,fmt(m[k][to][0],k));
+    cell(row,fmt(v,k,true),cls);cell(row,bounds([a,b],k,true));
+    if(proportion(k))plot(row,[v,a,b],extent,cls);else cell(row,"");
+  }
+}
+options();compare();
+$("contrast").onchange=compare;
+$("flip").onclick=()=>{reverse=!reverse;options();compare();};
+for(const k of ["yes","no"]){
+  const x=db.transfer[k],r=$("transfer").tBodies[0].insertRow();
+  cell(r,k==="yes"?"同判":"分歧");cell(r,x.n);cell(r,fmt(x.before.mean));cell(r,fmt(x.after.mean));
+  cell(r,fmt(x.difference.mean,"",true));cell(r,bounds(x.difference.ci95,"",true));
+}
+const interaction=db.transfer.interaction;
+$("interaction").textContent="同判组增幅减去分歧组增幅为 "+fmt(interaction.mean,"",true)+" 个百分点，95% 区间 "+bounds(interaction.ci95,"",true)+"。";
+$("joint").textContent="D+ 同一张图上满足 Top-1 未命中、固定验证拒绝、主表情一致的比例为 "+fmt(db.joint.mean)+"%，95% 区间 "+bounds(db.joint.ci95)+"。";
+</script>
+</body></html>

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<title>LivePortrait-Anon · 复核图册</title>
+<style>
+:root{color-scheme:dark;--bg:#10151a;--line:#40505e;--mint:#85e5c8;--muted:#b7c4cf;--tile:#19232c}
+*{box-sizing:border-box}
+body{margin:0;color:#eef3f7;background:var(--bg);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1650px;margin:auto;padding:clamp(14px,2.5vw,40px)}
+header,nav,section,footer,.tools,form,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header,nav,section,footer{justify-content:space-between}
+header,nav{padding-bottom:18px}
+header{margin-bottom:18px;border-bottom:1px solid #33414e}
+h1{margin:0;font-weight:590;font-size:clamp(23px,3vw,32px)}
+small,p,#info{color:var(--muted);font-size:13px}
+small{font-size:12px;letter-spacing:.08em}
+button,a,select,input{border:1px solid var(--line);border-radius:6px;padding:7px 11px;min-height:37px;font:inherit;color:inherit;background:var(--tile);max-width:100%;cursor:pointer}
+input[type=number]{width:88px;cursor:text}input[type=checkbox]{min-height:0;accent-color:var(--mint)}
+b,.same,a{color:var(--mint);text-decoration:none}
+a:hover,button:hover,:focus-visible{border-color:var(--mint);outline-color:var(--mint)}
+#pos{min-width:66px;text-align:center}
+#scene{overflow:auto;overscroll-behavior-inline:contain}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+figure{min-width:0;margin:0}
+figcaption{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin:5px 0;font-size:14px}
+.title{font-weight:550}
+.tile{width:100%;display:block;padding:0;border-radius:3px;aspect-ratio:1;cursor:zoom-in;overflow:hidden;border:1px solid transparent}
+canvas,img{display:block;width:100%;aspect-ratio:1}
+#bank{display:flex;flex-wrap:wrap;gap:15px;margin-top:8px}
+#bank figure{width:min(190px,27vw)}
+#bank img{border-radius:4px}
+details{border-block:1px solid #33414e;padding:12px 0;margin-top:18px}
+summary{cursor:pointer;color:var(--muted)}
+footer{margin:12px 0}label{cursor:pointer}
+#err{color:#ffc59b}
+dialog{background:var(--bg);color:inherit;width:min(96vw,84vh,820px);border:1px solid var(--line);border-radius:11px;max-height:98vh;padding:12px}
+dialog::backdrop{background:#000c}
+dialog select{min-width:0;flex:1 1 75px;padding-inline:6px}
+.actions{gap:6px}
+#stage{position:relative;width:min(100%,72vh);touch-action:none;cursor:ew-resize;margin:12px auto}
+#stage #leftCanvas{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#rule{position:absolute;left:var(--split);top:0;bottom:0;border-left:1px solid white;pointer-events:none}
+input[type=range]{width:70px;flex:auto;accent-color:var(--mint);padding:0}
+[hidden]{display:none!important}
+@media(max-width:1000px){#grid.fit{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){#grid.fit{grid-template-columns:repeat(2,minmax(0,1fr))}body{font-size:14px}button,a,select{padding-inline:8px}#where{width:100%}.tools{gap:6px}#bank{gap:9px}figcaption{font-size:13px}nav .tools:nth-child(2){width:100%;justify-content:space-between}form{gap:4px}#pos{min-width:48px}#num{width:72px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>LIVEPORTRAIT-ANON　/　PINS VAL　/　α = 1</small>
+<h1>复核图册</h1></div>
+<div class="tools">
+<select id="where" aria-label="浏览范围"></select>
+<select id="scale" aria-label="画面尺寸"><option value="0">适应屏幕</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select>
+<a href="summary.html">复核指标 →</a>
+</div></header>
+<nav>
+<div class="tools"><b id="number"></b><span id="info"></span></div>
+<div class="tools">
+<form id="jump"><input id="num" type="number" min="0" required aria-label="复核集编号"><button type="submit">跳转</button></form>
+<button id="prev" aria-label="上一张">←</button><span id="pos" aria-live="polite"></span><button id="next" aria-label="下一张">→</button>
+</div>
+</nav>
+<div id="err" role="alert"></div>
+<div id="scene"><div id="grid" class="fit"></div></div>
+<details id="bankDetails"><summary>查看首位、4 选 1 和 D+ 使用的静态代理</summary><div id="bank"></div></details>
+<footer><label><input type="checkbox" id="labels"> 显示主 M3 分类</label><span>点击图片可放大并拖动对比　·　← → 翻页　·　Esc 关闭</span></footer>
+<p>复核集编号从 0000 开始，与 384 张开发子集分别编号。首位冻结与首位适配使用同一名代理。4 选 1 和 16 选 1 复用前四张候选及独立排序规则。开启标签后，浅绿表示与原图分类一致。</p>
+</main>
+<dialog id="zoom" aria-label="滑动比较">
+<div class="actions"><select id="lhs" aria-label="左图"></select><button id="swap" aria-label="交换左右">⇄</button><select id="rhs" aria-label="右图"></select><button id="close">关闭</button></div>
+<div id="stage"><canvas id="rightCanvas"></canvas><canvas id="leftCanvas"></canvas><div id="rule"></div></div>
+<div class="actions"><b id="zoomNo"></b><button id="back">←</button><button id="forward">→</button><input id="slider" type="range" min="0" max="100" aria-label="左图占比"><button id="half">对半</button><button id="one">单图</button></div>
+</dialog>
+<!--TILES-->
+<script>
+"use strict";
+const db=/*INDEX*/;
+const $=id=>document.getElementById(id),sample=db.part===null;
+const titles=["原图","首位冻结","首位适配","4 选 1","D+ · 16 选 1"];
+const groups=Object.keys(db.groups),where=$("where"),grid=$("grid"),dlg=$("zoom");
+const pad=i=>String(i).padStart(4,"0"),uri=id=>"data:image/webp;base64,"+$(id).textContent;
+const file=j=>j===0?"index.html":"part_"+String(j).padStart(2,"0")+".html";
+const pages=Math.ceil(db.total/db.size);
+let g=0,pos=0,idx=-1,sheet=null;
+$("num").max=db.total-1;
+if(sample)groups.forEach((k,i)=>where.add(new Option(k,i)));
+else{
+  for(let i=0;i<pages;i++)where.add(new Option("第 "+(i+1)+" 卷　"+pad(i*db.size)+"–"+pad(Math.min(db.total-1,(i+1)*db.size-1)),i));
+  where.value=String(db.part);
+}
+for(const sel of [$("lhs"),$("rhs")])titles.forEach((k,i)=>sel.add(new Option(k,i)));
+function draw(canvas,i){
+  canvas.width=canvas.height=256;
+  if(sheet)canvas.getContext("2d").drawImage(sheet,256*i,0,256,256,0,0,256,256);
+}
+function render(){
+  if(!sheet)return;
+  const meta=db.rows[idx],scale=Number($("scale").value);
+  grid.replaceChildren();grid.classList.toggle("fit",scale===0);
+  grid.style.width=scale?(5*256*scale+24)+"px":"100%";
+  for(const [i,title] of titles.entries()){
+    const fig=document.createElement("figure"),btn=document.createElement("button"),cv=document.createElement("canvas"),cap=document.createElement("figcaption"),key=document.createElement("span");
+    key.className=i===4?"title same":"title";key.textContent=title;cap.append(key);
+    if($("labels").checked){
+      const tag=document.createElement("span");tag.textContent=meta.labels[i];
+      if(meta.labels[i]===meta.labels[0])tag.className="same";cap.append(tag);
+    }
+    draw(cv,i);btn.className="tile";btn.setAttribute("aria-label","放大 "+title);btn.onclick=()=>openZoom(i);
+    btn.append(cv);fig.append(cap,btn);grid.append(fig);
+  }
+  $("bank").replaceChildren();
+  for(const [i,no] of meta.p.entries()){
+    const fig=document.createElement("figure"),cap=document.createElement("figcaption"),img=new Image();
+    cap.textContent=["首位","4 选 1","D+"][i]+" · "+String(no).padStart(2,"0");img.alt=cap.textContent;img.src=uri("p"+no);
+    fig.append(cap,img);$("bank").append(fig);
+  }
+  if(dlg.open)redraw();
+}
+function show(){
+  const members=db.groups[groups[g]],id=members[pos],image=new Image(),row=db.rows[id];
+  idx=id;sheet=null;grid.inert=true;grid.style.opacity=".35";$("err").textContent="";
+  $("number").textContent="#"+pad(id);$("num").value=id;
+  $("info").textContent="有效 Val 序号 "+pad(row.ix)+"　·　代理 "+row.p.map(n=>String(n).padStart(2,"0")).join(" / ");
+  $("pos").textContent=(pos+1)+" / "+members.length;
+  image.onload=()=>{
+    if(idx!==id)return;
+    if(image.width!==1280||image.height!==256){image.onerror();return;}
+    sheet=image;grid.inert=false;grid.style.opacity="1";render();
+  };
+  image.onerror=()=>{$("err").textContent="图像无法解码，请检查文件完整性。";};
+  image.src=uri("s"+id);
+}
+function jump(i){
+  if(!Number.isInteger(i)||i<0||i>=db.total)return false;
+  if(!sample&&Math.floor(i/db.size)!==db.part){location.href=file(Math.floor(i/db.size))+"#"+i;return true;}
+  const group=db.groups[groups[g]].includes(i)?g:groups.findIndex(k=>db.groups[k].includes(i));
+  if(group<0){$("err").textContent="该编号仅在远端完整图册中。";return false;}
+  g=group;if(sample)where.value=String(g);pos=db.groups[groups[g]].indexOf(i);show();return true;
+}
+function move(by){
+  const n=db.groups[groups[g]].length;
+  if(!sample&&(pos+by<0||pos+by>=n)){jump((idx+by+db.total)%db.total);return;}
+  pos=(pos+by+n)%n;show();
+}
+where.onchange=()=>{if(sample){g=Number(where.value);pos=0;show();}else location.href=file(Number(where.value));};
+$("prev").onclick=$("back").onclick=()=>move(-1);
+$("next").onclick=$("forward").onclick=()=>move(1);
+$("scale").onchange=$("labels").onchange=render;
+$("jump").onsubmit=e=>{e.preventDefault();jump(Number($("num").value));};
+function redraw(){
+  draw($("leftCanvas"),Number($("lhs").value));draw($("rightCanvas"),Number($("rhs").value));
+  $("zoomNo").textContent="#"+pad(idx);
+}
+function split(v){
+  $("slider").value=Math.max(0,Math.min(100,v));$("stage").style.setProperty("--split",$("slider").value+"%");
+}
+function openZoom(i){
+  $("lhs").value=String([1,0,1,2,3][i]);$("rhs").value=String(i);split(50);redraw();dlg.showModal();
+}
+$("close").onclick=()=>dlg.close();
+$("swap").onclick=()=>{const a=$("lhs"),b=$("rhs");[a.value,b.value]=[b.value,a.value];redraw();};
+$("lhs").onchange=$("rhs").onchange=redraw;
+$("half").onclick=()=>split(50);$("one").onclick=()=>split(0);$("slider").oninput=e=>split(e.target.value);
+function drag(e){const box=$("stage").getBoundingClientRect();split(100*(e.clientX-box.left)/box.width);}
+$("stage").onpointerdown=e=>{$("stage").setPointerCapture(e.pointerId);drag(e);};
+$("stage").onpointermove=e=>{if($("stage").hasPointerCapture(e.pointerId))drag(e);};
+window.addEventListener("keydown",e=>{
+  if(["INPUT","SELECT"].includes(e.target.tagName))return;
+  if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();move(e.key==="ArrowLeft"?-1:1);}
+});
+if(!location.hash||!jump(Number(location.hash.slice(1))))show();
+</script>
+</body></html>
