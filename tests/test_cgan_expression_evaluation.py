@@ -418,6 +418,36 @@ def test_contour_trial_removes_only_eye_mouth_supervision():
         )
 
 
+def test_deep_discriminator_only_changes_balance_patchgan_depth():
+    models = configs()
+    reference = models.pop("expression_scale")
+    variant = "expression_deep_discriminator"
+    baseline = load_runtime_config(paired.CONFIGS["expression_balance"], "cgan")
+    candidate = load_runtime_config(paired.CONFIGS[variant], "cgan")
+    paired.verify_training_setup({**models, variant: candidate})
+    assert baseline["model"]["discriminator_layers"] == 4
+    assert candidate == {
+        **baseline,
+        "experiment": "M2-Core-1-cGAN-expression-deep-discriminator",
+        "model": {**baseline["model"], "discriminator_layers": 5},
+        "output": {
+            **baseline["output"],
+            "checkpoint_dir": f"checkpoints/anonymizer/cgan_{variant}",
+            "inference_root": f"outputs/anonymized_cgan_{variant}",
+        },
+    }
+    assert "expression_balance_best" in scale.prior_validation_runs("val", variant)
+    assert scale.prior_validation_runs("test", variant) == {}
+    for section, key, value in (
+        ("model", "discriminator_layers", 4), ("losses", "adversarial_weight", 2.0),
+        ("guidance", "eye_mouth_weight", 2.5), ("guidance", "privacy_weight", 16.0),
+        ("losses", "push_mode", "condition_cosine"), ("losses", "au_weight", 8.0),
+    ):
+        changed = {**candidate, section: {**candidate[section], key: value}}
+        with pytest.raises(ValueError, match="discriminator depth ablation"):
+            paired.verify_expression_trial(reference, changed, variant)
+
+
 def test_verify_identity_hinge_reduction():
     metrics = dict(push_upper_bound=.1, push_violation_fraction=.4, push=.13, source_cosine=.2)
     paired.verify_condition_push(metrics)

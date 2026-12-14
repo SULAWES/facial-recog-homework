@@ -63,6 +63,7 @@ CONFIGS = {
     "expression_glint": "configs/anonymizer/cgan_expression_glint.yaml",
     "expression_adversarial": "configs/anonymizer/cgan_expression_adversarial.yaml",
     "expression_contour": "configs/anonymizer/cgan_expression_contour.yaml",
+    "expression_deep_discriminator": "configs/anonymizer/cgan_expression_deep_discriminator.yaml",
 }
 EXPRESSION_VARIANTS = tuple(key for key in CONFIGS if key.startswith("expression_"))
 EXPRESSION_COMPARISONS = {key.replace("_", "-"): key for key in EXPRESSION_VARIANTS}
@@ -116,11 +117,12 @@ def verify_expression_trial(reference, candidate, variant):
     original_gan_weight = variant in {"expression_adversarial", "expression_contour"}
     stronger_glint = original_gan_weight or variant == "expression_glint"
     per_image_push = stronger_glint or variant == "expression_privacy"
+    if per_image_push or variant in {"expression_fidelity", "expression_deep_discriminator"}:
+        expected["model"] = {**reference["model"], "discriminator_layers": 5}
     if per_image_push or variant == "expression_fidelity":
         expected["guidance"] = dict(reference["guidance"])
         if variant != "expression_contour":
             expected["guidance"]["eye_mouth_weight"] = 2.5
-        expected["model"] = {**reference["model"], "discriminator_layers": 5}
         expected["losses"]["adversarial_weight"] = 1.0 if original_gan_weight else 2.0
     if per_image_push:
         expected["losses"].update(push_mode="condition_cosine", push_weight=4.0)
@@ -133,6 +135,7 @@ def verify_expression_trial(reference, candidate, variant):
         "expression_glint": "Glint trial",
         "expression_adversarial": "adversarial weight trial",
         "expression_contour": "eye/mouth loss ablation",
+        "expression_deep_discriminator": "discriminator depth ablation",
     }
     require(candidate == expected, f"Unexpected change in the {trial[variant]}")
 
