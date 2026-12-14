@@ -194,3 +194,17 @@ def test_learning_curves_choose_first_trained_minimum():
     history[3]["train"]["vit"] = float("nan")
     with pytest.raises(ValueError):
         selected(history)
+
+
+def test_replay_exact_single_driver_layout(monkeypatch):
+    from scripts.portrait_val.anon import fusion, motion, render
+
+    frame = torch.randint(0, 256, (256, 256, 3), dtype=torch.uint8)
+    archived = frame.permute(2, 0, 1)[None].float() / 255
+    batch = fusion.pixels(torch.stack([frame]))
+    monkeypatch.setattr(motion.Renderer, "drive", lambda self, x: x)
+    renderer = object.__new__(render.ReplayRenderer)
+    same = renderer.drive(batch)
+    torch.testing.assert_close(same, archived, rtol=0, atol=0, check_stride=True)
+    with pytest.raises(ValueError, match="one driver"):
+        renderer.drive(batch.expand(2, -1, -1, -1))

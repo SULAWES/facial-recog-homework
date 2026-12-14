@@ -30,6 +30,17 @@ from . import bplus, cache, fusion, motion, teachers, train
 ARMS = ("D0", "D")
 
 
+class ReplayRenderer(motion.Renderer):
+    """Match the single-image driver layout used by the archived lp.encode."""
+
+    def drive(self, crops):
+        if crops.shape != (1, 3, 256, 256):
+            raise ValueError("Historical replay requires one driver")
+        # A stacked NHWC batch has a different leading stride even for one row.
+        # Restoring the original unsqueeze avoids a different FP32 convolution path.
+        return super().drive(crops[0].unsqueeze(0))
+
+
 def restore(run):
     root = c.local(c.CKPT / run)
     audit = read(root / "complete.json")
@@ -70,7 +81,8 @@ def binding(batch, r, donor, proxy):
         raise ValueError("Reassigned driver or proxy")
     exp = motion.absolute(batch["exp"], proxy["exp"])
     reference = np.array(draft["expression"], np.float32).reshape(1, 21, 3)
-    np.testing.assert_allclose(exp.cpu().numpy(), reference, rtol=0, atol=2e-6)
+    np.testing.assert_array_equal(batch["exp"].cpu().numpy().ravel(), r["target"])
+    np.testing.assert_array_equal(exp.cpu().numpy(), reference)
     old = load_png(direct.ARCHIVE / CAND / draft["png"], draft["sha256"])
     core = ((batch["alpha"] == 255) & (batch["mix"] == 255))[0].cpu().numpy()
     error = np.abs(donor.astype(float) - old)
@@ -183,7 +195,7 @@ def run(args):
         if list(items) != bplus.SMOKE:
             raise ValueError("Incorrect smoke sample")
         indices = [i for i in range(len(rows)) if i not in items]
-    engine = motion.Renderer()
+    engine = ReplayRenderer()
     teacher = teachers.Teachers()
     parser = FaceParser()
     if motion.frozen_digest((*engine.frozen, teacher)) != audit["frozen"]:
