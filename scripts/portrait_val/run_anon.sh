@@ -34,7 +34,9 @@ if sys.argv[1].endswith(".train"):
     names += ["facial_recog.datasets.anonymizer", "facial_recog.models.anonymizer.au",
               "facial_recog.models.anonymizer.cgan", "scripts.portrait_val.adapter",
               "scripts.portrait_val.anon.cache", "scripts.portrait_val.anon.motion",
-              "scripts.portrait_val.anon.objective", "scripts.portrait_val.anon.teachers"]
+              "scripts.portrait_val.anon.objective", "scripts.portrait_val.anon.teachers",
+              "scripts.portrait_val.anon.pool", "scripts.portrait_val.anon.content",
+              "facial_recog.preprocessing.splits"]
 for name in names:
     p = Path(importlib.import_module(name).__file__).resolve(strict=True)
     print(name, p)

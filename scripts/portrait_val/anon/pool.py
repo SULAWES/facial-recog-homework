@@ -27,7 +27,7 @@ from facial_recog.preprocessing.face_geometry import (
 from ..generate import CACHE
 from ..protocol import check, digest, read, write
 from ..subset384 import CACHE_SHA
-from . import teachers
+from . import content, teachers
 from .fusion import pixels
 
 HOME = Path("../facial-recog-homework").resolve()
@@ -70,7 +70,7 @@ class Sources(Dataset):
 
     def __getitem__(self, i):
         x, box, _, signature = source(self.names[i])
-        return x, box, signature
+        return x, box, signature, *content.fingerprint(Path(CELEBA["root"]) / self.names[i], x)
 
 
 def balanced(y, n):
@@ -84,6 +84,14 @@ def balanced(y, n):
     return np.sort(np.argsort(rank, kind="stable")[:n])
 
 
+def select(y, keep, train, val):
+    """Reserve the first distinct images before enriching training classes."""
+    if min(train, val) < 1 or len(keep) < train + val:
+        raise ValueError("Insufficient distinct images")
+    available = keep[val:]
+    return np.r_[keep[:val], available[balanced(y[available], train)]]
+
+
 @torch.inference_mode()
 def run(exp, train, val, pilot):
     start = time.perf_counter()
@@ -95,27 +103,35 @@ def run(exp, train, val, pilot):
     rng = np.random.default_rng(SEED)
     pool = rng.permutation(usable).tolist()
     if pilot:
-        pool = pool[: train + val]
+        pool = pool[: train + val + 32]
     print("CelebA-HQ Train only", len(usable), "pool", len(pool), "internal", val)
     vit = teachers.vit_teacher()
-    scores, signatures = [], []
+    scores, signatures, canvases, phashes = [], [], [], []
     dl = DataLoader(Sources(pool), batch_size=64, num_workers=6, pin_memory=True)
-    for i, (rgb, box, sha) in enumerate(dl):
+    for i, (rgb, box, sha, canvas, phash) in enumerate(dl):
         out = teachers.logits(vit, pixels(rgb.cuda()), box.cuda())
         scores.append(out.cpu())
         signatures.extend(sha)
+        canvases.extend(canvas)
+        phashes.extend(phash)
         if i % 40 == 0:
             print(i, len(dl), round(time.perf_counter() - start, 2), flush=True)
     prob = torch.cat(scores)
     if not torch.isfinite(prob).all():
         raise ValueError("Nonfinite source scores")
     y = prob.argmax(1).numpy()
-    chosen = np.r_[np.arange(val), balanced(y[val:], train) + val]
+    files = [s[:64] for s in signatures]
+    keep, clusters = content.distinct(files, canvases, phashes)
+    chosen = select(y, keep, train, val)
+    print("Distinct before enrichment", len(keep), "of", len(y), flush=True)
     proxies = rng.integers(0, 64, len(chosen))
     entries = [
         dict(
             path=pool[j],
             signature=signatures[j],
+            canvas=canvases[j],
+            phash=phashes[j],
+            cluster=int(clusters[j]),
             proxy=int(proxies[i]),
             source_class=int(y[j]),
             group="internal" if i < val else "train",
@@ -123,7 +139,17 @@ def run(exp, train, val, pilot):
         for i, j in enumerate(chosen)
     ]
     with (root / "source.npz").open("xb") as f:
-        np.savez_compressed(f, paths=pool, logits=prob.numpy(), chosen=chosen)
+        np.savez_compressed(
+            f,
+            paths=pool,
+            logits=prob.numpy(),
+            chosen=chosen,
+            files=files,
+            canvases=canvases,
+            phashes=phashes,
+            clusters=clusters,
+            keep=keep,
+        )
     result = dict(
         dataset="celebahq",
         split="train",
@@ -132,18 +158,32 @@ def run(exp, train, val, pilot):
         seed=SEED,
         valid_pool=len(usable),
         pool=len(pool),
+        phash_distance=content.DISTANCE,
+        distinct=dict(
+            files=len(set(files)),
+            canvases=len(set(canvases)),
+            phashes=len(set(phashes)),
+            clusters=len(set(clusters)),
+            eligible=len(keep),
+        ),
         counts={
             key: np.bincount(values, minlength=7).tolist()
-            for key, values in (("pool", y), ("internal", y[:val]), ("train", y[chosen[val:]]))
+            for key, values in (
+                ("pool", y),
+                ("distinct", y[keep]),
+                ("internal", y[chosen[:val]]),
+                ("train", y[chosen[val:]]),
+            )
         },
         train=train,
         internal=val,
         pilot=pilot,
         items=entries,
         source_sha=digest(root / "source.npz"),
-        code={str(p): digest(p) for p in (__file__, teachers.__file__)},
+        code={Path(p).name: digest(p) for p in (__file__, teachers.__file__, content.__file__)},
         seconds=time.perf_counter() - start,
     )
+    content.verify(result)
     write(root / "pool.json", result)
     print("locked", result["counts"], result["seconds"], digest(root / "pool.json"))
 

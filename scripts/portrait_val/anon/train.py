@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ..adapter import motion_mask
 from ..protocol import digest, read, write
-from . import cache, fusion, motion, objective, teachers
+from . import cache, content, fusion, motion, objective, pool, teachers
 from .objective import Config
 
 DEFAULT = Path("configs/anonymizer/liveportrait_anon_d.json")
@@ -36,6 +36,8 @@ def contract(cfg):
         objective.__file__,
         fusion.__file__,
         cache.__file__,
+        content.__file__,
+        pool.__file__,
         c.__file__,
         "scripts/portrait_val/run_anon.sh",
     ]
@@ -56,6 +58,12 @@ def load(file):
 
 def data(cfg, smoke):
     root, plan = cache.inputs(cfg.pool)
+    content.verify(plan)
+    if any(
+        plan["code"][Path(file).name] != digest(file)
+        for file in (pool.__file__, content.__file__, teachers.__file__)
+    ):
+        raise ValueError("Pool generation code drift")
     folder = root / cache.FOLDER
     if (plan["train"], plan["internal"], plan["pilot"]) != (cfg.train, cfg.internal, False):
         raise ValueError("Training split or pilot mismatch")
@@ -81,6 +89,7 @@ def data(cfg, smoke):
         if smoke and not all(r["group"] == "train" for r in records):
             raise ValueError("Unexpected validation row in probe")
         block = load(folder / f"{i:05}.pt")
+        content.verify_canvases(block["src"].numpy(), records)
         if block["proxy"].tolist() != [r["proxy"] for r in records]:
             raise ValueError("Partner mismatch")
         if part["n"] != min(cache.CHUNK, n - offset):
