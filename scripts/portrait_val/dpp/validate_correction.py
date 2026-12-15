@@ -72,6 +72,17 @@ def eligible(overall):
     )
 
 
+def eyes_only(params):
+    """Target 35% of clipped eye error. Keep the Hessian for all other regions.
+
+    The linear term alone encodes the requested motion. Non-eye responses now have
+    zero target, so their expected movement is penalized instead of encouraged.
+    """
+    eyes = signals.GROUPS["lids"] + signals.GROUPS["iris"]
+    strength = np.array([0.35 if key in eyes else 0.0 for key in signals.NAMES])
+    return {**params, "mean": params["mean"] * strength}
+
+
 def batch(engine, model, teacher, net, b, scale, cfg, params):
     old, y, delta = fit.step(engine, model, teacher, net, b, scale, cfg)
     measured = targets.local(net, y, b["theta"])
@@ -100,7 +111,7 @@ def stacked(records):
 
 
 @torch.inference_mode()
-def validate(name, source):
+def validate(name, source, eyes=False):
     start = time.perf_counter()
     dest = c.local(c.CKPT / name)
     dest.mkdir(exist_ok=False)
@@ -111,6 +122,8 @@ def validate(name, source):
     arrays = ablate.rows(plan, cfg)
     scale = torch.tensor(plan["au_scale"], device="cuda")
     params = correction.moments(correction.sensitivity()[3], model.local_scale.cpu().numpy())
+    if eyes:
+        params = eyes_only(params)
     engine, teacher, net = motion.Renderer(), teachers.Teachers(), mesh.load().cuda()
     if fit.frozen(engine, teacher, net) != seal["frozen"]:
         raise ValueError("Frozen models changed")
@@ -142,6 +155,7 @@ def validate(name, source):
         np.savez_compressed(f, **params)
     write(dest / "complete.json", dict(
         parent=digest(folder / "complete.json"), probe=correction.SEAL,
+        variant="eyes_035" if eyes else "all",
         code=digest(__file__), rule=digest(correction.__file__), eligible=accepted,
         groups=stats, loo=leave_one_out(), sensitivity=digest(dest / "sensitivity.npz"),
         seconds=time.perf_counter() - start, peak_mib=torch.cuda.max_memory_allocated() / 2**20,
@@ -155,7 +169,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("name", type=c.name)
     parser.add_argument("--source", type=c.name, default="dpp_main")
+    parser.add_argument("--eyes", action="store_true")
     cv2.setNumThreads(1)
     torch.set_num_threads(2)
     args = parser.parse_args()
-    validate(args.name, args.source)
+    validate(args.name, args.source, args.eyes)

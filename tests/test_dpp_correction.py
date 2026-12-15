@@ -47,6 +47,22 @@ def test_only_permitted_motion_coordinates_are_modified():
     assert not delta.count_nonzero()
 
 
+def test_eye_followup_keeps_cost_for_unintended_mouth_motion():
+    j, scale, diff, pos = inputs()
+    j[:, 0, -1] = 1
+    j[:, 2, -2] = 1
+    params = correction.moments(j, scale)
+    eyes = validate_correction.eyes_only(params)
+    np.testing.assert_array_equal(params["second"], eyes["second"])
+    assert eyes["mean"][0, 0] == 0.35
+    assert params["mean"][0, -1] == 1 and eyes["mean"][0, -1] == 0
+    step = correction.adjustment(eyes, diff, np.ones_like(diff), pos)
+    assert 0 < step[0, 0] < 0.35
+    np.testing.assert_equal(step[:, 2], 0)
+    diff[:, :10] = 0
+    np.testing.assert_equal(correction.adjustment(eyes, diff, np.ones_like(diff), pos), 0)
+
+
 def test_internal_entry_requires_reliable_gain_and_bounded_side_effects():
     x = dict(change=dict(mean=0))
     local = dict(before=dict(mean=0.20), after=dict(mean=0.17), change=dict(ci95=[-0.04, -0.01]))
