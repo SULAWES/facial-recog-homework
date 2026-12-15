@@ -163,7 +163,7 @@ def stable(first, second, layer=False):
     return result
 
 
-def predictor(root):
+def predictor(root, *, task=TASK):
     import torch
     from transformers import AutoProcessor, Qwen3VLForConditionalGeneration
 
@@ -177,7 +177,7 @@ def predictor(root):
 
     @torch.inference_mode()
     def inspect(im, layer):
-        content = [{"type": "image"}, {"type": "text", "text": TASK + (LAYER if layer else "")}]
+        content = [{"type": "image"}, {"type": "text", "text": task + (LAYER if layer else "")}]
         prompt = processor.apply_chat_template(
             [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True,
         )

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ANONTOKYO · 双列目检</title>
+<style>
+:root{color-scheme:dark;--ink:#f2f7f6;--soft:#aabdbc;--line:#344745;--mint:#8fe4c2}
+*{box-sizing:border-box}
+body{margin:0;background:#101515;color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+header,main{max-width:1390px;width:94%;margin:auto}
+header,.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header{padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:20px}
+h1,h2,p{margin:0}
+h1{font-size:17px;letter-spacing:.07em}
+h1 b{color:var(--mint)}
+h2{font-size:18px}
+p,small{font-size:13px;color:var(--soft)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,366px);gap:clamp(16px,2.3vw,34px);padding-bottom:48px}
+#board{display:block;width:100%;aspect-ratio:10/7;background:#172021;cursor:zoom-in;border-radius:7px}
+section>p{margin-top:10px}
+nav{display:flex;flex-direction:column;gap:16px}
+fieldset{border:1px solid var(--line);padding:12px;margin:0;border-radius:8px;min-width:0}
+legend{padding:0 5px;font-weight:650}
+.choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+button,label{border:1px solid #405452;background:#1c2828;cursor:pointer;color:var(--ink);font:inherit;font-size:14px;border-radius:6px;text-align:center;min-height:38px;padding:7px 10px}
+.choices button{padding-inline:3px}
+button[aria-pressed=true],button.hot{background:var(--mint);color:#0f2923;border-color:var(--mint);font-weight:650}
+button:disabled{opacity:.32;cursor:default}
+button:enabled:hover,label:hover{border-color:var(--mint)}
+:focus-visible,label:focus-within{outline:2px solid var(--mint);outline-offset:3px}
+label input{width:1px;height:1px;opacity:0;clip-path:inset(100%);position:absolute}
+progress{width:100%;height:7px;display:block;accent-color:var(--mint)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+#score{grid-column:1/-1;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}
+td,th{padding:8px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+dialog{padding:0;background:#0a1010;border:0;max-width:98vw;width:max-content;overflow:auto;cursor:zoom-out}
+dialog::backdrop{background:#040606e6}
+dialog img{display:block;width:max(960px,94vw)}
+#message{min-height:22px;color:var(--mint)}
+.columns{display:none}
+@media(max-width:630px){
+ .columns{display:grid;grid-template-columns:repeat(3,1fr);font-weight:670;text-align:center;color:var(--mint);margin-bottom:4px}}
+@media(max-width:900px){
+ main{display:block}nav{margin-top:14px;gap:12px}
+ header{font-size:12px;margin-bottom:12px;padding:12px 0}h1{font-size:15px}
+ fieldset{padding:9px}.choices{margin-top:8px}#score{margin-top:14px}}
+</style>
+<header><h1>ANONTOKYO <b>／</b> 双列目检</h1><small>受控环境 · 离线答卷</small></header>
+<main>
+<section>
+<div class="columns" aria-hidden="true"><span>原图</span><span>A</span><span>B</span></div>
+<img id="board" tabindex="0" role="button" alt="左侧原图 R，候选 A、B。点击放大">
+<p>左列 R 是原图。A、B 可能相同。下两排放大双眼与嘴部。点击画面放大，再次点击关闭。</p>
+</section>
+<nav aria-label="答题">
+<div class="bar"><h2 id="current"></h2><small id="count"></small></div>
+<progress id="progress" aria-label="已完成题数"></progress>
+<fieldset><legend>1　动作更接近原图</legend>
+<p>比较眼睑、视线、眉形和嘴形。请忽略长相差别。</p><div class="choices" id="motion"></div>
+</fieldset>
+<fieldset><legend>2　画面更自然</legend>
+<p>检查五官重影、眼球、镜片、遮挡、发际线和色差。</p><div class="choices" id="natural"></div>
+</fieldset>
+<div class="bar"><button id="prev">上一题</button><button id="missing">下个未答</button><button id="next" class="hot">下一题</button></div>
+<p>方向键切题。数字键 1 至 4 选择动作，5 至 8 选择自然度。选项按从左到右排列。</p>
+<div class="tools">
+<button id="save">保存进度</button><label>载入进度<input id="restore" type="file" accept=".json"></label>
+<label id="unlock" hidden>载入密钥<input id="decode" type="file" accept=".json"></label>
+</div>
+<p>请在关闭页面前保存进度。答卷只含选择和问卷摘要。全部答完后，可载入随包的 key.json 查看汇总。</p>
+<p id="message" role="status"></p>
+</nav>
+<section id="score" hidden></section>
+</main>
+<dialog id="zoom" aria-label="放大图"><img alt="放大对照，点击关闭"></dialog>
+<script id="trials" type="application/json">@@TRIALS@@</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), jobs=JSON.parse(el('trials').textContent);
+const codes=['A','B','T','U'], titles=['A','B','持平','难判断'], total=jobs.images.length;
+let pos=0, revealed=false, answer=Array.from({length:total},()=>[null,null]);
+const done=a=>a.every(v=>codes.includes(v)), filled=()=>answer.filter(done).length;
+const bar=el('progress');
+bar.max=total;
+function render(){
+  const n=filled();
+  if(el('board').getAttribute('src')!==jobs.images[pos])el('board').src=jobs.images[pos];
+  el('current').textContent='第 '+String(pos+1).padStart(2,'0')+' 题';
+  el('count').textContent='已完成 '+n+' / '+total;
+  el('prev').disabled=pos===0;
+  el('next').disabled=pos===total-1;
+  el('missing').disabled=n===total;
+  el('save').textContent=n===total?'保存答卷':'保存进度';
+  el('unlock').hidden=n!==total||revealed;
+  el('restore').disabled=revealed;
+  bar.value=n;
+  document.querySelectorAll('.choices button').forEach((b,i)=>{
+    b.disabled=revealed;
+    b.setAttribute('aria-pressed',String(answer[pos][Math.floor(i/4)]===codes[i%4]));
+  });
+}
+function move(i){if(i>=0&&i<total){pos=i;el('message').textContent='';render()}}
+function choose(k,j){
+  if(revealed)return;
+  answer[pos][k]=codes[j];
+  el('message').textContent=filled()===total?'全部完成。请先保存答卷。':'';
+  render();
+}
+['motion','natural'].forEach((id,k)=>titles.forEach((title,j)=>{
+  const b=document.createElement('button');b.textContent=title;
+  b.onclick=()=>choose(k,j);el(id).appendChild(b);
+}));
+el('prev').onclick=()=>move(pos-1);
+el('next').onclick=()=>move(pos+1);
+el('missing').onclick=()=>{
+  for(let i=1;i<=total;i++){const k=(i+pos)%total;if(!done(answer[k]))return move(k)}
+};
+const zoom=el('zoom');
+el('board').onclick=()=>{zoom.querySelector('img').src=jobs.images[pos];zoom.showModal()};
+el('board').onkeydown=e=>{
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();el('board').click()}
+};
+zoom.onclick=()=>zoom.close();
+document.addEventListener('keydown',e=>{
+  if(zoom.open||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();move(pos+(e.key==='ArrowRight'?1:-1));
+  }else if(/^[1-8]$/.test(e.key)){
+    const j=Number(e.key)-1;choose(Math.floor(j/4),j%4);
+  }
+});
+el('save').onclick=()=>{
+  const blob=new Blob([JSON.stringify({id:jobs.id,answer})],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='answers-'+filled()+'-'+jobs.id.slice(0,8)+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+function scores(key){
+  const group=new Map();
+  key.forEach(([name,left],i)=>{
+    const label=name==='Equal'?'两侧相同':name==='Original'?'原图':name;
+    if(!group.has(label))group.set(label,[[0,0,0,0],[0,0,0,0]]);
+    answer[i].forEach((v,j)=>{
+      const code=codes.indexOf(v);
+      group.get(label)[j][code<2&&left?1-code:code]++;
+    });
+  });
+  const target=el('score'), table=document.createElement('table');
+  const head=document.createElement('h2');head.textContent='本次个人目检';
+  const row=(cells,tag='td')=>{
+    const r=table.insertRow();
+    for(const x of cells){const td=document.createElement(tag);td.textContent=x;r.append(td)}
+  };
+  row(['比较列','问题','D+ 更好','比较列更好','持平','难判断'],'th');
+  group.forEach((totals,name)=>totals.forEach((v,k)=>row([name,k?'自然度':'动作',...v])));
+  const note=document.createElement('p');
+  note.textContent='原图和两侧相同为校验题。两侧相同时，前两项分别记录 A、B 被偏好的次数。';
+  target.replaceChildren(head,table,note);target.hidden=false;
+  revealed=true;render();target.scrollIntoView({block:'end'});
+}
+async function load(input,key){
+  const file=input.files[0];input.value='';
+  if(!file||revealed)return;
+  try{
+    if(file.size>65000)throw Error();
+    const obj=JSON.parse(await file.text());
+    if(obj.id!==jobs.id||revealed)throw Error();
+    if(key){
+      if(filled()!==total||!Array.isArray(obj.key)||obj.key.length!==total||
+          !obj.key.every(t=>Array.isArray(t)&&t.length===2&&typeof t[0]==='string'&&
+          /^[A-Za-z]{2,18}$/.test(t[0])&&typeof t[1]==='boolean'))throw Error();
+      scores(obj.key);el('message').textContent='已揭晓，答卷只读。';
+    }else{
+      if(!Array.isArray(obj.answer)||obj.answer.length!==total||!obj.answer.every(a=>
+          Array.isArray(a)&&a.length===2&&a.every(x=>x===null||codes.includes(x))))throw Error();
+      if(answer.some(a=>a.some(Boolean))&&!confirm('用已保存的进度替换本页选择？'))return;
+      answer=obj.answer;move(Math.max(0,answer.findIndex(a=>!done(a))));
+      el('message').textContent='已载入 '+filled()+' 道完整回答。';
+    }
+  }catch{el('message').textContent='文件格式或问卷摘要不符，原答卷未改变。'}
+}
+el('restore').onchange=e=>load(e.target,false);
+el('decode').onchange=e=>load(e.target,true);
+render();
+</script>
+</html>
