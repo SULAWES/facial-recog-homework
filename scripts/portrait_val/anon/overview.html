@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>LivePortrait-Anon · 实验总览</title>
+<style>
+:root{color-scheme:dark;--bg:#11181f;--ink:#edf3f7;--sub:#b0c0cd;--line:#34444f;--tint:#19262f;--mint:#86e4cb;--peach:#ffb98f}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);margin:0;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1250px;margin:auto;padding:clamp(14px,3vw,36px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,3vw,36px);letter-spacing:-.04em}h2{font-size:20px}h3{font-size:16px}
+p,small{color:var(--sub);font-size:14px}small{display:block;font-size:12px;font-weight:400}
+header,.intro,footer{display:flex;gap:6px 18px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header small{letter-spacing:.13em}header p{max-width:36em}
+a{color:var(--mint);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+a:hover,:focus-visible{color:var(--ink);outline-color:var(--mint);text-decoration-color:var(--mint)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin:22px 0 8px}
+article{border-top:2px solid var(--line);padding-top:12px}
+article p{margin:3px 0 12px}article div{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+article a:first-child{padding:6px 12px;border-radius:5px;background:var(--tint);font-weight:620;text-decoration:none;border:1px solid var(--line)}
+article a:first-child:hover{border-color:var(--mint)}
+.intro{margin:26px 0 10px}
+.scroll{overflow:auto;overscroll-behavior-inline:contain;margin-bottom:10px}
+table{width:100%;border-spacing:0;white-space:nowrap;text-align:right;border-collapse:separate}
+th,td{border-bottom:1px solid var(--line);padding:8px clamp(8px,1.2vw,15px);font-weight:520}
+thead th{background:var(--tint);color:var(--sub);font-size:14px}
+tbody th{background:var(--bg);font-weight:500}
+th:first-child{position:sticky;left:0;text-align:left;z-index:1}
+tbody tr:hover>*{background:var(--tint)}
+#scores tr:nth-child(2)>*{background:var(--tint)}
+#changes tr:nth-child(5)>*{border-top:2px solid var(--sub)}
+#changes th:not(:first-child){text-align:center}
+.swipe{display:none}
+.pass{color:var(--mint)}.miss{color:var(--peach)}
+.pair{display:flex;align-items:center;gap:16px}
+.pair span{width:114px}
+i{flex:1;position:relative;display:block;min-width:103px;height:23px}
+i:before{content:"";position:absolute;left:50%;width:1px;background:var(--sub);opacity:.55;top:0;bottom:0}
+b,u{position:absolute;top:50%;background:currentColor}
+b{height:2px;margin-top:-1px}u{height:8px;width:8px;transform:translate(-50%,-50%);border-radius:50%}
+footer{padding-top:16px;margin-top:20px;border-top:1px solid var(--line)}
+@media(max-width:860px){nav{grid-template-columns:1fr;gap:12px}article{display:flex;justify-content:space-between;align-items:center;gap:6px 14px;flex-wrap:wrap}article p{margin:0}th,td{padding:7px 10px;font-size:14px}}
+@media screen and (max-width:1000px){.swipe{display:block;font-size:13px;margin-bottom:6px}}
+@media screen and (max-width:620px){#changes th:first-child{min-width:130px;max-width:130px;white-space:normal;text-wrap:balance}#changes th small{line-height:1.35;word-break:keep-all}.pair{gap:8px}.pair span{width:104px}.pair i{min-width:76px}}
+@media print{
+@page{size:A4 portrait;margin:10mm}
+:root{color-scheme:light;--ink:#16202c;--bg:white;--sub:#384e5a;--line:#b0bbc3;--tint:#ebf2f5;--mint:#00634e;--peach:#93401b}
+main{padding:0}body,th,td,thead th,p{font-size:9pt}small{font-size:7pt}h1{font-size:18pt}h2,h3{font-size:11pt}
+nav{display:none}.scroll{overflow:visible}.intro{margin-top:15px}th,td{padding:5px 3px}th:first-child{position:static}
+.pair{gap:5px}.pair span{width:84px}.pair i{min-width:45px;print-color-adjust:exact}
+}
+</style>
+</head>
+<body><main>
+<header>
+<div><small>M2　/　PINS VAL　/　α = 1　/　去重重训</small><h1>LivePortrait-Anon</h1></div>
+<p>在原场景中替换人脸。D+ 用学习残差修正表情，再用独立身份与表情模型从 16 个合成候选中选出一张。泛化判断优先看补集复核。</p>
+</header>
+<nav aria-label="实验图册与指标">
+<article><section><h3>01　历史 384 张</h3><p>从 A、B、C0、C1 到 B+、D 和 D+</p></section>
+<div><a href="sample.html">主图册 →</a><a href="summary.html">十组比较</a><a href="paired.csv" aria-label="十组比较配对 CSV">配对 CSV</a></div></article>
+<article><section><h3>02　同预算对照</h3><p>选“全部方案”查看三个新增对照</p></section>
+<div><a href="crossed/sample.html">扩展图册 →</a><a href="crossed/summary.html">十三组比较</a><a href="crossed/paired.csv" aria-label="十三组比较配对 CSV">配对 CSV</a></div></article>
+<article><section><h3>03　补集 2,220 张</h3><p>同一首位代理开关残差，4 选 1 与 16 选 1</p></section>
+<div><a href="remaining/sample.html">复核图册 →</a><a href="remaining/summary.html">复核详情</a><a href="remaining/paired.csv" aria-label="补集复核配对 CSV">配对 CSV</a></div></article>
+</nav>
+<div class="intro"><h2>D+ 的七项目标</h2><p>点估计与 95% 区间（%）　<span class="pass">达到目标</span>　<span class="miss">未达目标</span></p></div>
+<p class="swipe">左右滑动表格可查看其余列。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="七项目标对照">
+<table id="scores"><thead><tr><th scope="col">样本范围</th>$heads<th scope="col">达标数</th></tr></thead><tbody>$rows</tbody></table>
+</div>
+<p>按未舍入点估计判定。历史子集按分层权重计算，补集与有效 Val 按图等权。两组图片不重叠，身份有重叠。有效 Val 含前两组，原有 12 张缺少几何缓存。未使用 Test。</p>
+<div class="intro"><h2>哪些改动带来差异</h2><p>左侧方案减右侧方案，单位为百分点</p></div>
+<div class="scroll" tabindex="0" role="region" aria-label="七组配对差值与区间">
+<table id="changes"><thead><tr><th scope="col">比较</th><th scope="col">固定 TAR ↓</th><th scope="col">主 ECR ↑</th><th scope="col">五模型均值 ↑</th></tr></thead><tbody>$changes</tbody></table>
+</div>
+<p>点为变化，横线为 95% 配对区间。竖线为零，向右表示数值增加，各图使用相同刻度。<span class="pass">浅绿表示区间全部有利</span>，<span class="miss">橙色表示全部不利</span>。区间按身份重采样 5,000 次，未做多重比较校正。</p>
+<footer><p>表情一致率衡量模型预测的变化。身份验证拒绝仍可能留下可识别的线索。图册仅供授权研究使用。</p><a href="training.png">查看训练曲线 →</a></footer>
+</main></body></html>
