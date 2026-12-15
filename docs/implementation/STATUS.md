@@ -10,6 +10,7 @@
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
+| M2 LivePortrait-Anon | 完成 B+、D、D+ 与剩余 Val 复核 | 强匿名 D+ 在 2,220 张补集的 Top-1 为 3.15%，固定 TAR 17.16%，主 ECR 62.61%，Macro 42.61%。七项基本目标的点估计达标，三个区间跨线。[实验与图册](results/M2_LIVEPORTRAIT_ANON.md) |
 | M2 LivePortrait 引导 GeoAnon | 384 对已封存并评测，停止扩展 | C1 Top-1 3.38%、固定 TAR 12.62% 达标。主 ECR 53.52%、Macro-ECR 31.30% 未达标。同代理下主 ECR 仅增加 0.10 个百分点，救回和丢失各 29 张。[四组结果与视觉检查](results/M2_LIVEPORTRAIT_GUIDED_GEOANON.md) |
 | M2 LivePortrait 直接回贴 | 已完成分层 Pins Val 384 张 | B 加权 Top-1 为 7.77%，通过点估计门槛。固定对齐 TAR 从 5.45% 升至 29.66%，主 ECR 从 58.94% 变为 58.36%。保留整幅 C+ 作为本次对照中匿名性更强的方案。[配对结果与视觉检查](results/M2_PORTRAIT_DIRECT.md) |
 | M2 同预算局部换脸 | 已完成 Pins Val 384 张五组，保留 A | SimSwap 四选一主 ECR 68.98%，Top-1 27.09% 未达标。Mix4 只选中 15 张 S，主 ECR 52.60%，低于 A 的 57.12%。盲评页已生成，未收集人工答卷。[配对结果与诊断](results/M2_PORTRAIT_SWAP.md) |
@@ -249,6 +250,8 @@ outputs/reports/joint/m2_core0_scratch_v1.png
 - 联合评测继续固定使用 scratch v2 的 M1/M3，不在同一组权衡曲线中途更换评测器。
 
 ## 当前限制与后续顺序
+
+LivePortrait-Anon 的强匿名端点已在有效 Val 上复核。补集与历史 384 张共享 102 个身份，不能外推到新身份。补集固定 TAR、主 ECR 和 Macro 的区间均跨过目标线，恐惧、愤怒、侧脸和少数高泄露身份仍有明显问题。保留当前 D+ 作为研究基线，后续优先做独立动作参照、前景遮挡和跨图关联检查。[诊断与建议](results/M2_LIVEPORTRAIT_ANON.md#研究判断和下一步)
 
 外部 M3 协议已在 Pins Val 固定并验收。五套共用 2,604 张、105 个身份和 62,496 张已有 PNG，M1 完整隐私记录逐组相同。下一项优先工作是核实人工标签集的访问与重叠、校准各类判断，并盲评匿名后表情。三套外部模型均接触过 AffectNet；Pins Test 的扩展待决定。[数据与实验方案](reference/M3_EXTERNAL_DATASETS.md)
 

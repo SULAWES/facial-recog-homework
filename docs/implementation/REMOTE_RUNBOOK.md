@@ -846,3 +846,385 @@ for k, label in enumerate(labels):
           sum(x[0] == y[0] == k for x,y in ok))
 PY
 ```
+
+## LivePortrait-Anon
+
+[实验结果与封存位置](results/M2_LIVEPORTRAIT_ANON.md)。入口为 [run_anon.sh](../../scripts/portrait_val/run_anon.sh)，训练用 [liveportrait_anon_d.json](../../configs/anonymizer/liveportrait_anon_d.json)。以下命令展示首次运行顺序。原实验已封存，直接查看即可。复跑时保留已锁定的只读输入，为每个输出使用空的新实验名。若重建数据池，配置的 `pool` 也要改成新名字，训练的 smoke 和 fit 使用同一个 `--config`。可把复跑用的配置副本放在本树的独立忽略目录中，保持正式训练前 Git 干净。独立目录的旧缓存不可混装。
+
+在 `autodl-face-homework-4080s` 的 `codex/geoanon` 树运行。依赖本树的 CelebA-HQ Train 清单、原图和几何，Pins Val 原图和几何，历史 B、C0/C1 本树归档，以及相邻 `facial-recog-homework` 的 384 张四初稿、C+、代理库、运动缓存与旧正式预测。只读复用已锁定的 LivePortrait、BiSeNet、ViT、LibreFace、CASIA、buffalo_s 及历史评测资产。训练和生成进程不加载正式模型。先核查本树导入与读写路径、空间和 GPU 占用。
+
+```bash
+cd /root/autodl-tmp/facial-m2
+set -euo pipefail
+umask 077
+git status -sb
+git rev-parse --show-toplevel HEAD
+git -C ../facial-recog-homework rev-parse refs/heads/main
+git -C ../facial-recog-homework branch --show-current
+source scripts/geoanon/environment.sh
+export PATH="/root/miniconda3/bin:$PATH" PYTHONPATH="$PWD/src:$PWD"
+export HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+run=scripts/portrait_val/run_anon.sh
+report=outputs/reports/val/liveportrait_anon
+logs=outputs/logs/liveportrait_anon
+ckpt=checkpoints/anonymizer/liveportrait_anon
+for base in "$report" "$logs" "$ckpt" data/processed/liveportrait_anon outputs/val/anonymized/liveportrait_anon; do
+  test "$(realpath -m "$base")" = "$PWD/$base"
+done
+df -h .
+nvidia-smi
+python -m ruff check src tests scripts
+python -m pytest -q -o addopts="" tests/test_lp_anon*.py
+python -m pytest -q -o addopts=""
+mkdir -p "$logs"
+```
+
+正式训练池为 `train_clean`，保留 `train_a` 仅作问题复现。先在持久终端中做覆盖检查和缓存。生成入口拒绝覆盖封存文件。缓存按 64 条分片，构建中断后用原命令复核已有分片并继续。已封存时跳过构建。
+
+```bash
+bash "$run" bplus smoke bplus_v2
+# 目检 $report/bplus_v2/inspect_*.jpg 后再运行 rest
+bash "$run" bplus rest bplus_v2
+bash "$run" score bplus_v2
+bash "$run" pool train_clean --train 10240 --val 768
+# 核查去重后的完整清单，确认 768 张内部验证与 10,240 张训练互斥
+python - <<'PY'
+from scripts.portrait_val.anon import contract as c
+c.protect(training=True)
+from scripts.portrait_val.anon import cache, content
+root, plan = cache.inputs("train_clean")
+assert (plan["train"], plan["internal"], plan["pilot"]) == (10240, 768, False)
+content.verify(plan)
+print(root, plan["distinct"], plan["counts"])
+PY
+bash "$run" cache train_clean
+bash "$run" train smoke probe_clean
+```
+
+核对 `$ckpt/probe_clean/smoke.json` 和 `epoch_32.jpg`。正式训练的同一启动脚本在后台检查 Git、输出根目录和 Python 真实导入路径。后台日志独占写入。下例的 `screen` 在当前工作目录启动，`run_anon.sh` 在后台 shell 内重新设置环境。
+
+```bash
+screen -dmS lp_model_clean bash -c '
+  set -euo pipefail
+  umask 077
+  cd /root/autodl-tmp/facial-m2
+  log=outputs/logs/liveportrait_anon/model_clean
+  set -C
+  exec >"$log.log" 2>&1
+  trap '\''echo $? >"$log.exit"'\'' EXIT
+  test -s checkpoints/anonymizer/liveportrait_anon/probe_clean/smoke.json
+  test -s data/processed/liveportrait_anon/train_clean/cache_v2/complete.json
+  test -z "$(git status --porcelain)"
+  bash scripts/portrait_val/run_anon.sh train fit model_clean --probe probe_clean
+'
+tail -n 5 "$logs/model_clean.log"
+# 每完成一轮即可从原子更新的 history.json 生成截至该轮的曲线
+python -m scripts.portrait_val.anon.curves model_clean
+```
+
+如进程异常退出，先检查 screen、退出码、GPU 和 `last.pt`。确认无并发写入且训练未封存后，在上述持久命令中改用新日志、`train resume model_clean --probe probe_clean`。入口核对代码、配置、数据封存、冒烟记录和冻结模型。训练完成需核对退出码 0、`complete.json`、`best.pt`、`last.pt`、`history.json` 和固定样例。推理也会复验。
+
+```bash
+python -m scripts.portrait_val.anon.curves model_clean
+bash "$run" render smoke d_clean --model model_clean --bplus bplus_v2
+# 核查 $report/d_clean/inspect_*.jpg 和关闭残差一致性
+bash "$run" render rest d_clean --model model_clean --bplus bplus_v2
+bash "$run" score d_clean --previous bplus_v2
+```
+
+辅助诊断复测、D+ 与图册用相同工作目录、缓存和 Python 环境。仍用独立 screen 及新日志逐段运行。B+ 诊断可在 B+ 评分后先运行。D+ 只使用九输出的独立 M3+ v1 权重，原归档位于相邻 `facial-recog-homework/checkpoints/fer/m3_plus_v1/best.pt`。转换在单独进程完成，只读该模型。原权重和导出权重均不提交。
+
+```bash
+pkg=scripts.portrait_val.anon
+python -u -m "$pkg.evidence" bplus_v2
+python -u -m "$pkg.auxiliary" smoke bplus_v2
+python -u -m "$pkg.auxiliary" measure bplus_v2
+python -u -m "$pkg.auxiliary" join bplus_v2
+python -u -m "$pkg.evidence" bplus_v2 d_clean
+python -u -m "$pkg.auxiliary" smoke d_clean
+python -u -m "$pkg.auxiliary" measure d_clean
+python -u -m "$pkg.auxiliary" join bplus_v2 d_clean
+
+python -u -m "$pkg.votes" ferplus_v1
+python -u -m "$pkg.plus" smoke dp_clean --model model_clean --votes ferplus_v1
+# 核对 $report/dp_clean/inspect_*.jpg 和 smoke.json 的排序后继续
+python -u -m "$pkg.plus" rest dp_clean --model model_clean --votes ferplus_v1
+bash "$run" score dp_clean --previous bplus_v2 d_clean
+python -u -m "$pkg.evidence" bplus_v2 d_clean dp_clean
+python -u -m "$pkg.auxiliary" smoke dp_clean
+python -u -m "$pkg.auxiliary" measure dp_clean
+python -u -m "$pkg.auxiliary" join bplus_v2 d_clean dp_clean
+python -u -m "$pkg.selection_report" dp_clean
+```
+
+D+ 在逐图目录原子发布。没有完成当前阶段时核对计划与日志，确认没有进程占用，原命令即可检查旧行并续跑。已完成 smoke 后用 rest，封存后禁止重跑生成。评测只从落盘的不可变 PNG 读取，新增方案评分时按时间顺序指定历史运行名，旧评测不重复。不能将生成和正式模型置于同一个 Python 进程。遇到已部分写入的独立评分，保留现场，用新的受控空目录重建该次评分，禁止在旧目录选择性填补预测。
+
+最后再做跨阶段解释和图册。此时才允许根据评分的改变抽取少量典型例子。图册只读各次正式列，不给任何候选重新打分。
+
+```bash
+python -u -m "$pkg.diagnose" bplus_v2 d_clean dp_clean
+python -u -m "$pkg.recount" bplus_v2 d_clean dp_clean
+for trial in bplus_v2 d_clean dp_clean; do
+  python -u -m "$pkg.boundary" "$trial"
+done
+python -u -m "$pkg.gallery" bplus_v2 d_clean dp_clean
+ls -lh "$report/dp_clean/gallery"
+# 确认 GPU 上没有其他负载后独立实测，不将重渲染图用于评测
+test -s "$report/dp_clean/evaluation/completion.json"
+python -u -m "$pkg.latency" dp_clean
+```
+
+`pool` 按历史 512 条校准名单和既有几何筛出合格 Train 文件，先按原始文件、256 画布和 64 位感知哈希簇去重，再留内部验证并对其余数据均衡抽样。缓存和训练不能复用旧 `train_a` 或它的历史权重。训练时重新验证清单和每个缓存张量中的原始画布。
+
+三个阶段各自的 `frozen.json` 是生成封存，`evaluation/completion.json` 是评分封存。每份后续报告都核对上游摘要。取回图册前先核对 `gallery/completion.json`。综合指标的主文件为 `dp_clean/evaluation/results.json`，另有配套 `summary.csv` 和 `paired.csv`。只归档源码、配置、测试与本页指引到 Git。
+
+### 复核数据内容是否跨组重复
+
+在划分和清单锁定后，从单独的只读进程核查。此步骤不调用正式评测器，也不把任何 Pins 图像或统计值传给训练进程。依次列出训练、内部验证、384 张与补集两两之间的最小汉明距离。结果应为 6、8、6、10、8、6，原始文件与画布 SHA-256 均无交集。另列历史 384 张中的身份数，以及来自这些身份的补集图像数。
+
+```bash
+python - <<'PY'
+from scripts.portrait_val.anon import contract as c
+c.protect()
+from itertools import combinations
+from pathlib import Path
+import numpy as np
+from scripts.portrait_val import direct384 as direct
+from scripts.portrait_val.anon import cache, content
+
+root, plan = cache.inputs("train_clean")
+content.verify(plan)
+groups = {k: [(r["signature"][:64], r["canvas"], r["phash"])
+              for r in plan["items"] if r["group"] == k] for k in ("train", "internal")}
+full, indices, _ = direct.inputs()
+dev = set(indices)
+old = {full[i].label for i in dev}
+print("dev identities, overlap rows", len(old),
+      sum(r.label in old for i, r in enumerate(full) if i not in dev))
+groups.update(dev=[], remaining=[])
+for i, row in enumerate(full):
+    rgb, _, _, _, signature = direct.source(row.path)
+    fp = content.fingerprint(Path(direct.PINS["root"]) / row.path, np.asarray(rgb))
+    groups["dev" if i in dev else "remaining"].append((signature[:64], *fp))
+assert [len(x) for x in groups.values()] == [10240, 768, 384, 2220]
+def hashes(rows):
+    return np.array([int(r[2], 16) for r in rows], dtype=np.uint64)
+for a, b in combinations(groups, 2):
+    left, right = groups[a], groups[b]
+    for k in (0, 1):
+        assert {r[k] for r in left}.isdisjoint({r[k] for r in right})
+    x, y = hashes(left), hashes(right)
+    distance = min(np.bitwise_count(x[j:j+128, None] ^ y).min() for j in range(0, len(x), 128))
+    print(a, b, "min Hamming", distance)
+    assert distance > content.DISTANCE
+PY
+```
+
+### 原 384 张上的最终残差对照
+
+在 `dp_clean` 已封存的基础上运行。[交叉对照](../../scripts/portrait_val/anon/crossed.py)只适用于原 384 张，不能指向补集。计划锁定相同的 16 个代理、批大小、权重摘要和独立评分规则。两种渲染各自按相同的规则选择一次，再各交付另一种选择下的成品。额外三列与上文历史十列完全隔离。预检完成后检查 `inspect_*.jpg`。若生成中断，保持原计划和目录，用相同阶段重新校验每行后补齐。生成、数据复查、正式评分均分进程运行。
+
+```bash
+pkg=scripts.portrait_val.anon
+python -u -m "$pkg.crossed" plan cross_clean --prior dp_clean
+python -u -m "$pkg.crossed" smoke cross_clean --prior dp_clean
+# 预检通过后补齐，不改动原 D+ 成品
+python -u -m "$pkg.crossed" rest cross_clean --prior dp_clean
+python -u -m "$pkg.crossed" audit cross_clean --prior dp_clean
+bash "$run" score cross_clean --previous bplus_v2 d_clean dp_clean
+(
+  export CUDA_VISIBLE_DEVICES=""
+  runs=(bplus_v2 d_clean dp_clean cross_clean)
+  python -u -m "$pkg.evidence" "${runs[@]}"
+  python -u -m "$pkg.recount" "${runs[@]}"
+  python -u -m "$pkg.crossed_report" report "${runs[@]}"
+  python -u -m "$pkg.crossed_report" gallery "${runs[@]}"
+)
+```
+
+`cross_clean` 是独立目录。`trace.json` 复用原单行存储格式，里面的 `Dplus` 表示这次关闭残差后独立挑中的槽位。正式列名以 `selection.json` 和 `evaluation/results.json` 为准。其中 `ZeroRank` 为本次新挑的冻结成品，`ZeroGiven` 为按原 D+ 槽位读取的冻结成品，`AdaptGiven` 反过来从原 D+ 的 16 张候选中按本次槽位读取。四组的三列新增结果、两种顺序的差值和交互项分别见 `evaluation/`、`contrasts.json`。扩展图册选“全部方案”可看所有列。
+
+### 复查去重重训引起的逐图变化
+
+仅供按历史档案核验敏感性。在 `dp_clean` 已完成评分后运行，不将首次训练或比较结果用于选模。读取归档 PNG 哈希与已有预测，确认 A 到 D0 的输出一致，并统计两轮主模型保持与固定身份验证状态的变化。
+
+```bash
+python - <<'PY'
+import numpy as np
+from scripts.portrait_val.anon.contract import BASE
+from scripts.portrait_val.protocol import check, digest, read
+
+def archive(key):
+    root = BASE / key
+    ev = root / "evaluation"
+    lock = read(ev / "completion.json")
+    check(root / "frozen.json", lock["frozen"])
+    check(root / "selection.json", read(root / "frozen.json")["selection.json"])
+    for name in ("results.json", "predictions.npz"):
+        check(ev / name, lock["sha256"][name])
+    with np.load(ev / "predictions.npz") as d:
+        x = dict(d)
+    rows = read(root / "selection.json")["items"]
+    np.testing.assert_array_equal(x["paths"], [r["input"] for r in rows])
+    x["slot"] = np.array([r["choice"]["slot"] for r in rows])
+    x["tau"] = read(ev / "results.json")["threshold"]
+    print(key, digest(ev / "completion.json"))
+    return x
+
+old, now = archive("dp_v3"), archive("dp_clean")
+for field in ("paths", "labels", "weights", "columns", "original_classes", "tau"):
+    np.testing.assert_array_equal(old[field], now[field])
+np.testing.assert_array_equal(old["png_sha256"][:, :7], now["png_sha256"][:, :7])
+print("Same winning proxy", (now["slot"] == old["slot"]).sum())
+for j, key in enumerate(now["columns"]):
+    def events(x):
+        return (x["pred_cls"][:, j, 0] == x["original_classes"][:, 0],
+                x["cosine"][:, j] >= x["tau"])
+    print(key, "ECR/TAR event changes",
+          [int((a != b).sum()) for a, b in zip(events(old), events(now))])
+PY
+```
+
+### 用锁定的 D+ 复核其余 Val
+
+保留 384 张全部封存文件。代码、checkpoint、代理库、候选预算、排序权重及辅助模型都要与 `dp_clean` 所记的版本相同。`--prior` 绑定该次生成和评测。以下命令复用上面的环境变量，分阶段在各自的持久终端执行。
+
+```bash
+python -u -m "$pkg.plus" smoke val_clean --model model_clean --votes ferplus_v1 --prior dp_clean
+# 检查前六张及两组首槽对照，不据此调整参数
+# 先锁定额外的四候选对照，仅使用相同候选的前四份 PNG
+python -u -m "$pkg.four" plan four_clean --source val_clean
+python -u -m "$pkg.plus" rest val_clean --model model_clean --votes ferplus_v1 --prior dp_clean
+test -s "$report/val_clean/frozen.json"
+python -u -m "$pkg.four" seal four_clean --source val_clean
+```
+
+本轮在补集正式评分前锁定 [384 张等预算对照](#原-384-张上的最终残差对照)和[配对目检](#隐藏方案名的配对目检)的随机分配。要复现目检顺序，请在此处先执行下文的 `prepare`，只保留分配摘要。下面的评分与复核命令会把指标打印到标准输出，应先在独立 screen 中重定向日志。目检人只看进度和退出码，在 `record` 封存前不看汇总表、图册或未打乱的样例。每个阶段使用单独日志，发生错误时保留已有产物。
+
+```bash
+assets=/root/autodl-tmp/m3_external_assets
+PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" \
+    python -u -m "$pkg.holdout" val_clean --prior dp_clean --four four_clean
+python -u -m "$pkg.selection_report" val_clean
+# 单独读取封存成品，复测训练教师。之后的合并、复算和制图都在 CPU 执行
+python -u -m "$pkg.replicate" measure val_clean --prior dp_clean --four four_clean
+(
+  export CUDA_VISIBLE_DEVICES=""
+  python -u -m "$pkg.replicate" report val_clean --prior dp_clean --four four_clean
+  python -u -m "$pkg.census_check" val_clean --prior dp_clean
+  python -u -m "$pkg.boundary" val_clean --four four_clean
+  python -u -m "$pkg.validation" val_clean --prior dp_clean --four four_clean
+)
+```
+
+`val_clean/evaluation/results.json` 只含剩余 2,220 张。合并原有 384 张后移除设计权重，确认路径无重复并恢复历史完整顺序，另存为 `census.json`。两者均不计入原本没有几何缓存的 Val 图像。复核只访问 Val 和历史原图参考，不访问 Test。
+
+`four plan` 和 `four seal` 都必须在补集正式评分前完成。补集评分会检查同一配方、所有候选的字节摘要、发布列、原图固定几何、掩码外像素、阈值、图库及旧列区间。对重复的成品也逐列正常评分并记录预测一致性。图册入口为 `val_clean/gallery/index.html`，完整查看须一起保留所有分卷。样本和汇总页可独立复制为同一文件夹的 `sample.html` 与 `summary.html`。
+
+### 隐藏方案名的配对目检
+
+[目检工具](../../scripts/portrait_val/anon/review.py)只读取经过校验的补集样本 HTML 和图册清单，不执行页面、不解析逐图预测、不调用模型。每张原图使用两次，至少间隔 16 题。每个比较两种左右顺序各 16 次。对题号 01 至 64 分别记录哪边更接近原图的眉眼与嘴形动作，以及哪边的接缝、遮挡、明暗或面部结构伪影更少。两列都用 L、R、T（无明确差别）、U（无法判断）。原图在最左侧，L 与 R 是中、右两列。不得根据主模型的分数、是否同图或出图好坏删题。
+
+独立复查时在出结果前执行 `prepare`，单独保留它打印的分配摘要。用新目录保存密钥、图片和记录。不要向判断者展示密钥、控制台指标、未打乱的样本或页面标签。在补集图册通过验收后执行 `display`，只按顺序看 16 张 `panel_*.png`。对两个维度各录入一个 64 字符串，不能跳题。先运行 `record` 固定答案和问卷摘要，再运行 `reveal` 计数。相同 RGB 的题也保留，另列作为一致性检查。
+
+```bash
+pkg=scripts.portrait_val.anon
+review="$report/review_fresh"
+key=$(python -m "$pkg.review" prepare "$review")
+echo "$key"
+album="$report/val_clean/gallery"
+pages=$(python -m "$pkg.review" display "$review" "$key" "$album/sample.html" "$album/completion.json")
+# 看完所有题后按 01 至 64 的顺序录入
+read -r expression
+read -r seams
+ballot=$(python -m "$pkg.review" record "$review" "$pages" "$expression" "$seams")
+echo "$ballot"
+python -m "$pkg.review" reveal "$review" "$key" "$ballot"
+```
+
+本轮是一次 AI 辅助目检。出图期间的 `review_gate.log` 已记录分配摘要与规则。目检完成后在算力机同一份样本上复算，记录位于 `$report/review_clean/`，其中 `key.json` 用于查分配，`answers.json` 保存两列原始选择，`result.json` 保存计数。精确重放时在又一个新目录执行 `prepare` 并指定 `--seed` 为已揭晓的 `key.json` 中的 `seed`，按原选择记录复算，不作为新一轮目检。字体与 PNG 库版本可能影响整页字节，比较时还要核对分配、样本摘要、答案串和分组计数。
+
+### 按原图五点复查大侧脸
+
+这是看到三张漏检原图之后的描述性分析。在算力机独立树沿用本节环境，读取本轮已封存的补集，保持原顺序和全部四列，不再加载模型。眼轴取第二个眼点减第一个眼点，第三点为鼻尖。以原图横向偏移最大的十分之一为一组，不搜索切点。比例和差值均乘以 100。`residual` 表示 First 减 First0，`selection` 表示 D+ 减 First。仅打印汇总。
+
+```bash
+python - <<'PY'
+from pathlib import Path
+import numpy as np
+from scripts.portrait_val.protocol import read, check
+from scripts.portrait_val.motion_metrics import Paired, estimate
+
+root = Path("outputs/reports/val/liveportrait_anon/val_clean")
+ev = root / "evaluation"
+check(ev / "completion.json", "dcecd9561d84474c7198d2b0ba9349c06bb89950f0f0882d4d396240f1f676f2")
+seal = read(ev / "completion.json")
+check(root / "frozen.json", seal["frozen"])
+check(root / "selection.json", read(root / "frozen.json")["selection.json"])
+rows = read(root / "selection.json")["items"]
+for k, sha in seal["sha256"].items():
+    check(ev / k, sha)
+p = np.array([r["five"] for r in rows], dtype=float)
+assert p.shape == (2220, 5, 2) and np.isfinite(p).all()
+axis = p[:, 1] - p[:, 0]
+offset = p[:, 2] - p[:, :2].mean(1)
+score = abs((axis * offset).sum(1)) / (axis ** 2).sum(1)
+order = np.argsort(-score, kind="stable")
+upper = np.zeros(len(p), dtype=bool)
+upper[order[:222]] = True
+assert np.isfinite(score).all() and score[upper].min() > score[~upper].max()
+print("bounds", score[upper].min(), score[~upper].max())
+with np.load(ev / "predictions.npz") as z:
+    np.testing.assert_array_equal(z["columns"], ["First0", "First", "Four", "Dplus"])
+    np.testing.assert_array_equal(z["paths"], [r["input"] for r in rows])
+    np.testing.assert_array_equal(z["full_index"], [r["full_index"] for r in rows])
+    np.testing.assert_array_equal(z["weights"], np.ones(len(p)))
+    labels, hit = z["labels"], z["top1_hit"].astype(bool)
+    accept = z["cosine"] >= z["threshold"]
+    same = z["pred_cls"] == z["original_classes"][:, None, :]
+    main = same[:, :, 0]
+    detected = np.zeros_like(hit)
+    for j, arm in enumerate(z["columns"]):
+        detected[read(ev / arm / "redetection.json")["indices"], j] = True
+boot = Paired(labels, np.ones(len(p)))
+for mask in (upper, ~upper):
+    print(int(mask.sum()), len(np.unique(labels[mask])), "missed", (~detected[mask]).sum(0))
+for name, a in dict(tar=accept, top1=hit, ecr=main, five=same.mean(2),
+                    joint=main & ~accept & ~hit).items():
+    high, rest = [[boot.ratio(col, g) for col in a.T] for g in (upper, ~upper)]
+    print(name, "counts", a[upper].sum(0), a[~upper].sum(0))
+    for key, x in [("high", high[3]), ("rest", rest[3]), ("difference", high[3] - rest[3]),
+                   ("residual_high", high[1] - high[0]), ("residual_rest", rest[1] - rest[0]),
+                   ("selection_high", high[3] - high[1]), ("selection_rest", rest[3] - rest[1])]:
+        print(name, key, estimate(100 * x))
+PY
+```
+
+### 汇集图册和精简指标
+
+本轮已在算力机的 `outputs/reports/val/liveportrait_anon/export_clean/` 生成可单独取回的目录。包含 3 个样本图册、3 个配对汇总页、训练曲线和少量用于复算的汇总文件。入口为 `index.html`。目录没有逐图预测矩阵、权重、原始数据或完整图册。含人脸的 HTML 仅供授权研究查看，不能加入 Git。
+
+[汇集脚本](../../scripts/portrait_val/anon/overview.py)只使用 Python 标准库，逐项核对样本、指标、训练记录和上游封存的关系。下面的算力机命令适用于所有检查完成后**另建一份**导出。脚本读取固定的去重重训目录，遇到同名目的目录会停止。若写到一半中断，不使用未完成目录，换新名称重新汇集。
+
+```bash
+umask 077
+python -m scripts.portrait_val.anon.overview --collect export_replay
+(cd outputs/reports/val/liveportrait_anon/export_replay && sha256sum -c SHA256SUMS)
+```
+
+在本地工作树根目录可以用以下命令将本轮已完成的目录重新复制到另一处。先比较算力机与本地的 `SHA256SUMS` 文件摘要，再校验其中的 48 项。以 `clean/` 为准，父目录中有未通过去重检查的首次训练档案。
+
+```bash
+set -e
+umask 077
+src=/root/autodl-tmp/facial-m2/outputs/reports/val/liveportrait_anon/export_clean
+dest=outputs/reports/val/liveportrait_anon/clean_copy
+test ! -e "$dest"
+mkdir -p "$dest"
+rsync -rtiv --chmod=F600,D700 "autodl-face-homework-4080s:$src/" "$dest/"
+ref=$(ssh autodl-face-homework-4080s "sha256sum '$src/SHA256SUMS'" | cut -d' ' -f1)
+test "$ref" = "$(sha256sum "$dest/SHA256SUMS" | cut -d' ' -f1)"
+(cd "$dest" && sha256sum -c SHA256SUMS)
+```
+
+在本地离线打开 `$dest/index.html` 即可。单独复制样本时将每套的 `sample.html` 与同目录的 `summary.html` 放在一起。若已有不含总览页的 47 份精简导出，可以执行 `python -m scripts.portrait_val.anon.overview --local 目录名` 核对输入并生成一个新入口。完整图册仍在算力机各自的 `gallery/` 内，补集还需保留全部 12 卷。
