@@ -9,6 +9,7 @@
 | 工作项 | 状态 | 当前结论 |
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
+| M2 HyperSwap E0 | 同代理 52 张已封存，人评待评 | [随机 32 张](results/M2_HYPERSWAP_E0.md)中 D+ 与 E0 主 ECR 同为 14/32，固定验证通过由 5 张增至 13 张，三项成功由 11 张降至 6 张。另 20 张只作诊断。未扩大到 384 张。 |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
 | M2 LivePortrait-Anon | 完成 B+、D、D+ 与剩余 Val 复核 | 强匿名 D+ 在 2,220 张补集的 Top-1 为 3.15%，固定 TAR 17.16%，主 ECR 62.61%，Macro 42.61%。七项基本目标的点估计达标，三个区间跨线。[实验与图册](results/M2_LIVEPORTRAIT_ANON.md) |
 | M2 LivePortrait 引导 GeoAnon | 384 对已封存并评测，停止扩展 | C1 Top-1 3.38%、固定 TAR 12.62% 达标。主 ECR 53.52%、Macro-ECR 31.30% 未达标。同代理下主 ECR 仅增加 0.10 个百分点，救回和丢失各 29 张。[四组结果与视觉检查](results/M2_LIVEPORTRAIT_GUIDED_GEOANON.md) |

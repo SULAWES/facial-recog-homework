@@ -1228,3 +1228,82 @@ test "$ref" = "$(sha256sum "$dest/SHA256SUMS" | cut -d' ' -f1)"
 ```
 
 在本地离线打开 `$dest/index.html` 即可。单独复制样本时将每套的 `sample.html` 与同目录的 `summary.html` 放在一起。若已有不含总览页的 47 份精简导出，可以执行 `python -m scripts.portrait_val.anon.overview --local 目录名` 核对输入并生成一个新入口。完整图册仍在算力机各自的 `gallery/` 内，补集还需保留全部 12 卷。
+
+## HyperSwap E0
+
+[同代理小样结果](results/M2_HYPERSWAP_E0.md) · 仅历史开发集 32 + 20 张 · `codex/geoanon`
+
+已完成的运行名是 `paired52`。`fixed52` 保留首次进程的计划、代理裁剪与编码、25 次原始推理及中断日志。两个目录都要保留。历史 `liveportrait_anon/dp_clean` 只读，禁止用补集里的同号文件替换。当前没有运行中的 E0 作业。
+
+### 核查现有成品
+
+在 `autodl-face-homework-4080s` 的独立树执行。下列命令不启动任何换脸或评分。
+
+```bash
+cd /root/autodl-tmp/facial-m2
+set -eo pipefail
+umask 077
+test "$(git branch --show-current)" = codex/geoanon
+source scripts/geoanon/environment.sh
+export PATH=/root/miniconda3/bin:$PATH PYTHONPATH=$PWD/src:$PWD
+export HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+pkg=scripts.portrait_val.e0
+base=outputs/reports/val/hyperswap_e0
+run=$base/paired52
+out=outputs/val/anonymized/hyperswap_e0/paired52
+logs=outputs/logs/hyperswap_e0
+weights=checkpoints/anonymizer/hyperswap_e0
+sha256sum "$weights"/*.onnx "$run"/frozen.json "$run"/evaluation/completion.json
+python - <<'PY'
+from scripts.portrait_val.anon import contract
+contract.protect()
+from scripts.portrait_val.e0 import files
+from scripts.portrait_val.e0.verify import FROZEN
+from scripts.portrait_val.protocol import check
+root, _ = files.folders("paired52")
+check(root / "frozen.json", FROZEN)
+plan, results, refs = files.verified("paired52")
+print(len(refs), len(plan["partners"]), sum(x["calls"] for x in results))
+PY
+python -m "$pkg.viewer" "$run/inspection" 1b3eaed76896aa093c93a84c56e55e485c94a3cc423a318505d569e0fbd9b510
+```
+
+核查读到 52 个原图、33 个代理和 52 次换脸。`$out/047` 等三位序号目录保存 PNG 与原生张量。`$run/plan.json` 绑定生成代码、权重、环境、每张源图与代理，`$run/selection.json` 记录每次实际尝试的指纹。`$run/input_audit.json` 给出归属复核及眼部细节。`$run/evaluation` 中的身份特征和 `$base/fixed52` 中的旧输入回读只供受控核查。不要公开传输这些文件。
+
+### 本次执行顺序
+
+环境沿用上面的设置。无需安装 FaceFusion。两个 ONNX 文件按[配置](../../configs/anonymizer/hyperswap_e0.json)中的固定修订下载，在本机、传输后和载入前核对 SHA-256。`model.py` 在导入仓库 NumPy 和 OpenCV 后，追加现有 `/root/autodl-tmp/geoanon/diagnostic_assets/crop_env/lib/python3.12/site-packages` 读取 ONNX 1.17.0 与 ORT 1.20.1。外部表情模型路径只对读图评分进程生效。
+
+每步用独立 screen 会话，退出码写入同名 `.exit`。下表中的命令记录本次实验，已有产物无需重跑。首批故障处理绑定当时的 Git 对象、计划摘要、输出清单与中断点，不能拿其他样本套用。
+
+| 日志 `$logs/*.log` | 实际阶段 |
+| --- | --- |
+| `prepare` | `python -u -m "$pkg.generate" prepare fixed52`。锁定原始图册、输入和代理 |
+| `render` | 版本 `9cf8c95` 的 `render fixed52`。25 份网络输出已落盘后中断，输入回读问题保留在此 |
+| `adopt` | `python -u -m "$pkg.generate" adopt paired52`。版本 `2ebc31e` 验证旧调用与尝试日志，只导入已存的三项网络输出 |
+| `continue52` | `python -u -m "$pkg.generate" render paired52`。首批仅做回贴，其余 27 张各换脸一次 |
+| `seal` | `python -u -m "$pkg.generate" seal paired52`。重新检查每次调用和落盘结果，复算回贴并封存 |
+| `blind` | `python -u -m "$pkg.blind" make paired52`。左右平衡的 52 题页面。AI 答卷锁定和解码后才查看正式分数 |
+| `measure`、`measure64` | `PYTHONPATH="$PYTHONPATH:/root/autodl-tmp/m3_external_assets/vendor_v2:/root/autodl-tmp/m3_external_assets/timm0916" python -u -m "$pkg.score" paired52`。前次末批浮点校验中止，第二次复核 M1 满批路径后归档 |
+| `report` | `python -u -m "$pkg.report" paired52`。使用已保存的预测，按历史随机 32 和诊断 20 分组 |
+| `export` | `python -u -m "$pkg.export" paired52`。从封存文件生成逐图复查包，引用已锁定的 AI 答卷 |
+| `input_audit` | `python -u -m "$pkg.audit" paired52`。单独复验 33 张代理编码、目标原图归属与眼部权重，不调用换脸模型 |
+| `test` | `python -m ruff check src tests scripts`、`python -m pytest -q -o addopts='' tests/test_lp_e0*.py` 与全库 pytest |
+
+修正后的普通生成流程按 `prepare → render → seal` 处理全新运行名。`render` 只复用完整的 `forward.npz`，有尝试标记但无完整输出就记失败。封存后拒绝生成。`adopt` 只用于上述唯一一次历史接续。该入口没有 384 张或 Test 模式。
+
+### 离线复核和待评答卷
+
+本地目录已就绪。核验程序只使用 Python、Pillow 和 NumPy，逐项验证新导出、历史图块、原生掩码与混合、盲看图条、图库排序、逐图事件和按身份重采样的区间。`checks/` 保存复核摘要、两个分组 CSV 和眼镜失败对照图。遇到同名不同内容文件会停止。
+
+```bash
+cd /home/sulawesi/facial-m2
+umask 077
+run=outputs/reports/val/hyperswap_e0/paired52
+python -m scripts.portrait_val.e0.verify "$run" outputs/reports/val/liveportrait_anon/clean
+python -m scripts.portrait_val.e0.viewer "$run/inspection" 1b3eaed76896aa093c93a84c56e55e485c94a3cc423a318505d569e0fbd9b510
+```
+
+参加人评时只看 `outputs/reports/val/paired_review_52/blind.html`。选择左图、右图、平手或难判断，分别记录画面自然度与动作保真度。可导出草稿后重新导入。只接受完整的同图册答卷，前端只写本机存储。AI、人工两种答卷不能互换。历史答卷 `ballots/model01.json` 的 `kind` 为 `ai`。当前没有人工答卷。
+
+收到人工完整答卷后，可在本地执行 `python -m scripts.portrait_val.e0.blind lock outputs/reports/val/paired_review_52 "$run/ballots/human01.json" human /path/to/completed.json`。保存输出的答卷 SHA-256。仅在被授权后将锁定的答卷放到算力机相同相对位置，再在算力机运行 `python -m "$pkg.blind" reveal paired52 "$sha" human01 human "$run/ballots/human01.json"`。`$sha` 为前一步打印的摘要。程序在核对完整性之后才读取远端解码表，写入 `reviews/human/human01/`。使用不同的记录名区分多人答卷，解码表不进入评阅页面。
