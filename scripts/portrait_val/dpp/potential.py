@@ -142,6 +142,65 @@ def missed_actions(y, matched, safe, error, proposals, selected):
             for key, part in groups.items()}
 
 
+def contrast(event, valid, costs, groups, boot):
+    """For each image, compare all success-failure pairs. The image is the replicate."""
+    if (event.shape != valid.shape or event.dtype != bool or valid.dtype != bool
+            or event.ndim != 2 or any(v.shape != valid.shape for v in costs.values())
+            or not all(np.isfinite(v[valid]).all() for v in costs.values())):
+        raise ValueError("Unaligned success/cost arrays")
+    cross = (event & valid)[:, :, None] & (valid & ~event)[:, None, :]
+    totals = cross.sum((1, 2))
+    values = {}
+    for field, cost in costs.items():
+        # A strictly lower cost on the successful candidate is one concordant pair.
+        first, other = cost[:, :, None], cost[:, None, :]
+        wins = (cross & (first < other)).sum((1, 2))
+        ties = (cross & (first == other)).sum((1, 2))
+        values[field] = (wins + 0.5 * ties) / totals.clip(1)
+    result = {}
+    for name, group in groups.items():
+        selected = group & (totals > 0)
+        metrics = {k: boot.ratio(v, selected) for k, v in values.items()}
+        result[name] = dict(
+            images=int(selected.sum()), pairs=int(totals[selected].sum()),
+            rates={k: estimate(v) for k, v in metrics.items()},
+        )
+    return result
+
+
+def discrimination(labels, y, valid, match, safe, proposals):
+    """Post-hoc signal checks only. No cross-image score fitting or candidate answers."""
+    if not np.array_equal(valid, [[bool(t) for t in row] for row in proposals]):
+        raise ValueError("Inconsistent proposal support")
+
+    def field(section, key):
+        return np.array([[t[section][key] if t else 0 for t in row] for row in proposals])
+
+    conflict = field("local", "g")
+    np.testing.assert_array_equal(np.broadcast_to(conflict[:, :1], valid.shape)[valid],
+                                  conflict[valid])
+    g = conflict[:, 0]
+    hard = np.isin(y, [CLASSES.index(k) for k in ("angry", "disgust", "fear", "surprise")])
+    groups = dict(all=np.ones(len(y), bool), hard=hard, low=g < 0.10, high=g >= 0.45)
+    boot = Paired(labels, np.ones(len(y)))
+    risk, error = field("scores", "risk"), field("scores", "expression")
+    old, current = field("scores", "Legacy"), field("scores", "Balanced")
+    privacy = dict(
+        risk=risk, old_risk=field("cost", "privacy"), glint=field("local", "glint_z"),
+        Legacy=old, Balanced=current,
+    )
+    semantic = dict(
+        expression=error, vit=field("independent", "vit_js"), plus=field("independent", "vote_js"),
+        au=field("independent", "au"), local=field("local", "error"), Legacy=old, Balanced=current,
+    )
+    joint = dict(Legacy=old, Balanced=current, risk=risk, expression=error)
+    return dict(
+        privacy=contrast(safe, valid, privacy, groups, boot),
+        ecr=contrast(match, valid, semantic, groups, boot),
+        joint=contrast(match & safe, valid, joint, groups, boot),
+    )
+
+
 @torch.inference_mode()
 def main(name, run):
     start = time.perf_counter()
@@ -178,11 +237,15 @@ def main(name, run):
             data["cosine"][:, section], data["top1_hit"][:, section],
             valid[:, section], selected, first.get(key),
         )
+        safe = (data["cosine"][:, section] < TAU) & ~data["top1_hit"][:, section]
+        slots = [row["candidates"][section] for row in inputs]
+        result["discrimination"] = discrimination(
+            labels, y[:, 0], valid[:, section], match[:, section, 0], safe, slots,
+        )
         result["opportunities"] = missed_actions(
-            y[:, 0], match[:, section, 0],
-            (data["cosine"][:, section] < TAU) & ~data["top1_hit"][:, section],
+            y[:, 0], match[:, section, 0], safe,
             np.abs(data["au"][:, section] - panel["original_au"][:, None]).mean(-1),
-            [row["candidates"][section] for row in inputs], selected,
+            slots, selected,
         )
         for name_, counts in result["classes"].items():
             if result["opportunities"][name_]["available"] != counts["lost_class_with_safe_option"]:

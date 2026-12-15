@@ -68,3 +68,44 @@ def test_matching_motion_and_identity_must_come_from_one_actual_slot():
     )
     assert vals["angry"]["both"] == 0
     assert vals["surprise"]["available"] == 0
+
+
+def test_contrast_weights_images_not_numbers_of_candidate_pairs():
+    yes = np.array([[1, 1, 0, 0], [1, 0, 0, 0], [1, 1, 1, 1]], bool)
+    valid = np.ones_like(yes)
+    valid[1, 2:] = False
+    cost = np.array([[0, 0, 1, 1], [1, 0, np.nan, np.nan], [9] * 4])
+    groups = dict(all=np.ones(3, bool), last=np.arange(3) == 2)
+    data = dict(cost=cost, constant=np.ones_like(cost))
+    boot = potential.Paired(np.arange(3), np.ones(3))
+    results = potential.contrast(yes, valid, data, groups, boot)
+    assert results["all"]["pairs"] == 5 and results["all"]["images"] == 2
+    for v in results["all"]["rates"].values():
+        assert v["mean"] == 0.5
+    assert results["last"]["rates"]["cost"]["mean"] is None
+    cost[0, 0] = np.nan
+    with pytest.raises(ValueError, match="Unaligned"):
+        potential.contrast(yes, valid, data, groups, boot)
+
+
+def test_no_per_slot_answers_or_unattempted_scores_in_concordance():
+    def make(value):
+        return dict(
+            local=dict(g=0.65, error=value, glint_z=value),
+            independent=dict(vit_js=value, vote_js=value, au=value),
+            scores=dict(risk=value, expression=value, Balanced=value, Legacy=value),
+            cost=dict(privacy=value),
+        )
+
+    slots = [[make(1), make(0), {}, {}]]
+    valid = np.array([[1, 1, 0, 0]], bool)
+    status = np.array([[0, 1, 1, 1]], bool)
+    args = (np.array(["group"]), np.array([0]), valid, status, status, slots)
+    result = potential.discrimination(*args)
+    for v in result.values():
+        assert v["high"]["pairs"] == 1
+        assert set(v["all"]) == {"images", "pairs", "rates"}
+        assert v["all"]["rates"]["Legacy"]["mean"] == 1
+    slots[0][1]["local"]["g"] = 0.15
+    with pytest.raises(AssertionError):
+        potential.discrimination(*args)
