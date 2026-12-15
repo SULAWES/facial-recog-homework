@@ -101,6 +101,47 @@ def summary(labels, y, agreements, matches, cosine, hit, valid, selected, initia
     return result
 
 
+def missed_actions(y, matched, safe, error, proposals, selected):
+    """Aggregate opportunities only. Every conjunction refers to a single actual image."""
+    shape = matched.shape
+    if (safe.shape != shape or error.shape != shape or shape[0] != len(y)
+            or np.shape(proposals) != shape or len(selected) != len(y)):
+        raise ValueError("Mismatched opportunity panel")
+    valid = np.array([[bool(t) for t in row] for row in proposals])
+    i = np.arange(len(y))
+    if not valid[i, selected].all() or not np.isfinite(error[valid]).all():
+        raise ValueError("Missing comparison or nonfinite AU")
+
+    def measure(field, key):
+        return np.array([[t[field][key] if t else 0 for t in row] for row in proposals])
+
+    def no_worse(a):
+        return a <= a[i, selected, None]
+
+    missed = ~matched[i, selected]
+    available = valid & matched & safe & missed[:, None]
+    au = available & no_worse(error)
+    local = no_worse(measure("local", "error"))
+    joint = au & local
+    usable = (
+        joint & measure("independent", "tracked").astype(bool)
+        & ~measure("independent", "fallback").astype(bool)
+        & (measure("local", "presence") >= 0.75) & (measure("local", "eye_gap") <= 0.45)
+    )
+    risk = no_worse(measure("scores", "risk"))
+    expression = no_worse(measure("scores", "expression"))
+    evidence = dict(
+        available=available, pyfeat=au, local=available & local, both=joint,
+        usable=usable, with_libreface=usable & no_worse(measure("independent", "au")),
+        with_risk=usable & risk, with_expression=usable & expression,
+        with_both_scores=usable & risk & expression,
+    )
+    groups = {k: y == j for j, k in enumerate(CLASSES)}
+    groups["all"] = np.ones(len(y), bool)
+    return {key: {k: int((part & v.any(1)).sum()) for k, v in evidence.items()}
+            for key, part in groups.items()}
+
+
 @torch.inference_mode()
 def main(name, run):
     start = time.perf_counter()
@@ -137,6 +178,15 @@ def main(name, run):
             data["cosine"][:, section], data["top1_hit"][:, section],
             valid[:, section], selected, first.get(key),
         )
+        result["opportunities"] = missed_actions(
+            y[:, 0], match[:, section, 0],
+            (data["cosine"][:, section] < TAU) & ~data["top1_hit"][:, section],
+            np.abs(data["au"][:, section] - panel["original_au"][:, None]).mean(-1),
+            [row["candidates"][section] for row in inputs], selected,
+        )
+        for name_, counts in result["classes"].items():
+            if result["opportunities"][name_]["available"] != counts["lost_class_with_safe_option"]:
+                raise ValueError("Independent opportunity recount failed")
         results[key] = result
         print(key, {k: round(v["mean"], 5) for k, v in result["metrics"].items()})
     for source, seal in seals.items():
