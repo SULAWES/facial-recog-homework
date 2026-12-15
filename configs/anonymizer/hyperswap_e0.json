@@ -1,0 +1,33 @@
+{
+  "protocol": "e0-dp-clean52-v1",
+  "upstream": {
+    "commit": "decc6c9d8f8e014878624452c6e8fe208726b4ec",
+    "files": {
+      "facefusion/face_helper.py": "ef360bb94eb0772b0747a8c68ef6874654426945aa8b0062f7467fa170965a96",
+      "facefusion/face_recognizer.py": "65d46786138c3bc7ad93df24133f84fe7cc8305923301ad5c1c7d53131a0f7fc",
+      "facefusion/processors/modules/face_swapper/core.py": "e756d860282d9ef6e30d101af9f4d4ae546b5c41d639d7ac0846011e28a95596"
+    }
+  },
+  "identity": {
+    "file": "arcface_w600k_r50.onnx",
+    "sha256": "f1f79dc3b0b79a69f94799af1fffebff09fbd78fd96a275fd8f0cbbea23270d1",
+    "url": "https://huggingface.co/facefusion/models-3.0.0/resolve/728b9659bd9691bf32cbf7f61af478d94b7ba81e/arcface_w600k_r50.onnx",
+    "template": "arcface_112_v2",
+    "size": 112
+  },
+  "swap": {
+    "file": "hyperswap_1a_256.onnx",
+    "sha256": "c0e98a8a03a238f461ed3d2570e426b49f46745ee400854a60dceeb70c246add",
+    "url": "https://huggingface.co/facefusion/models-3.3.0/resolve/6271ab1c4619ceb2e534d65e0ec973f22a9aec38/hyperswap_1a_256.onnx",
+    "template": "arcface_128",
+    "size": 256
+  },
+  "alignment": "mediapipe-five-similarity-ransac100-area-replicate-v1",
+  "preprocess": "rgb-minus-one-to-one-fp32-nchw-v1",
+  "source": "L2(ArcFace(Dplus.partner))",
+  "target": "aligned original canvas",
+  "postprocess": "inverse-supersample-dp-clean-rim-v1",
+  "runtime": "1.20.1",
+  "provider": "CPUExecutionProvider",
+  "threads": 2
+}
