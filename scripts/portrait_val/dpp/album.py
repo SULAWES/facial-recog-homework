@@ -23,7 +23,7 @@ from . import cases, movement, report, sources
 TEMPLATE = Path(__file__).with_name("album.html")
 SHORT = dict(
     Same="同代理", Legacy="旧排序", Balanced="综合", Expression="表情",
-    Fast="快速", Scout="学习预筛", Private="隐私",
+    Fast="快速", Scout="学习预筛", Private="隐私", Refined="修正",
 )
 README = """ANONTOKYO D++ 受控图册
 
@@ -96,9 +96,10 @@ def cases_for(name, original, include):
                 r["winners"][k] = candidate["proxy"]
             if row["full_index"] in include:
                 r["pools"].append(dict(
-                    name="固定候选" if row["mode"] == "standard" else
+                    name="固定候选" if row["mode"] in ("standard", "refined") else
                     ("快速路径" if row["mode"] == "fast" else "学习预筛"),
-                    arms=list(row["choices"]), records=row["proposals"],
+                    arms=[k for k in row["choices"] if k != "Refined"],
+                    records=row["proposals"][:16],
                 ))
     for j, key in enumerate(lock["arms"], 1):
         np.testing.assert_array_equal(

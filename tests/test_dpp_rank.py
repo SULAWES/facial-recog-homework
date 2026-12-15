@@ -49,6 +49,35 @@ def test_same_is_independent_control_legacy_replays_old_policy():
         rank.replay(row, 29, draw[7])
 
 
+def test_one_more_decode_cannot_change_the_proxy_or_the_original_panel():
+    draw = partners.partners(3)
+    proposals = [dict(example(k), matrix=[0, 1]) for k in draw]
+    trace = dict(mode="refined", proposals=proposals, drafts=[], shortlist=[], prior=[],
+                 expanded=False)
+    with pytest.raises(ValueError, match="budget"):
+        rank.replay(trace, 3, draw[2])
+    new = copy.deepcopy(proposals[0])
+    proposals.append(new)
+    new["local"]["error"] = 0.09
+    new["scores"] = rank.independent_cost(new)
+    result = rank.replay(trace, 3, draw[2])
+    assert result["Refined"] == 16 and result["Balanced"] == 0 and result["Same"] == 2
+    new["local"]["glint_z"] += 1
+    new["scores"] = rank.independent_cost(new)
+    assert rank.replay(trace, 3, draw[2])["Refined"] == 0
+    new["matrix"] = [1, 0]
+    with pytest.raises(ValueError, match="binding"):
+        rank.replay(trace, 3, draw[2])
+    del proposals[-1]
+    proposals[0]["local"]["error"] = 0.03
+    proposals[0]["scores"] = rank.independent_cost(proposals[0])
+    assert rank.replay(trace, 3, draw[2])["Refined"] == 0
+    trace.update(seconds=2, peak_bytes=3, standard=dict(seconds=1, peak_bytes=2))
+    proposals[0].update(png="winner.png", sha256="x")
+    assert generate.selected(trace, 0, "Refined")["seconds"] == 2
+    assert generate.selected(trace, 0, "Balanced")["seconds"] == 1
+
+
 @pytest.mark.parametrize("expanded", [True, False])
 @pytest.mark.parametrize(("mode", "key"), [("fast", "Fast"), ("scout", "Scout")])
 def test_fast_budget_and_replay(expanded, mode, key):

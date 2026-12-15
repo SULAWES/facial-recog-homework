@@ -58,11 +58,16 @@ def budget(traces):
     adapted = np.array([t["adapted"] for t in traces])
     attempts = np.array([t["attempted"] for t in traces])
     extra = np.array([t["expanded"] for t in traces], bool)
-    expected = 2 + 2 * extra if mode != "standard" else np.full(len(traces), 16)
-    np.testing.assert_array_equal(adapted, expected)
-    np.testing.assert_array_equal(attempts, expected * (1 if mode == "standard" else 2))
-    slots = np.array([next(iter(t["choices"].values())) for t in traces])
-    if (slots < 0).any() or (slots >= adapted).any() or (mode == "standard" and extra.any()):
+    fixed = mode in ("standard", "refined")
+    revised = (adapted == 17) & (mode == "refined")
+    expected = np.full(len(traces), 16) if fixed else 2 + 2 * extra
+    np.testing.assert_array_equal(adapted, expected + revised)
+    np.testing.assert_array_equal(attempts, expected * (1 if fixed else 2))
+    slots = np.array([
+        t["choices"]["Refined"] if mode == "refined" else next(iter(t["choices"].values()))
+        for t in traces
+    ])
+    if (slots < 0).any() or (slots >= adapted).any() or (fixed and extra.any()):
         raise ValueError("Invalid selected slot or expansion")
     ms = np.asarray([t["seconds"] for t in traces]) * 1000
     records = [z for t in traces for z in t["proposals"]]
@@ -72,6 +77,7 @@ def budget(traces):
         n=len(traces), attempts=float(attempts.mean()), adapted=float(adapted.mean()),
         extra=int(extra.sum()), rate=float(extra.mean()),
         extra_selected=int((extra & (slots >= 2)).sum()),
+        corrections=int(revised.sum()), accepted=int((slots == 16).sum()),
         proposals=len(records), untracked=sum(not t["independent"]["tracked"] for t in records),
         repairs=sum(bool(t["repair"] or t["map_fallback"]) for t in records),
         mean_ms=float(ms.mean()), p50_ms=float(np.median(ms)), p95_ms=float(np.percentile(ms, 95)),
@@ -151,6 +157,14 @@ def read_all(full_run, rows):
             entries = four.rows(exp)
             np.testing.assert_array_equal(part["full_index"], [r["full_index"] for r in entries])
             runs.setdefault(entries[0]["mode"], []).extend(entries)
+            if entries[0]["mode"] == "refined":
+                plain = runs.setdefault("standard", [])
+                for t in entries:
+                    plain.append(dict(
+                        mode="standard", attempted=16, adapted=16, expanded=False,
+                        choices={"Balanced": t["choices"]["Balanced"]},
+                        proposals=t["proposals"][:16], **t["standard"],
+                    ))
             for entry in entries:
                 for name, slot in entry["choices"].items():
                     samples[name].append(entry["proposals"][slot])

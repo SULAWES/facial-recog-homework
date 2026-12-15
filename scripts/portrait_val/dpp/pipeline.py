@@ -1,5 +1,6 @@
 """Independent D++ inference, from one cached source canvas to quantized final RGB."""
 
+import copy
 import time
 
 import cv2
@@ -12,7 +13,7 @@ from facial_recog.preprocessing.face_geometry import EYE_CONTOURS
 from ..adapter import motion_mask
 from ..anon import auxiliary, cache, fusion, motion, partners, propose, render, rim, teachers
 from ..direct_composite import FaceParser
-from . import bank, fit, forecast, mesh, priors, rank, signals, targets
+from . import bank, correction, fit, forecast, mesh, priors, rank, signals, targets
 
 
 def eye_regions(points):
@@ -60,7 +61,7 @@ def subset(data, ix):
 
 
 class Pipeline:
-    def __init__(self, model, learned=False):
+    def __init__(self, model, learned=False, refined=False):
         self.model, self.audit = fit.restore(model)
         self.engine = render.ReplayRenderer()
         self.parser = FaceParser()
@@ -74,6 +75,9 @@ class Pipeline:
         self.bank = bank.load()
         self.references = partners.references()
         self.classes = targets.class_order()
+        self.response = correction.load(model) if refined else None
+        if refined:
+            np.testing.assert_array_equal(self.response["scale"], self.model.local_scale.cpu())
         self.predictor = None
         if learned:
             self.predictor, results = forecast.load()
@@ -202,11 +206,12 @@ class Pipeline:
             records.append(dict(**row, cost=rank.draft_cost(row)))
         return records
 
-    def adapt(self, src, driver, pack, slots, workers):
+    def adapt(self, src, driver, pack, slots, workers, delta=None):
         data, matrices, labels, traces, _ = pack
         b = subset(data, slots)
         p = self.engine.proxy(b["proxy"])
-        delta = self.model.residual(b, p)
+        if delta is None:
+            delta = self.model.residual(b, p)
         relative = self.model.relative(delta)
         if (delta[:, ~motion_mask()] != 0).any() or relative.abs().max() > 1.000001:
             raise ValueError("Invalid learned drive")
@@ -236,6 +241,22 @@ class Pipeline:
                 seam=seam(src["src"], final[j], mask),
             ))
         return list(final), list(projected), [m["mix"] for m in mattes], mattes[0]["alpha"], records
+
+    def redecode(self, src, driver, cache_entry, slot, rgb, workers):
+        """Measure the rounded winner. Keep its identity, transform and first pass fixed."""
+        pack, delta = cache_entry
+        data, matrix, labels, traces, _ = pack
+        theta = data["theta"][slot : slot + 1]
+        current = fusion.pixels(torch.from_numpy(rgb[None]).cuda())
+        actual = targets.local(self.net, current, theta)["action"]
+        src_actions = driver["action"]
+        new_delta = correction.refine(
+            self.response, self.model, delta[slot : slot + 1],
+            actual, src_actions["action"], src_actions["visible"],
+        )
+        # A parser fallback in this pass must not modify an existing candidate's trace.
+        extra = (data, matrix, labels, copy.deepcopy(traces), [])
+        return self.adapt(src, driver, extra, [slot], workers, new_delta)
 
     def assess(self, src, driver, images, projected, trace, detector, workers):
         # Preserve D+'s independent scoring pass on rounded final pixels, including
@@ -268,18 +289,25 @@ class Pipeline:
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
         start = time.perf_counter()
+        if mode == "refined" and self.response is None:
+            raise ValueError("Unvalidated refinement")
         driver = self.driver(src, mode, workers)
         fast = mode in rank.STAGED
         poses = driver["shortlist"] if fast else partners.partners(index)
         size = 4 if fast else 8
         pixels, layers, masks, proposals, drafts = [], [], [], [], []
+        stored = []
         alpha = None
         for i in range(0, len(poses), size):
             pack = self.drafts(src, driver, poses[i : i + size], detector, workers, fast)
             drafts.extend(pack[-1])
             slots = rank.finalists(pack[-1], 2) if fast else list(range(size))
+            learned = None
+            if mode == "refined":
+                learned = self.model.residual(pack[0], self.engine.proxy(pack[0]["proxy"]))
+                stored.append((pack, learned))
             images, projected, mixes, support, records = self.adapt(
-                src, driver, pack, slots, workers
+                src, driver, pack, slots, workers, learned
             )
             if alpha is None:
                 alpha = support
@@ -312,4 +340,26 @@ class Pipeline:
             seconds=time.perf_counter() - start, attempted=len(drafts) if fast else len(proposals),
             adapted=len(proposals),
         )
+        if mode == "refined":
+            metadata["standard"] = {k: metadata[k] for k in ("seconds", "peak_bytes")}
+            winner = choices["Balanced"]
+            if rank.retry(proposals[winner]):
+                batch, j = divmod(winner, size)
+                images, projected, mixes, support, records = self.redecode(
+                    src, driver, stored[batch], j, pixels[winner], workers
+                )
+                if (not np.array_equal(alpha, support)
+                        or not np.array_equal(images[0][outside], src["src"][outside])):
+                    raise ValueError("Refinement changed support or background")
+                self.assess(src, driver, images, projected, records, detector, workers)
+                pixels.extend(images)
+                layers.extend(projected)
+                masks.extend(mixes)
+                proposals.extend(records)
+            choices["Refined"] = rank.corrected(proposals, winner)
+            torch.cuda.synchronize()
+            metadata.update(
+                seconds=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
+                adapted=len(proposals),
+            )
         return pixels, layers, masks, alpha, metadata

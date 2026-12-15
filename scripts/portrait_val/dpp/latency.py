@@ -52,15 +52,20 @@ def trial(pipe, row, mode, expected, detector, workers):
     start = time.perf_counter()
     src = generate.source(row)
     pixels, _, _, _, meta = pipe.run(src, row["full_index"], mode, detector, workers)
-    key = "Balanced" if mode == "standard" else generate.ARMS[mode][0]
+    key = {"standard": "Balanced", "refined": "Refined"}.get(mode, generate.ARMS[mode][0])
     slot = meta["choices"][key]
     Image.fromarray(pixels[slot]).save(io.BytesIO(), "PNG")
     total = time.perf_counter() - start
     # Archived PNGs are read only after both clocks have stopped.
     generate.bind(meta, row)
-    refs = {r["proxy"]: load_png(r["png"], r["sha256"]) for r in expected["proposals"]}
-    ids = [r["proxy"] for r in meta["proposals"]]
-    winner = expected["proposals"][expected["choices"][key]]["proxy"]
+    # A correction is a second rendering of one of the original sixteen proxies.
+    refs = {
+        (r["proxy"], i == 16): load_png(r["png"], r["sha256"])
+        for i, r in enumerate(expected["proposals"]) if not (mode == "standard" and i == 16)
+    }
+    ids = [(r["proxy"], i == 16) for i, r in enumerate(meta["proposals"])]
+    chosen = expected["choices"][key]
+    winner = (expected["proposals"][chosen]["proxy"], chosen == 16)
     return dict(
         full_index=row["full_index"], ms=meta["seconds"] * 1000, io_ms=total * 1000,
         **{k: meta[k] for k in ("attempted", "adapted", "expanded", "peak_bytes")},
@@ -87,9 +92,16 @@ def run(name, runs):
         seals[exp] = digest(c.BASE / exp / "frozen.json")
     if len(models) != 1:
         raise ValueError("Different adapters")
+    if "refined" in archive:
+        if "standard" in archive:
+            raise ValueError("Duplicate standard budget")
+        # Re-run the baseline separately, without the extra decode or its buffers.
+        archive["standard"] = archive["refined"]
     dest = c.local(c.BASE / name)
     dest.mkdir(exist_ok=False)
-    pipe = pipeline.Pipeline(models.pop(), learned="scout" in archive)
+    pipe = pipeline.Pipeline(
+        models.pop(), learned="scout" in archive, refined="refined" in archive
+    )
     control = next(i for i in range(384) if i not in direct.RANDOM)
     records = {k: [] for k in archive}
     budgets = list(archive)

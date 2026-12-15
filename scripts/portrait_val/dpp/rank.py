@@ -5,6 +5,7 @@ import numpy as np
 from ..anon import auxiliary, partners
 
 STANDARD = ("Same", "Legacy", "Balanced", "Expression", "Private")
+REFINED = (*STANDARD, "Refined")
 FAST = ("Fast",)
 SCOUT = ("Scout",)
 STAGED = {"fast": FAST, "scout": SCOUT}
@@ -76,6 +77,39 @@ def extend(entry):
     )
 
 
+def retry(entry):
+    """Only spend a final correction on a measurable, successfully mapped face."""
+    e, local = entry["independent"], entry["local"]
+    return bool(
+        e["tracked"] and not e["fallback"] and local["presence"] >= 0.75
+        and local["eye_gap"] <= 0.45 and local["error"] > 0.09
+    )
+
+
+def corrected(items, base):
+    """This is a same-proxy refinement. Never use extra poses as new identities."""
+    old = items[base]
+    if len(items) != 16 + int(retry(old)):
+        raise ValueError("Wrong refinement budget")
+    if len(items) == 16:
+        return base
+    new = items[-1]
+    if (new["proxy"] != old["proxy"] or new["matrix"] != old["matrix"]
+            or new["scores"] != independent_cost(new)):
+        raise ValueError("Changed refinement binding")
+    a, b = old["scores"], new["scores"]
+    x, y = old["local"], new["local"]
+    accept = (
+        new["independent"]["tracked"] and not new["independent"]["fallback"]
+        and y["presence"] >= 0.75 and y["eye_gap"] <= x["eye_gap"] + 0.05
+        and y["error"] <= 0.94 * x["error"] and b["risk"] <= a["risk"] + 0.12
+        and b["quality"] <= a["quality"] + 0.08
+        and b["expression"] <= a["expression"] + 0.05
+        and b["Balanced"] <= a["Balanced"] + 0.16
+    )
+    return 16 if accept else base
+
+
 def draft_cost(row):
     # This proxy-only stage observes a quantized anonymous draft but never
     # the adapted output. Use a weaker semantic term before correction.
@@ -135,13 +169,18 @@ def replay(trace, index, historical, bank=None):
     proposals = trace["proposals"]
     ids = [r["proxy"] for r in proposals]
     mode = trace["mode"]
-    if mode == "standard":
-        if (ids != partners.partners(index) or trace["drafts"] or trace["expanded"]
+    if mode in ("standard", "refined"):
+        if (ids[:16] != partners.partners(index) or trace["drafts"] or trace["expanded"]
                 or trace["shortlist"] or trace["prior"]):
             raise ValueError("Full candidate set changed")
-        if historical not in ids:
+        if historical not in ids[:16]:
             raise ValueError("Historical proxy drift")
-        return {"Same": ids.index(historical), **{k: best(proposals, k) for k in STANDARD[1:]}}
+        choices = {k: best(proposals[:16], k) for k in STANDARD[1:]}
+        if mode == "refined":
+            choices["Refined"] = corrected(proposals, choices["Balanced"])
+        elif len(ids) != 16:
+            raise ValueError("Extra unauthorized proposal")
+        return {"Same": ids.index(historical), **choices}
     if mode not in STAGED:
         raise ValueError("Unknown selection rule")
     draft = trace["drafts"]

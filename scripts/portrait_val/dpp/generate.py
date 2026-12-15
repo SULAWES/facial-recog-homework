@@ -24,12 +24,12 @@ from .. import direct384 as direct
 from ..anon import plus, render
 from ..protocol import check, digest, load_png, read, write
 from ..subset384 import DETECTOR
-from . import bank, forecast, pipeline, priors, rank, sources, targets
+from . import bank, correction, forecast, pipeline, priors, rank, sources, targets
 
 HISTORICAL = [47, 186, 287, 311, 307, 30, 29]
 SMOKE = HISTORICAL + [i for i in direct.RANDOM[:5] if i not in HISTORICAL]
 FIELDS = ("input", "full_index", "source_geometry_digest", "box", "five")
-ARMS = {"standard": rank.STANDARD, **rank.STAGED}
+ARMS = {"standard": rank.STANDARD, "refined": rank.REFINED, **rank.STAGED}
 SEALS = ("plan.json", "smoke.json", "selection.json")
 
 
@@ -39,6 +39,9 @@ def recipe(mode, model):
     if mode == "scout":
         modules.extend([priors.__file__, forecast.__file__])
         dependency["predictor"] = digest(c.local(c.CKPT / forecast.DEFAULT / "complete.json"))
+    if mode == "refined":
+        modules.append(correction.__file__)
+        dependency["correction"] = correction.binding()
     return dict(
         model=model, mode=mode, dependency=dependency, bank=bank.binding(),
         proxy_cache=digest(c.local(c.DATA / bank.DEFAULT / "complete.json")),
@@ -82,17 +85,19 @@ def source(row):
 def bind(meta, row):
     # Only now, after all production choices, attach the D+ same-proxy control.
     old = row["choice"]["proxy"]
-    if meta["mode"] == "standard":
+    if meta["mode"] in ("standard", "refined"):
         ids = [v["proxy"] for v in meta["proposals"]]
         meta["choices"]["Same"] = ids.index(old)
     if meta["choices"] != rank.replay(meta, row["full_index"], old):
         raise ValueError("Cannot replay independent choices")
 
 
-def selected(meta, slot):
+def selected(meta, slot, key):
     t = meta["proposals"][slot]
+    timing = meta["standard"] if meta["mode"] == "refined" and key != "Refined" else meta
     return dict(
-        png=t["png"], sha256=t["sha256"], seconds=meta["seconds"], peak_bytes=meta["peak_bytes"]
+        png=t["png"], sha256=t["sha256"],
+        seconds=timing["seconds"], peak_bytes=timing["peak_bytes"],
     )
 
 
@@ -124,7 +129,7 @@ def save_row(parent, i, row, sha, data, workers):
     for entry, job in zip(result["proposals"], jobs, strict=True):
         entry.update(job.result())
     for key, slot in result["choices"].items():
-        result[key] = selected(result, slot)
+        result[key] = selected(result, slot, key)
     write(tmp / "trace.json", result)
     tmp.rename(folder)
 
@@ -136,11 +141,15 @@ def verify_row(folder, row, i, sha, mode, proxies):
         raise ValueError("Row or plan drift")
     choices = rank.replay(t, row["full_index"], row["choice"]["proxy"], proxies)
     if (choices != t["choices"] or set(choices) != set(ARMS[mode])
-            or any(t[key] != selected(t, slot) for key, slot in choices.items())):
+            or any(t[key] != selected(t, slot, key) for key, slot in choices.items())):
         raise ValueError("Wrong selected image")
     if (t["adapted"] != len(t["proposals"]) or t["seconds"] <= 0 or t["peak_bytes"] <= 0
             or t["attempted"] != (len(t["drafts"]) if mode in rank.STAGED else 16)):
         raise ValueError("Incorrect inference cost")
+    if mode == "refined" and not all(
+        0 < t["standard"][k] <= t[k] for k in ("seconds", "peak_bytes")
+    ):
+        raise ValueError("Incorrect parent cost")
 
     def verify(record, filename):
         if record["png"] != str(c.local(folder / filename)):
@@ -226,7 +235,9 @@ def run(args):
         if first["plan"] != sha or [t["index"] for t in first["items"]] != plan["smoke"]:
             raise ValueError("Wrong smoke")
         order = range(len(rows))
-    pipe = pipeline.Pipeline(args.model, learned=args.mode == "scout")
+    pipe = pipeline.Pipeline(
+        args.model, learned=args.mode == "scout", refined=args.mode == "refined"
+    )
     if pipe.audit["sha256"]["best.pt"] != plan["recipe"]["dependency"]["best"]:
         raise ValueError("Unbound checkpoint")
     print("Plan", sha, args.mode, "actions", plan["arms"])

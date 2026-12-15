@@ -16,6 +16,7 @@ TITLES = {
     "Same": "同代理 · 新残差", "Legacy": "D++ · 旧排序", "Balanced": "D++ · 综合",
     "Expression": "D++ · 表情优先", "Fast": "D++ Fast", "Scout": "D++ · 学习预筛",
     "Private": "D++ · 隐私优先",
+    "Refined": "D++ · 同代理动作修正",
 }
 
 

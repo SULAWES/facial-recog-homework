@@ -44,6 +44,18 @@ def test_occluded_eye_excluded_from_core_fill_count():
     assert review.selected([item])["half_filled"] == 1
 
 
+def test_correction_is_one_adaptation_but_no_additional_draft():
+    x = dict(repair=[], map_fallback=False, independent=dict(tracked=True))
+    rows = [
+        dict(mode="refined", adapted=n, attempted=16, expanded=False, proposals=[x] * n,
+             seconds=1.7, peak_bytes=2**20, choices=dict(Balanced=1, Refined=slot))
+        for n, slot in ((16, 1), (17, 1), (17, 16))
+    ]
+    m = review.budget(rows)
+    assert m["corrections"] == 2 and m["accepted"] == 1 and m["extra"] == 0
+    assert m["attempts"] == 16 and m["adapted"] == 50 / 3 and m["proposals"] == 50
+
+
 def test_source_profile_order_invariant_to_eye_scale_and_roll():
     five = np.zeros((10, 5, 2))
     five[:, 1] = [4, 0]

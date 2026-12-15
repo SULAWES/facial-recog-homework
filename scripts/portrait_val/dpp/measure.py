@@ -70,7 +70,7 @@ def panel(run):
                 if k in dst:
                     raise ValueError("Repeated variant")
                 dst[k] = t[k]
-                if k in ("Balanced", "Expression", "Private", "Fast", "Scout"):
+                if k in ("Balanced", "Expression", "Private", "Fast", "Scout", "Refined"):
                     dst[k + "_layer"] = t["proposals"][slot]["layer"]
     for j, k in enumerate(lock["arms"], 1):
         np.testing.assert_array_equal(data["png_sha256"][:, j], [r[k]["sha256"] for r in records])
