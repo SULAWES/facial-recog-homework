@@ -90,7 +90,7 @@ footer{margin-top:26px;color:var(--soft);font-size:13px}
   <div id="layers"></div>
 </details>
 <details id="candidates"><summary>候选与最终选择</summary>
-  <p id="trayhint">绿色框标出各方案赢家。固定组若有第 17 张，它是综合赢家的同代理眼部修正版。快速组只展示已适配的成品。缺口达到四分之一时标出比例。更多样本请选“候选与赢家”专题。</p>
+  <p id="trayhint">绿色框标出各方案赢家。标记“修正”的末张只调整了同一代理的动作。快速组只展示已适配的成品。缺口达到四分之一时标出比例。更多样本请选“候选与赢家”专题。</p>
   <div id="tray"></div>
 </details>
 <footer>内部研究资料，含可识别原图，请勿公开传播。随机组采用种子 42。动作专题由原图定位信号或目视挑选，类别和救回、丢失专题为封存后的分析。图像仅用于视觉复核，无法据此证明身份安全或真实情绪。</footer>
@@ -166,7 +166,7 @@ async function tray(){
       box.append(el('h2','',pool.name+'  ·  '+pool.proxies.length+' 张成品'),g);
       pool.proxies.forEach((proxy,i)=>{
         const winners=Object.keys(pool.choices).filter(k=>pool.choices[k]===i).map(k=>data.short[k]);
-        const f=figure('P'+pad(proxy)+(i===16?' · 修正':''),winners.join(' / '));if(winners.length)f.className='win';
+        const f=figure('P'+pad(proxy)+(i===pool.correction?' · 修正':''),winners.join(' / '));if(winners.length)f.className='win';
         f.append(tile(im,offset+i));
         if(pool.fill[i]>=.25)f.append(el('small','','单眼缺口 '+(100*pool.fill[i]).toFixed(1)+'%'));
         g.append(f)

@@ -23,7 +23,7 @@ from . import cases, movement, report, sources
 TEMPLATE = Path(__file__).with_name("album.html")
 SHORT = dict(
     Same="同代理", Legacy="旧排序", Balanced="综合", Expression="表情",
-    Fast="快速", Scout="学习预筛", Private="隐私", Refined="修正",
+    Fast="快速", Scout="学习预筛", Private="隐私", Refined="修正", ScoutEye="预筛修正",
 )
 README = """ANONTOKYO D++ 受控图册
 
@@ -149,7 +149,8 @@ def cases_for(name, original):
                 members.append(dict(**short, fill=eye_fill(t)))
             r["pools"].append(dict(
                 name="固定候选" if row["mode"] in ("standard", "refined") else
-                ("快速路径" if row["mode"] == "fast" else "学习预筛"),
+                {"fast": "快速路径", "scout": "学习预筛",
+                 "scout_eye": "学习预筛与修正"}[row["mode"]],
                 choices=row["choices"], records=members,
             ))
     for j, key in enumerate(lock["arms"], 1):
@@ -157,6 +158,53 @@ def cases_for(name, original):
             data["png_sha256"][:, j], [row["arms"][key]["sha256"] for row in rows]
         )
     return rows, data
+
+
+def add_pool(row, update):
+    """The eye extension may add a new render of the Scout winner but no extra identity."""
+    p, = [j for j, r in enumerate(row["pools"]) if "Scout" in r["choices"]]
+    old = row["pools"][p]
+    new, = update["pools"]
+    n = len(old["records"])
+    slot = old["choices"]["Scout"]
+    if (new["choices"].get("Scout") != slot or n not in (2, 4)
+            or new["records"][:n] != old["records"] or len(new["records"]) not in (n, n + 1)
+            or new["choices"]["ScoutEye"] not in {slot, n}
+            or update["arms"]["Scout"] != row["arms"]["Scout"]
+            or update["winners"]["ScoutEye"] != row["winners"]["Scout"]):
+        raise ValueError("Updated gallery does not preserve the original choices")
+    row["pools"][p] = new
+    row["winners"]["ScoutEye"] = update["winners"]["ScoutEye"]
+    row["arms"]["ScoutEye"] = update["arms"]["ScoutEye"]
+
+
+def extension(name, primary, original, rows, data):
+    """Join two post-score panels only when their rows, control images and seals agree."""
+    extra = read(c.BASE / name / "frozen.json")
+    main = read(c.BASE / primary / "frozen.json")
+    ix = data["columns"].tolist().index("Scout")
+    keys = ("pred_cls", "top1_hit", "cosine")
+    blocks = {k: [] for k in keys}
+    for part, expected, subset in (
+        (extra["prior"], main["prior"], slice(384)), (name, primary, slice(384, None))
+    ):
+        lock = read(c.BASE / part / "frozen.json")
+        if lock["primary"] != expected:
+            raise ValueError("Unrelated extension")
+        check(c.BASE / expected / "evaluation/completion.json", lock["primary_sha256"])
+        added, panel = cases_for(part, original[subset])
+        np.testing.assert_array_equal(panel["columns"], ["Dplus", "Scout", "ScoutEye"])
+        for k in ("paths", "full_index", "original_classes"):
+            np.testing.assert_array_equal(data[k][subset], panel[k])
+        for k in keys:
+            np.testing.assert_array_equal(data[k][subset][:, ix], panel[k][:, 1])
+            blocks[k].append(panel[k][:, 2:])
+        for row, update in zip(rows[subset], added, strict=True):
+            add_pool(row, update)
+    data["columns"] = np.append(data["columns"], "ScoutEye")
+    for k, values in blocks.items():
+        data[k] = np.concatenate([data[k], np.concatenate(values)], axis=1)
+    return digest(c.BASE / name / "evaluation/completion.json")
 
 
 def render(root, old, row, keys, audit):
@@ -188,14 +236,16 @@ def render(root, old, row, keys, audit):
         for pool in row["pools"]:
             ids = [t["proxy"] for t in pool["records"]]
             choices = pool["choices"]
-            if (len(set(ids[:16])) != min(len(ids), 16)
-                    or len(ids) not in (2, 4, 16, 17)
-                    or (len(ids) == 17 and ids[-1] != ids[choices["Balanced"]])
+            count = len(ids) - len(ids) % 2
+            winner = "Balanced" if count == 16 else "Scout"
+            if (len(set(ids[:count])) != count or count not in (2, 4, 16)
+                    or (len(ids) > count and ids[-1] != ids[choices[winner]])
                     or any(info["p"][k] != ids[v] for k, v in choices.items())):
                 raise ValueError("Candidate order drift")
             candidates.extend(image(t) for t in pool["records"])
             info["pools"].append(dict(
                 name=pool["name"], proxies=ids, choices=choices,
+                correction=count if len(ids) > count else None,
                 fill=[t["fill"] for t in pool["records"]],
             ))
         save(root / "candidates" / dest, sheet(candidates, 8))
@@ -277,12 +327,15 @@ def build(args):
         "paths", "full_index", "original_classes", "pred_cls", "top1_hit", "cosine"
     )}
     data["columns"] = dev["columns"]
-    groups, compact, audit = cases.index(original, data, motion, args.focus, args.fast)
     first, _ = cases_for(parent, original[:384])
     second, _ = cases_for(args.run, original[384:])
     rows = first + second
+    paired = None
+    if args.eye_pair:
+        paired = extension(args.eye_pair, args.run, original, rows, data)
+    groups, compact, audit = cases.index(original, data, motion, args.focus, args.fast)
     issues = coverage_groups(rows, groups, compact, audit)
-    keys = ["Original", *dev["columns"].tolist()]
+    keys = ["Original", *data["columns"].tolist()]
     if any(k not in cases.TITLES for k in keys) or len(set(keys)) != len(keys):
         raise ValueError("Incorrect gallery arm names")
     comparison = [args.focus, args.fast]
@@ -320,6 +373,11 @@ def build(args):
     for f in [*(scores / (k + ".csv") for k in ("summary", "paired", "confusion")),
               local / "movement.csv"]:
         files.append(Path(shutil.copyfile(f, root / f.name)))
+    if paired:
+        check(c.BASE / args.eye_pair / "evaluation/completion.json", paired)
+        for key in ("summary", "paired", "confusion"):
+            src = c.BASE / args.eye_pair / "evaluation/census" / f"{key}.csv"
+            files.append(Path(shutil.copyfile(src, root / ("ScoutEye_" + src.name))))
     quick = dest / "quick.html"
     payload = {str(f.relative_to(root)): inline(f) for f in files_for(root, few)}
     quick.write_text(page(dict(few, note="精选 · JPEG 预览", inline=payload)))
@@ -334,7 +392,7 @@ def build(args):
         movement=digest(local / "complete.json"), code=digest(__file__),
         groups=digest(cases.__file__), viewer=digest(TEMPLATE), hashes=digest(dest / "SHA256SUMS"),
         full=len(info), compact=len(selected), candidates=len(audit), options=vars(args),
-        coverage=issues,
+        coverage=issues, eye_pair=paired,
         seconds=time.perf_counter() - start, index=digest(root / "index.html"),
     ))
     print((dest / "SHA256SUMS").read_text())
@@ -347,6 +405,7 @@ if __name__ == "__main__":
     ap.add_argument("--baseline", type=c.name, default="dpp_act_base")
     ap.add_argument("--focus", default="Balanced")
     ap.add_argument("--fast", default="Fast")
+    ap.add_argument("--eye-pair", type=c.name)
     ap.add_argument("--full-zip", action="store_true")
     cv2.setNumThreads(1)
     build(ap.parse_args())

@@ -17,6 +17,7 @@ TITLES = {
     "Expression": "D++ · 表情优先", "Fast": "D++ Fast", "Scout": "D++ · 学习预筛",
     "Private": "D++ · 隐私优先",
     "Refined": "D++ · 同代理动作修正",
+    "ScoutEye": "D++ · 预筛后眼部修正",
 }
 
 

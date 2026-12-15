@@ -2,6 +2,7 @@ import json
 from zipfile import ZipFile
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from scripts.portrait_val.dpp import album, cases
@@ -76,3 +77,24 @@ def test_severe_eye_gaps_are_reviewed_without_altering_selections():
     assert rows[0]["proof"] == [(0, 0), (0, 1)]
     assert rows[2]["proof"] == [(0, 1)] and not rows[3]["pools"]
     assert all(rows[j]["pools"][0]["choices"] == {"Fast": 1} for j in audit)
+
+
+def test_extension_keeps_selected_proxy_and_every_previous_trial():
+    old = dict(
+        arms={"Scout": {"proxy": 10}}, winners={"Scout": 10},
+        pools=[dict(choices={"Scout": 0}, records=[10, 11])],
+    )
+    extra = dict(
+        arms={"Scout": {"proxy": 10}, "ScoutEye": {"proxy": 10, "corrected": True}},
+        winners={"Scout": 10, "ScoutEye": 10},
+        pools=[dict(choices={"Scout": 0, "ScoutEye": 2}, records=[10, 11, 10])],
+    )
+    bad = dict(extra, winners={"Scout": 10, "ScoutEye": 11})
+    with pytest.raises(ValueError, match="choices"):
+        album.add_pool(old, bad)
+    with pytest.raises(ValueError, match="choices"):
+        album.add_pool(old, dict(extra, pools=[dict(choices=extra["pools"][0]["choices"],
+                                                   records=[10, 12, 10])]))
+    album.add_pool(old, extra)
+    assert old["pools"] == extra["pools"]
+    assert old["arms"]["ScoutEye"]["corrected"]
