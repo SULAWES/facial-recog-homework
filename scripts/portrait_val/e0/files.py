@@ -42,6 +42,10 @@ def preparation(name):
         raise ValueError("Unexpected preparation")
     for p, h in data["code"].items():
         check(Path(p), h)
+    if "initial" in data:
+        from .recovery import verify_chain
+
+        verify_chain(data)
     for ref in data["items"]:
         i = ref["index"]
         for filename, sha in ref["inputs"].items():
@@ -53,6 +57,8 @@ def preparation(name):
 
 
 def verified(name):
+    from .recovery import valid
+
     root, out = folders(name)
     seal = read(root / "frozen.json")
     if set(seal) != {"plan.json", "selection.json"}:
@@ -83,7 +89,7 @@ def verified(name):
         if ok != ("final.png" in t["files"]) or (not ok and not t.get("reason")):
             raise ValueError("Unsupported failure record")
         if ok:
-            if t["calls"] != 1 or t["audit"]["source_max_error"] or t["audit"]["target_max_error"]:
+            if t["calls"] != 1 or not valid(p, t["audit"]):
                 raise ValueError("Unverified model inputs")
             for key in (
                 "raw",

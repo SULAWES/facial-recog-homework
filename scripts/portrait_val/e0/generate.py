@@ -26,7 +26,7 @@ from ..protocol import FIXED, check, digest, read, write
 from ..selector import detect
 from ..subset384 import DETECTOR
 from . import archive as a
-from . import compose, files, model
+from . import compose, files, model, recovery
 
 
 def code():
@@ -35,7 +35,7 @@ def code():
     for folder, modules in (
         ("", "protocol selector direct384 direct_composite isolation subset384"),
         ("anon", "fusion rim cache contract"),
-        ("e0", "archive compose files model generate"),
+        ("e0", "archive compose files model generate recovery"),
     ):
         paths.extend(base / folder / (m + ".py") for m in modules.split())
     return {str(path): digest(path) for path in paths}
@@ -200,8 +200,11 @@ def emit(path, pixels):
         files.png(path, pixels)
 
 
-def attempt_id(t):
-    return {k: t[k] for k in ("plan", "index", "partner", "group")}
+def attempt_id(t, p):
+    ref = {k: t[k] for k in ("plan", "index", "partner", "group")}
+    if "carried" in p:
+        ref["plan"] = recovery.PLAN
+    return ref
 
 
 def render(name):
@@ -230,8 +233,12 @@ def render(name):
         else:
             emb, crop, sample, affine = inputs(p, rec, d)
             try:
-                values = once(d, attempt_id(t), models["swap"], emb, crop)
-                t["audit"] = model.check_forward(values, emb, crop)
+                if "carried" in p:
+                    with np.load(d / "forward.npz", allow_pickle=False) as saved:
+                        values = dict(saved)
+                else:
+                    values = once(d, attempt_id(t, p), models["swap"], emb, crop)
+                t["audit"] = recovery.audit(p, values, emb, crop)
                 images, t["stats"] = derive(p, values, sample, affine, parser)
             except (ValueError, AssertionError, RuntimeError) as e:
                 t["reason"] = f"{type(e).__name__}: {str(e)[:500]}"
@@ -268,7 +275,7 @@ def seal(name):
             or t["calls"] != int((d / "attempt.json").exists())
         ):
             raise ValueError("Changed trial")
-        if t["calls"] and read(d / "attempt.json") != attempt_id(t):
+        if t["calls"] and read(d / "attempt.json") != attempt_id(t, p):
             raise ValueError("Wrong journal")
         if t["ok"]:
             rec = plan["partners"][str(t["partner"])]
@@ -276,7 +283,7 @@ def seal(name):
             # Replay only the compositor from the saved tensors. No ONNX call here.
             with np.load(d / "forward.npz", allow_pickle=False) as saved:
                 values = dict(saved)
-            if model.check_forward(values, emb, crop) != t["audit"] or t["calls"] != 1:
+            if recovery.audit(p, values, emb, crop) != t["audit"] or t["calls"] != 1:
                 raise ValueError("Inconsistent audit")
             images, _ = derive(p, values, sample, affine, parser)
             for key, pixels in images.items():
@@ -300,7 +307,7 @@ def seal(name):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("stage", choices=["prepare", "render", "seal"])
+    cli.add_argument("stage", choices=["prepare", "adopt", "render", "seal"])
     cli.add_argument("run", type=c.name)
     args = cli.parse_args()
     cv2.setNumThreads(1)
@@ -311,6 +318,9 @@ def main():
     with torch.inference_mode():
         if args.stage == "prepare":
             prepare(args.run)
+            return
+        if args.stage == "adopt":
+            recovery.adopt(args.run, code())
             return
         with (root / "plan.json").open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

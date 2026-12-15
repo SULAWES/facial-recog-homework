@@ -222,4 +222,9 @@ def infer(swap, embedding, target):
     output, mask, unmixed, source, tgt = swap.run(
         ["output", "mask", FACE, "source", "target"], feed
     )
-    return dict(output=output, mask=mask, unmixed=unmixed, source=source, target=tgt)
+    # ORT may alias a passthrough fetch to the memory of a numpy feed without
+    # keeping the Python owner alive. Copy *before* the local feed can expire.
+    src_copy, target_copy = source.copy(), tgt.copy()
+    np.testing.assert_array_equal(src_copy, feed["source"])
+    np.testing.assert_array_equal(target_copy, feed["target"])
+    return dict(output=output, mask=mask, unmixed=unmixed, source=src_copy, target=target_copy)

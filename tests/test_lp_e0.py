@@ -8,7 +8,7 @@ import torch
 from PIL import Image
 
 from scripts.portrait_val.e0 import archive as a
-from scripts.portrait_val.e0 import compose, generate, model
+from scripts.portrait_val.e0 import compose, generate, model, recovery
 from scripts.portrait_val.protocol import write
 
 
@@ -139,6 +139,48 @@ def test_interruption_must_not_trigger_second_pass(tmp_path):
     with pytest.raises(ValueError, match="No retry"):
         generate.once(tmp_path, {"index": 3}, swap, *dummy_inputs())
     assert swap.calls == 0
+
+
+def test_borrowed_passthrough_values_are_owned_before_feed_expires():
+    class Aliasing(DummySession):
+        def run(self, names, feed):
+            self.bound = feed
+            return super().run(names, feed)
+
+    swap = Aliasing()
+    emb, crop = dummy_inputs()
+    result = model.infer(swap, emb, crop)
+    for k in ("source", "target"):
+        assert not np.shares_memory(result[k], swap.bound[k])
+        swap.bound[k].fill(42)
+    assert recovery.audit({}, result, emb, crop)["method"] == "live"
+
+
+def test_replay_requires_the_saved_id_suffix_and_original_raw_result(monkeypatch, tmp_path):
+    monkeypatch.setattr(recovery.files, "source_path", lambda *_: tmp_path)
+    emb, crop = dummy_inputs()
+    saved = model.infer(DummySession(), emb, crop)
+    saved["source"][0, :8] = -3
+    saved["target"][:] = -9
+    saved["mask"].fill(0.005)
+    saved["output"] = model.tensor(crop) * 0.995 + 0.005
+    values = {k: saved[k] for k in ("mask", "unmixed", "output")}
+
+    def record():
+        np.savez(tmp_path / "forward.npz", **saved)
+        return {"carried": recovery.files.fingerprints(tmp_path), "index": 30}
+
+    p = record()
+    evidence = recovery.audit(p, values, emb, crop)
+    assert recovery.valid(p, evidence) and evidence["method"] == "wrapper_replay"
+    assert evidence["live_identity_matches"] == 504
+    assert "source_max_error" not in evidence
+    assert not recovery.valid({}, evidence)
+    with pytest.raises(AssertionError):
+        recovery.audit(p, {**values, "output": -values["output"]}, emb, crop)
+    saved["source"][0, 9] = 0.001
+    with pytest.raises(AssertionError):
+        recovery.audit(record(), values, emb, crop)
 
 
 def test_inverse_grid_samples_forward_affine_with_pixel_centre_coordinates():
