@@ -12,8 +12,12 @@ from facial_recog.preprocessing.face_geometry import EYE_CONTOURS
 
 from ..adapter import motion_mask
 from ..anon import auxiliary, cache, fusion, motion, partners, propose, render, rim, teachers
+from ..anon import contract as c
 from ..direct_composite import FaceParser
+from ..protocol import read
 from . import bank, correction, fit, forecast, mesh, priors, rank, signals, targets
+
+EYE_CONTROL = c.CKPT / "dpp_eyes"
 
 
 def eye_regions(points):
@@ -75,8 +79,10 @@ class Pipeline:
         self.bank = bank.load()
         self.references = partners.references()
         self.classes = targets.class_order()
-        self.response = correction.load(model) if refined else None
+        self.response = correction.load(model, EYE_CONTROL.name) if refined else None
         if refined:
+            if read(EYE_CONTROL / "complete.json")["variant"] != "eyes_035":
+                raise ValueError("Only the validated partial eye correction is eligible")
             np.testing.assert_array_equal(self.response["scale"], self.model.local_scale.cpu())
         self.predictor = None
         if learned:

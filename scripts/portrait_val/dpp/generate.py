@@ -41,7 +41,7 @@ def recipe(mode, model):
         dependency["predictor"] = digest(c.local(c.CKPT / forecast.DEFAULT / "complete.json"))
     if mode == "refined":
         modules.append(correction.__file__)
-        dependency["correction"] = correction.binding()
+        dependency["correction"] = digest(c.local(pipeline.EYE_CONTROL / "complete.json"))
     return dict(
         model=model, mode=mode, dependency=dependency, bank=bank.binding(),
         proxy_cache=digest(c.local(c.DATA / bank.DEFAULT / "complete.json")),

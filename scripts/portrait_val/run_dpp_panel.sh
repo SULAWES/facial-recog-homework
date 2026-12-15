@@ -103,7 +103,7 @@ case "$stage" in
     smoke-*|rest-*)
         test -s "$ckpt/dpp_main/complete.json"
         test -s "$ckpt/dpp_forecast/complete.json"
-        mode=$(python - "$ckpt/dpp_correction/complete.json" <<'PY'
+        mode=$(python - "$ckpt/dpp_eyes/complete.json" <<'PY'
 import json
 import sys
 from pathlib import Path
