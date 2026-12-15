@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>图像配对评阅</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#16191c;--panel:#1f2326;--edge:#3a3f43;--text:#f5f5f2;--sub:#bac0c2;--accent:#bde3cf}
+body{background:var(--paper);color:var(--text);font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;margin:0}
+button,input,textarea,select{font:inherit;letter-spacing:inherit}
+button,select{color:var(--text);border-radius:6px;border:1px solid var(--edge);background:var(--panel);min-height:39px;cursor:pointer;padding:6px 14px;touch-action:manipulation}
+button:hover{background:#303538;border-color:#747b7e}
+button:disabled{opacity:.45;cursor:default}
+button.active,button.primary{background:var(--accent);color:#17201d;border-color:var(--accent);font-weight:650}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:solid 3px #ecc099;outline-offset:3px}
+main{max-width:1000px;padding:0 26px 26px;margin:auto}
+header,nav,.line,.actions,.numbers{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:16px 0;justify-content:space-between;border-bottom:1px solid var(--edge)}
+header b{font-size:19px;font-weight:600;letter-spacing:.05em}
+header b::before{display:inline-block;content:"";height:16px;width:12px;vertical-align:-1px;border-left:solid 4px var(--accent);border-right:solid 4px #929a9c;margin-right:12px}
+small,.muted,footer{color:var(--sub);font-size:13px}
+nav{justify-content:space-between;margin:15px auto 9px}
+select{font-variant-numeric:tabular-nums}
+nav .thin{border:none;background:none;color:var(--accent);padding:5px}
+progress{height:4px;accent-color:var(--accent);width:100%;display:block;border:none}
+progress::-webkit-progress-bar{background:var(--edge)}
+progress::-webkit-progress-value{background:var(--accent)}
+figure{margin:0 auto;width:min(100%, 870px)}
+.tag{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:14px;padding:9px 0;letter-spacing:.15em}
+.tag span:nth-child(2){color:var(--sub)}
+#pictures{display:block;width:100%;aspect-ratio:3;cursor:zoom-in;border:none;padding:0;margin:0;background:#292b2c;overflow:hidden;position:relative}
+#pictures::after{content:"";position:absolute;inset:0 33.333%;border-inline:solid 2px var(--paper);pointer-events:none}
+img{width:100%;height:auto;display:block}
+.tip{display:flex;justify-content:space-between;align-items:center;margin:8px 0 18px;gap:12px}
+.axis{display:grid;grid-template-columns:1fr minmax(378px,48%);gap:12px;align-items:center;border-top:1px solid var(--edge);padding:14px 0}
+.axis b{font-size:16px;font-weight:600}
+.axis small{display:block;margin-top:2px}
+.choices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.choices button{padding:8px 2px}
+textarea{display:block;background:#1b1e21;color:var(--text);border:1px solid var(--edge);border-radius:6px;padding:9px 11px;width:100%;height:48px;min-height:45px;resize:vertical}
+.details{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-top:14px}
+#status{color:var(--accent);min-height:22px;margin:5px 0 0;font-size:13px}
+footer{margin-top:12px;border-top:1px solid var(--edge);padding:12px 0}
+dialog{width:100vw;max-width:100vw;max-height:100vh;height:100vh;margin:0;background:#101215;padding:10px;border:none;color:var(--text)}
+dialog::backdrop{background:#101215}
+dialog .actions{justify-content:center}
+#wide{overflow:auto;width:100%;height:calc(100vh - 78px);margin-top:10px}
+#inner{width:max(100%,1152px);margin:auto;max-width:none}
+#inner .tag{position:sticky;top:0;background:#101215}
+@media(max-width:780px){
+ main{padding:0 14px 18px}.axis{grid-template-columns:1fr;gap:8px;padding:12px 0}
+ .details{margin-top:9px;gap:9px}.tip{margin:7px 0}.choices{gap:6px}
+ header{gap:8px;padding:12px 0}button,select{padding:6px 9px;font-size:14px}
+ header b{font-size:17px}header .actions{gap:6px}.tip small{font-size:12px}
+ nav{margin-top:10px;gap:6px}.numbers{gap:6px}.tag{padding:5px 0}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <b>图像配对评阅</b>
+  <div class="actions"><button id="load">导入答卷</button><button id="save" class="primary">导出答卷</button></div>
+  <input type="file" id="file" accept="application/json,.json" hidden>
+</header>
+<nav aria-label="切换题目">
+  <div class="numbers"><select id="jump" aria-label="题号"></select><span id="count" class="muted"></span></div>
+  <button class="thin" id="missing">跳至未评题 →</button>
+</nav>
+<progress id="progress" max="104" value="0" aria-label="已评项目"></progress>
+<figure>
+  <div class="tag"><span>左图</span><span>原图</span><span>右图</span></div>
+  <button id="pictures" aria-label="放大三张图片"><img id="panel" width="768" height="256" alt="左图、居中的原图、右图"></button>
+  <div class="tip"><small>左右顺序逐题随机。请分别判断两项，可以选择不同的图。</small><button id="zoom">放大</button></div>
+</figure>
+<section aria-label="本题选择">
+  <div class="axis"><div><b>画面自然度</b><small>哪张更像真实照片？看轮廓衔接、肤色、光影和局部瑕疵。</small></div>
+  <div class="choices" id="natural" role="group" aria-label="画面自然度"></div></div>
+  <div class="axis"><div><b>动作保真度</b><small>哪张更接近中间原图的视线、眼睑、眉口动作和头部朝向？</small></div>
+  <div class="choices" id="motion" role="group" aria-label="动作保真度"></div></div>
+  <textarea id="note" aria-label="观察备注" placeholder="备注（选填）" maxlength="600" rows="1"></textarea>
+</section>
+<div class="details">
+  <div class="actions"><button id="clear">清除本题</button><span class="muted" id="local"></span></div>
+  <div class="actions"><button id="prev">← 上一题</button><button class="primary" id="next">下一题 →</button></div>
+</div>
+<div id="status" role="status"></div>
+<footer>离线评阅 · 两图相当可判平。看不清、图像缺失时选「难判断」。请导出 JSON 留存答卷，未完成的答卷可继续导入。<br>
+键盘 ← → 切题，1 至 4 选择自然度，7 至 0 选择动作，Z 放大，Esc 返回。</footer>
+</main>
+<dialog id="viewer" aria-label="放大查看">
+  <div class="actions"><button id="fit">适合窗口</button><button id="two">2 倍</button><button id="three">3 倍</button><button id="close">返回</button></div>
+  <div id="wide"><div id="inner"><div class="tag"><span>左图</span><span>原图</span><span>右图</span></div><img id="full" alt="放大对照图"></div></div>
+</dialog>
+@@PANELS@@
+<script>
+'use strict';
+const el=id=>document.getElementById(id), token='@@ALBUM@@', storageKey='review-'+token;
+const axes=['natural','motion'], codes=['L','R','T','U'], labels=['左图','右图','平手','难判断'];
+const blank=n=>({trial:n+1,natural:null,motion:null,note:''});
+let answers=Array.from({length:52},(_,i)=>blank(i)), pos=0;
+const filled=r=>r.natural!==null && r.motion!==null;
+const ballot=()=>({schema:'pair-1',album:token,kind:'human',answers});
+function parse(s){
+  const v=JSON.parse(s);
+  if(v.album!==token || v.schema!=='pair-1'||v.kind!=='human'||!Array.isArray(v.answers)||v.answers.length!==52)
+    throw Error('这份答卷与当前图册不匹配。');
+  return v.answers.map((a,j)=>{
+    if(!a || a.trial!==j+1 || typeof a.note!=='string'||a.note.length>600 ||
+       !axes.every(k=>a[k]===null || codes.includes(a[k]))) throw Error('答卷选项有误。');
+    return {trial:j+1,natural:a.natural,motion:a.motion,note:a.note};
+  });
+}
+function persist(){
+  try{localStorage.setItem(storageKey,JSON.stringify(ballot()));el('local').textContent='已暂存到本机'}
+  catch{el('local').textContent='请导出保存'}
+}
+function update(){
+  let n=0, done=0;
+  answers.forEach((a,j)=>{
+    const c=axes.filter(k=>a[k]!==null).length;
+    n+=c;if(c===2)done++;
+    el('jump').options[j].text='第 '+String(j+1).padStart(2,'0')+' / 52  '+['　','·','✓'][c];
+  });
+  el('count').textContent='已完成 '+done+' / 52';
+  el('progress').value=n;
+  axes.forEach(k=>[...el(k).children].forEach((b,j)=>{
+    const on=answers[pos][k]===codes[j];b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+  }));
+  el('status').textContent=done===52?'两项均已评完，请导出答卷。':'';
+}
+function show(i){
+  pos=Math.max(0,Math.min(51,i));el('jump').selectedIndex=pos;
+  el('panel').src='data:image/webp;base64,'+el('p'+(pos+1)).textContent;
+  el('note').value=answers[pos].note;
+  el('prev').disabled=pos===0;el('next').disabled=pos===51;
+  update();
+}
+function choose(k,j){answers[pos][k]=codes[j];update();persist()}
+axes.forEach(k=>labels.forEach((label,j)=>{
+  const b=document.createElement('button'); b.textContent=label; b.onclick=()=>choose(k,j);el(k).append(b);
+}));
+answers.forEach((_,i)=>el('jump').add(new Option(String(i+1),String(i))));
+el('jump').onchange=()=>show(el('jump').selectedIndex);
+el('note').oninput=()=>{answers[pos].note=el('note').value;persist()};
+el('clear').onclick=()=>{answers[pos]=blank(pos);show(pos);persist()};
+el('prev').onclick=()=>show(pos-1);el('next').onclick=()=>show(pos+1);
+el('missing').onclick=()=>{for(let d=1;d<=52;d++){let i=(pos+d)%52;if(!filled(answers[i])){show(i);return}}update()};
+el('save').onclick=()=>{
+  const f=new Blob([JSON.stringify(ballot(),null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);
+  a.download='review-'+token.slice(0,10)+(answers.every(filled)?'-complete':'-draft')+'.json';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  el('status').textContent=answers.every(filled)?'已导出完整答卷。':'已导出草稿，尚有未评项。';
+};
+el('load').onclick=()=>el('file').click();
+el('file').onchange=async()=>{
+  const f=el('file').files[0]; if(!f)return;
+  try{
+    if(f.size>250000)throw Error('文件过大。');
+    const next=parse(await f.text());
+    if(answers.some(a=>a.natural||a.motion||a.note)&&!confirm('用导入的答卷替换当前进度？'))return;
+    answers=next;show(answers.findIndex(a=>!filled(a)));persist();el('status').textContent='已导入答卷。';
+  }catch(err){el('status').textContent='导入失败，请核对图册与文件。'}
+  finally{el('file').value=''}
+};
+function scale(n){
+  el('inner').style.width=n?(768*n)+'px':'100%';
+  el('wide').scrollLeft=(el('wide').scrollWidth-el('wide').clientWidth)/2;
+}
+el('pictures').onclick=el('zoom').onclick=()=>{
+  el('full').src=el('panel').src;el('viewer').showModal();scale(2);
+};
+el('close').onclick=()=>el('viewer').close();
+el('fit').onclick=()=>scale(0);el('two').onclick=()=>scale(2);el('three').onclick=()=>scale(3);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||el('viewer').open||['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName))return;
+  if(e.key==='ArrowLeft')show(pos-1);
+  else if(e.key==='ArrowRight')show(pos+1);
+  else if(e.key.toLowerCase()==='z')el('zoom').click();
+  else if(/^[12347890]$/.test(e.key)){const j='12347890'.indexOf(e.key);choose(axes[Math.floor(j/4)],j%4)}
+  else return;
+  e.preventDefault();
+});
+try{const s=localStorage.getItem(storageKey);if(s)answers=parse(s)}catch{}
+show(answers.findIndex(a=>!filled(a)));
+</script>
+</body>
+</html>

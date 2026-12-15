@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>E0 · 同代理路径复查</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#15181c;--fg:#f3f3f2;--muted:#b7bfc6;--gray:#393e44;--ok:#a8e5ca;--warn:#ffbd8c;--panel:#20252b}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1170px;padding:20px 28px 40px;margin:auto}
+header,.row,nav,.figs,.metric-row,.axes,.quick{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.between,header,nav{justify-content:space-between}
+h1{font-size:23px;margin:0;font-weight:600;letter-spacing:.02em}
+header{align-items:baseline;margin-bottom:14px}
+.sub,small,footer{color:var(--muted);font-size:13px}
+p{margin:0}
+button,select,a{color:inherit;font:inherit}
+a{color:var(--ok);text-underline-offset:4px}
+button,select{border:1px solid var(--gray);border-radius:6px;background:var(--panel);padding:6px 11px;min-height:38px;cursor:pointer;font-size:14px}
+button:not(.image):hover{border-color:var(--muted)}
+button.on{background:var(--ok);color:#14251e;font-weight:600;border-color:transparent}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:solid 2px var(--warn);outline-offset:4px}
+nav{padding:13px 0;border-top:1px solid var(--gray);border-bottom:1px solid var(--gray)}
+.quick{gap:6px}
+.quick button{font-size:13px;min-height:34px;padding:5px 9px}
+.meta{margin:14px 0 9px}
+#current{font-size:24px;font-weight:650;letter-spacing:.03em}
+.tag{background:#28302e;border-radius:4px;color:var(--ok);padding:2px 8px;font-size:13px}
+.images{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.figure{min-width:0;text-align:left}
+.image,img{display:block;width:100%;aspect-ratio:1/1}
+.image{background:var(--panel);border:none;padding:0;overflow:hidden;cursor:zoom-in}
+.image:hover img{filter:brightness(1.04)}
+.caption{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;gap:6px}
+.caption span{font-size:14px;font-weight:550}.caption a{font-size:12px;text-decoration:none}
+#cue{padding:10px 0 12px;line-height:1.8;color:#e2e6e8}
+#cue:empty{display:none}
+#cue.warning,.warn{color:var(--warn)}
+.ok{color:var(--ok)}
+.legend{color:var(--muted);font-size:13px;margin:4px 0 8px}
+.scroll{max-width:100%;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;min-width:552px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--gray)}
+th{color:var(--muted);font-weight:500;font-size:13px}
+th:first-child,td:first-child{text-align:left;padding-left:2px}
+th:last-child,td:last-child{padding-right:2px}
+#caseTable{border-top:1px solid var(--gray)}
+#caseTable tr:last-child td{border-bottom:0}
+#caseTable tr:first-child td{color:var(--muted)}
+.axes{background:var(--panel);font-size:14px;padding:9px 12px;border-radius:6px;margin-top:10px;gap:10px 24px}
+details{padding:13px 0;border-bottom:1px solid var(--gray)}
+summary{font-weight:600;cursor:pointer;list-style-position:inside}
+summary small{margin-left:10px;font-weight:400}
+details .images{margin-top:12px}
+details .explain{margin-top:10px;max-width:940px;color:var(--muted);font-size:14px}
+footer{margin-top:16px}
+dialog{max-width:96vw;max-height:96vh;padding:14px;border:1px solid var(--gray);border-radius:10px;background:var(--bg);color:inherit}
+dialog::backdrop{background:#000c}
+#large{width:min(86vw,77vh,760px);margin:10px auto}
+@media(max-width:800px){
+main{padding:14px 12px 22px}h1{font-size:20px}.images{grid-template-columns:repeat(2,1fr);gap:10px}
+nav{gap:9px}nav .row{gap:7px}.quick{flex-wrap:nowrap;max-width:100%;overflow-x:auto;padding:2px}
+.quick button{flex-shrink:0}.meta{gap:6px}
+.caption span,table,th{font-size:13px}td,th{padding:6px}
+#current{font-size:19px}.axes{gap:6px 15px}.row{gap:8px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>同代理路径复查</h1><p class="sub">历史开发集样本 · 单次换脸 · 已揭盲</p></div>
+  <div class="row"><a href="focus.png">五例总览</a><a href="../evaluation/per_image.csv">逐图记录</a><a href="../evaluation/ledger.csv">输入核验</a></div>
+</header>
+<nav>
+ <div class="row">
+  <select id="scope" aria-label="分组">
+   <option value="focus">重点 5 张</option><option value="random32">随机 32 张</option>
+   <option value="diagnostic20">诊断 20 张</option><option value="lenses">眼镜失败 2 张</option>
+   <option value="added">随机组新增通过</option><option value="all">全部按序号</option>
+  </select>
+  <button id="prev" aria-label="上一张">←</button><select id="select" aria-label="图片序号"></select>
+  <button id="next" aria-label="下一张">→</button>
+ </div>
+ <div class="quick" id="links" aria-label="快速选择"></div>
+</nav>
+<div class="row between meta">
+ <div class="row"><strong id="current"></strong><span id="grp" class="tag"></span><span id="idmeta" class="sub"></span></div>
+ <small id="check"></small>
+</div>
+<div class="images" id="main"></div>
+<p id="cue"></p>
+<div class="scroll"><table id="caseTable">
+<thead><tr><th>图像</th><th>主模型</th><th>同判</th><th>Top-1 命中</th><th>余弦</th><th>固定验证通过</th><th>三项成功</th><th>重检</th></tr></thead>
+<tbody id="caseRows"></tbody>
+</table></div>
+<p class="legend">原图为对照。固定验证以原五点和阈值 <span id="tau"></span> 判定。三项成功要求同判、Top-1 未命中、固定验证未通过。点击图片可放大。</p>
+<div class="axes"><strong>AI 盲看</strong><span id="natural"></span><span id="motion"></span><small>单份记录 · 人评待评</small></div>
+<details id="native">
+ <summary>对齐与未融合输出 <small>原生 256 × 256 坐标</small></summary>
+ <div class="images" id="nativeImgs"></div>
+ <p class="explain">代理向量直接输入。模型内部用原生掩码融合未混合的人脸和对齐后的原图。掩码以白色表示生成脸权重大。回贴使用模型标准输出。</p>
+</details>
+<details id="reproject">
+ <summary>回贴与有效掩码 <small>原图坐标</small></summary>
+ <div class="images" id="pasteImgs"></div>
+ <p class="explain" id="pasteInfo"></p>
+ <div class="images" id="otherImgs"></div>
+ <p class="explain">外层掩码与历史 D+ 逐像素相同，黑色区域保持原图。细节权重为零时，合成器使用生成层的皮肤延拓。直接细节范围为原生掩码投影、细节权重和外层掩码的乘积，只用于定位，无法表示多频带及补色后的全部贡献。</p>
+</details>
+<details id="group">
+ <summary>本组全部样本 <small id="denom"></small></summary>
+ <div class="scroll"><table><thead><tr><th>图像</th><th>主 ECR</th><th>Top-1</th><th>固定 TAR</th><th>三项成功</th><th>漏检</th></tr></thead>
+ <tbody id="groupRows"></tbody></table></div>
+ <p class="explain" id="tallies"></p>
+</details>
+<footer>历史 384 张开发集中的 52 个去重序号，各用 D+ 最终选中的同一张合成代理。随机组单列，另外 20 张只作诊断。此处只检验生成路径，无法对完整系统排名。<br>← → 切换同组样本。数据保存在本机，含原图，请勿公开分享。</footer>
+</main>
+<dialog id="zoom"><div class="row between"><b id="name"></b><button id="close">关闭</button></div><img id="large" alt="放大图"><a id="get" download>下载 PNG</a></dialog>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('data').textContent);
+const id=i=>String(i).padStart(3,'0'), rows=data.cases, byId=Object.fromEntries(rows.map(r=>[r.index,r]));
+const names={original:'原图',Dplus:'D+',E0:'E0',T:'平手',U:'难判断'};
+const expr={neutral:'中性',angry:'愤怒',sad:'悲伤',disgust:'厌恶',happy:'高兴',fear:'恐惧',surprise:'惊讶'};
+const notes={
+ '047':'视线　原图眼珠明显朝画面右侧。D+ 近正视、嘴唇分开，E0 保留侧视和闭唇。两图都没有保住原模型的中性判定。',
+ '186':'视线　E0 保住了向画面右上方看的动作，但把偏向一边的噘嘴变成了浅笑。D+ 的视线回正，主模型却与原图同判。',
+ '287':'侧脸　E0 的额头高光、鼻尖和下颌更连贯。两张都通过固定身份验证。这一例只属于诊断组。',
+ '311':'眼睑　原图画面右眼接近闭合。D+ 把双眼都睁开，E0 保留不对称开合和脸部纹样，仍被两项身份指标命中。',
+ '307':'微笑　两图都是闭唇笑，E0 的脸颊提起和眼尾较接近原图。D+ 视线偏上。只有 E0 通过固定身份验证。',
+ '030':'严重视觉失败　回贴前眼睛可见，但透明镜片内的细节权重为零，成品双眼被肤色填平。样本保留在随机组分母中。',
+ '029':'严重视觉失败　回贴前眼睛可见，但透明镜片内的细节权重为零，成品双眼被肤色填平。样本保留在诊断组分母中。',
+ '273':'局部失败　观察刘海下方的平涂区域。动作和局部自然度可出现相反的偏好。',
+ '034':'反例　E0 保留了侧后方亮光，目光却转向镜头。对照原图向下看的动作。'
+};
+const groups={
+ focus:data.focus.map(id),lenses:['030','029'],all:rows.map(r=>r.index).sort(),
+ added:rows.filter(r=>r.group==='random32' && r.E0_tar && !r.Dplus_tar).map(r=>r.index)
+};
+for(const k of ['random32','diagnostic20'])groups[k]=rows.filter(r=>r.group===k).map(r=>r.index);
+let list=groups.focus, cur;
+function draw(place,c,entries){
+ const dest=$(place);dest.replaceChildren();
+ for(const [key,title] of entries){
+  const box=document.createElement('div');box.className='figure';
+  const caption=document.createElement('div');caption.className='caption';
+  const label=document.createElement('span');label.textContent=title;caption.append(label);
+  const path='png/'+c.index+'/'+key+'.png';
+  const button=document.createElement('button');button.className='image';button.setAttribute('aria-label','放大'+title);
+  const image=new Image();image.alt=title;image.src=path;button.append(image);
+  const a=document.createElement('a');a.download=c.index+'-'+key+'.png';a.href=path;a.textContent='PNG ↗';
+  caption.append(a);box.append(caption,button);dest.append(box);
+  button.onclick=()=>{$('name').textContent='#'+c.index+' · '+title;$('large').src=path;$('get').href=path;
+    $('get').download=a.download;$('zoom').showModal()};
+ }
+}
+function add(place,vals){
+ const row=$(place).insertRow();for(const v of vals){
+  const [text,cls]=Array.isArray(v)?v:[v,'']; const el=row.insertCell();el.textContent=text;el.className=cls||'';
+ }
+}
+function event(v,good){return [v?'是':'否',v?(good?'ok':'warn'):'']}
+function show(key){
+ const c=byId[key],lens=groups.lenses.includes(key);cur=key;
+ $('select').value=key;$('current').textContent='#'+key;
+ $('grp').textContent=c.group==='random32'?'随机组':'仅诊断';
+ $('idmeta').textContent='代理 '+id(c.partner)+' · 历史槽位 '+c.slot_0based+'（从 0 起）';
+ $('check').textContent=(c.audit==='live'?'512 维现场回读':'504 维现场回读 + 封装复核')+' · '+c.calls+' 次换脸';
+ for(const b of $('links').children)b.classList.toggle('on',b.dataset.key===key);
+ $('cue').textContent=c.failure||notes[key]||'';$('cue').className=lens?'warning':'';
+ draw('main',c,[['source','原图'],['partner','合成代理 '+id(c.partner)],['Dplus','D+'],['final','E0']]);
+ $('caseRows').replaceChildren();$('groupRows').replaceChildren();
+ const g=data.groups[c.group];$('denom').textContent=g.n+' 张，'+g.identities+' 个原身份';
+ for(const k of ['original','Dplus','E0']){
+   const v=p=>c[k+'_'+p];
+   add('caseRows',[names[k],expr[v('class')]||'缺失',event(v('ecr'),true),event(v('top1'),false),
+     v('cosine')===''?'—':v('cosine').toFixed(4),event(v('tar'),false),event(v('joint'),true),v('miss')?'漏检':'检出']);
+   add('groupRows',[names[k],...['ecr','top1','tar','joint','miss'].map(p=>g.counts[k][p]+' / '+g.n)]);
+ }
+ $('tau').textContent=data.threshold.toFixed(9);
+ $('natural').textContent='画面自然度　'+names[c.ai.natural];
+ $('motion').textContent='动作保真度　'+names[c.ai.motion];
+ const ai=data.ai[c.group];const tally=k=>['E0','Dplus','T','U'].map(n=>names[n]+' '+ai[k][n]).join('，');
+ $('tallies').textContent='AI 盲看在画面自然度上的记录为 '+tally('natural')+'。动作保真度为 '+tally('motion')+'。';
+ draw('nativeImgs',c,[['target','对齐原图'],['raw','未融合人脸'],['native_mask','原生掩码'],['network','模型标准输出']]);
+ draw('pasteImgs',c,[['projected','回贴前'],['mix','细节权重'],['alpha','外层掩码'],['final','最终成品']]);
+ draw('otherImgs',c,[['valid','有效采样范围'],['projected_mask','原生掩码投影'],['direct_detail','直接细节范围'],['source','原图']]);
+ $('pasteInfo').textContent='回贴区域中有 '+c.clipped+' 个像素中心位于裁剪范围外。'+(lens?'重点观察镜片内黑色细节权重和白色外层掩码的重叠。':'');
+ if(lens)$('reproject').open=true;
+}
+function scope(group,key){
+ $('scope').value=group;list=groups[group];$('select').replaceChildren();
+ list.forEach(k=>$('select').add(new Option('#'+k,k)));show(key||list[0])
+}
+function step(n){show(list[(list.indexOf(cur)+n+list.length)%list.length])}
+$('select').onchange=e=>show(e.target.value);$('scope').onchange=e=>scope(e.target.value);
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('close').onclick=()=>$('zoom').close();
+for(const key of [...groups.focus,...groups.lenses]){
+ const b=document.createElement('button');b.textContent='#'+key;b.dataset.key=key;
+ b.onclick=()=>scope(groups.focus.includes(key)?'focus':'lenses',key);$('links').append(b);
+}
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT'||$('zoom').open||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
+});
+const initial=location.hash.slice(1);if(groups.all.includes(initial))scope('all',initial);else scope('focus');
+</script>
+</body>
+</html>
