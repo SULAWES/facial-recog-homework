@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>ANONTOKYO D++ · 匿名化对照图册</title>
+<style>
+:root{color-scheme:dark;--bg:#101515;--panel:#172021;--border:#314043;--ink:#f2f6f6;--soft:#acbdbd;--hot:#8fe4c2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.55}
+header{border-bottom:1px solid var(--border)}
+header>div,main{max-width:1536px;width:94%;margin:auto}
+header>div,.row,.nav,.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div{justify-content:space-between;padding:16px 0}
+.logo{letter-spacing:.05em;font-size:17px;font-weight:780}
+.logo b{color:var(--hot)}
+.tag{color:var(--soft);letter-spacing:.04em;font-size:13px}
+main{padding:22px 0 54px}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(20px,2.1vw,30px);font-weight:680}
+h2{font-size:17px;font-weight:670}
+small,p,.soft{color:var(--soft);font-size:13px}
+p{max-width:85ch}
+button,input,select{font:inherit;font-size:14px;background:#202b2d;border:1px solid #3a5052;color:var(--ink);padding:8px 12px;border-radius:7px;max-width:100%}
+button,select,input[type=range]{cursor:pointer}
+button:hover,select:hover{border-color:var(--hot)}
+input:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button.accent{background:var(--hot);border-color:transparent;color:#132822;font-weight:650}
+button[aria-pressed=true]{color:var(--hot);border-color:var(--hot)}
+input[type=number]{width:84px}
+input[type=range]{accent-color:var(--hot);width:min(70%,375px);padding:0}
+label{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:13px}
+.nav{justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding-bottom:16px}
+.toolbar{margin:18px 0 12px;justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(7px,1.1vw,18px)}
+figure{min-width:0}
+figcaption{color:#e0ebeb;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;font-size:14px;font-weight:570}
+figcaption span{font:12px ui-monospace,monospace;color:var(--soft);white-space:nowrap}
+canvas{display:block;background:#0b1011;width:100%;border-radius:4px}
+#main canvas{margin-bottom:6px}
+#main figure:nth-child(3) figcaption,#main figure:nth-child(4) figcaption{color:var(--hot)}
+#status{color:var(--hot);font:13px ui-monospace,monospace}
+#issue{color:#ffc4a5}
+.hint{margin:12px 0 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+details{padding:16px 0;border-top:1px solid var(--border)}
+details:last-of-type{border-bottom:1px solid var(--border)}
+summary{font-size:16px;font-weight:650;cursor:pointer}
+details p{margin:10px 0}
+.audit{margin-top:14px}
+.audit h2{font-size:14px;color:var(--hot);font-weight:600}
+.audit figure{background:var(--panel);padding:8px}
+.audit figcaption{min-height:26px;font-size:12px}
+#slider{margin:16px auto 0;max-width:560px;image-rendering:auto}
+.center{justify-content:center;margin:14px 0}
+#tray .win{outline:2px solid var(--hot);outline-offset:-2px}
+#tray figcaption{flex-wrap:wrap;min-height:44px}
+#tray figcaption span{white-space:normal;color:var(--hot)}
+#tray .grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+#tray figure{padding:5px}
+footer{margin-top:26px;color:var(--soft);font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:990px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#tray .grid{grid-template-columns:repeat(4,minmax(0,1fr))}figcaption{font-size:13px}.nav,header>div{align-items:flex-start}}
+@media(max-width:560px){.row{gap:6px}.tag{font-size:11px}button,input,select{font-size:13px;padding:7px}.toolbar{gap:8px}.grid{gap:8px}figcaption{font-size:12px;flex-wrap:wrap;align-content:center}#tray .grid{grid-template-columns:repeat(2,minmax(0,1fr))}label{flex-wrap:wrap}#group{max-width:65vw}}
+</style>
+<header><div><div class="logo">ANONTOKYO <b>D++</b></div><span class="tag" id="scope"></span></div></header>
+<main>
+<div class="nav">
+  <label>专题 <select id="group" aria-label="专题"></select></label>
+  <div class="row"><button id="prev" aria-label="上一张">← 上一张</button><span id="status" aria-live="polite"></span><button class="accent" id="next" aria-label="下一张">下一张 →</button></div>
+  <form class="row" id="jump"><select id="number" aria-label="编号体系"><option value="dev">开发集 #</option><option value="val">Val V</option></select><input id="id" type="number" min="0" placeholder="047" required aria-label="样本序号"><button>跳转</button></form>
+</div>
+<div class="toolbar">
+  <div><h1 id="title"></h1><small>两套序号均从 0 开始，P 代表代理库序号</small></div>
+  <div class="row"><label>第三列 <select id="a"></select></label><label>第四列 <select id="b"></select></label><button id="reset">恢复默认</button></div>
+</div>
+<p id="issue" role="alert" hidden></p>
+<div class="grid" id="main"></div>
+<div class="hint"><p>上排为完整画布，下两排使用原图的同一眼部和嘴部区域。左右方向键翻页，按空格切换局部放大。</p><button id="toggle" aria-pressed="true">局部放大</button></div>
+<details id="compare">
+  <summary>滑动对比任意两列</summary>
+  <div class="row center"><label>左边 <select id="left"></select></label><label>右边 <select id="right"></select></label></div>
+  <canvas width="512" height="512" id="slider" aria-label="左右划分对比"></canvas>
+  <div class="row center"><span class="soft">左</span><input id="split" type="range" min="0" max="100" value="50" aria-label="分界位置"><span class="soft">右</span></div>
+</details>
+<details id="audit"><summary>贴回前后与眼周覆盖</summary>
+  <p>左起为投影后的代理脸、保留代理细节的权重、贴回范围及匿名成品。第二格越暗，代理皮肤填充越多。第三格黑色保留原图，白色由代理覆盖。重点检查眼睑、眼镜、鼻尖、下颌和发际线。</p>
+  <div id="layers"></div>
+</details>
+<details id="candidates"><summary>候选与最终选择</summary>
+  <p id="trayhint">仅展示实际完成第二次解码的候选。绿色框标出各方案的赢家。需要查看更多样本时，请在上方选择“候选与赢家”。</p>
+  <div id="tray"></div>
+</details>
+<footer>内部研究资料，含可识别原图，请勿公开传播。随机组采用种子 42。动作专题由原图定位信号或目视挑选，类别和救回、丢失专题为封存后的分析。图像仅用于视觉复核，无法据此证明身份安全或真实情绪。</footer>
+</main>
+<script id="manifest" type="application/json">@@MANIFEST@@</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("manifest").textContent);
+const $=id=>document.getElementById(id), titles=data.titles, names=data.names;
+const groupNames=Object.keys(data.groups);
+let pos=0, current=null, full=null, generation=0, detail=true;
+function el(tag,cls,text){let v=document.createElement(tag);if(cls)v.className=cls;if(text!==undefined)v.textContent=text;return v}
+function option(target,value,label){const o=el('option','',label);o.value=value;target.append(o)}
+function pad(n,d=2){return String(n).padStart(d,'0')}
+function err(text){$('issue').hidden=!text;$('issue').textContent=text}
+function idList(){return data.groups[$('group').value]}
+function asset(folder,row){return folder+'/'+pad(row.v,4)+'.webp'}
+function load(file){return new Promise((yes,no)=>{const im=new Image();im.onload=()=>yes(im);im.onerror=()=>no(new Error('图像读取失败，请保留完整目录并先解压文件。'));im.src=data.inline?data.inline[file]:file})}
+function tile(im,index,crop=[0,0,256,256]){
+  const c=el('canvas');const w=Math.floor(im.naturalWidth/256);c.width=512;c.height=Math.round(512*crop[3]/crop[2]);
+  const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
+  ctx.drawImage(im,index%w*256+crop[0],Math.floor(index/w)*256+crop[1],crop[2],crop[3],0,0,c.width,c.height);
+  return c
+}
+function figure(label,sub){const f=el('figure'),cap=el('figcaption','',label);if(sub)cap.append(el('span','',sub));f.append(cap);return f}
+function main(){
+  if(!full)return;
+  $('main').replaceChildren();
+  for(const key of ['Original','Dplus',$('a').value,$('b').value]){
+    const idx=names.indexOf(key),f=figure(titles[key],key==='Original'?'':('P'+pad(current.p[key])));
+    f.append(tile(full,idx));
+    if(detail) f.append(tile(full,idx,current.eyes),tile(full,idx,current.mouth));
+    $('main').append(f)
+  }
+  slide();
+}
+function slide(){
+  if(!full||!$('compare').open)return;
+  const ctx=$('slider').getContext('2d'), x=Math.round(512*Number($('split').value)/100);
+  const draw=key=>ctx.drawImage(full,256*names.indexOf($(key).value),0,256,256,0,0,512,512);
+  draw('right');ctx.save();ctx.beginPath();ctx.rect(0,0,x,512);ctx.clip();draw('left');ctx.restore();
+  ctx.fillStyle='#91f0c7';ctx.fillRect(x-1,0,2,512)
+}
+async function audit(){
+  if(!$('audit').open||!current)return;
+  const id=generation;
+  try{
+    const im=await load(asset('detail',current));if(id!==generation)return;
+    $('layers').replaceChildren();
+    data.audit.forEach((name,i)=>{
+      const box=el('div','audit'),g=el('div','grid');
+      box.append(el('h2','',titles[name]+'  ·  P'+pad(current.p[name])),g);
+      ['代理投影','细节权重','贴回范围','成品'].forEach((text,j)=>{
+        const f=figure(text);f.append(tile(im,i*4+j),tile(im,i*4+j,current.eyes));g.append(f)
+      });$('layers').append(box)
+    });
+  }catch(e){if(id===generation)err(e.message)}
+}
+async function tray(){
+  $('tray').replaceChildren();if(!$('candidates').open||!current)return;
+  if(!current.pools){$('tray').append(el('p','','本样本保留在主对照中。代表性候选请见“候选与赢家”专题。'));return}
+  const id=generation;
+  try{
+    const im=await load(asset('candidates',current));if(id!==generation)return;
+    let offset=0;$('tray').replaceChildren();
+    current.pools.forEach(pool=>{
+      const box=el('div','audit'),g=el('div','grid');
+      box.append(el('h2','',pool.name+'  ·  '+pool.proxies.length+' 张成品'),g);
+      pool.proxies.forEach((proxy,i)=>{
+        const winners=pool.arms.filter(k=>current.p[k]===proxy).map(k=>data.short[k]);
+        const f=figure('P'+pad(proxy),winners.join(' / '));if(winners.length)f.className='win';
+        f.append(tile(im,offset+i));g.append(f)
+      });
+      offset+=pool.proxies.length;$('tray').append(box)
+    })
+  }catch(e){if(id===generation)err(e.message)}
+}
+async function show(){
+  const id=++generation;const order=idList();pos=(pos+order.length)%order.length;
+  const key=order[pos];current=data.rows[key];full=null;err('');
+  $('status').textContent=(pos+1)+' / '+order.length;
+  $('title').textContent=(key<384?'#'+pad(key,3)+'   ·   ':'')+'V'+pad(current.v,4);
+  $('main').replaceChildren();$('layers').replaceChildren();$('tray').replaceChildren();
+  try{const im=await load(asset('images',current));if(id!==generation)return;
+      full=im;main();audit();tray()}
+  catch(e){if(id===generation)err(e.message)}
+}
+function next(delta){pos+=delta;show()}
+function toggle(){detail=!detail;$('toggle').setAttribute('aria-pressed',String(detail));main()}
+function defaults(){$('a').value=data.focus;$('b').value=data.fast;$('left').value='Dplus';$('right').value=data.focus;$('split').value=50;main()}
+$('scope').textContent='受控研究图册   ·   '+data.note+'   ·   '+Object.keys(data.rows).length+' 张';
+for(const key of groupNames)option($('group'),key,key+'  ('+data.groups[key].length+')');
+for(const id of ['a','b','left','right'])for(const name of names)option($(id),name,titles[name]);
+$('prev').onclick=()=>next(-1);$('next').onclick=()=>next(1);$('reset').onclick=defaults;
+$('toggle').onclick=toggle;$('group').onchange=()=>{pos=0;show()};
+$('a').onchange=main;$('b').onchange=main;$('compare').ontoggle=slide;
+$('left').onchange=slide;$('right').onchange=slide;$('split').oninput=slide;
+$('audit').ontoggle=audit;$('candidates').ontoggle=tray;
+$('jump').onsubmit=e=>{
+  e.preventDefault();const n=Number($('id').value);
+  const k=$('number').value==='dev'?(n<384?n:-1):Number(Object.keys(data.rows).find(i=>data.rows[i].v===n));
+  if(!Number.isInteger(k)||!(k in data.rows)){err('当前图册没有这个序号。完整 Val 与开发集使用不同编号。');return}
+  if(!idList().includes(k))$('group').value=groupNames.find(g=>data.groups[g].includes(k));
+  pos=idList().indexOf(k);show()
+};
+window.addEventListener('keydown',e=>{
+  if(['SELECT','INPUT','BUTTON'].includes(e.target.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();next(e.key==='ArrowLeft'?-1:1)}
+  if(e.code==='Space'){e.preventDefault();toggle()}
+});
+defaults();show();
+</script>
+</html>
