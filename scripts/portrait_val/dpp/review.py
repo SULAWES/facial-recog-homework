@@ -59,15 +59,20 @@ def budget(traces):
     attempts = np.array([t["attempted"] for t in traces])
     extra = np.array([t["expanded"] for t in traces], bool)
     fixed = mode in ("standard", "refined")
-    revised = (adapted == 17) & (mode == "refined")
     expected = np.full(len(traces), 16) if fixed else 2 + 2 * extra
+    revised = (adapted == expected + 1) & (mode in ("refined", "scout_eye"))
     np.testing.assert_array_equal(adapted, expected + revised)
     np.testing.assert_array_equal(attempts, expected * (1 if fixed else 2))
-    slots = np.array([
-        t["choices"]["Refined"] if mode == "refined" else next(iter(t["choices"].values()))
-        for t in traces
-    ])
-    if (slots < 0).any() or (slots >= adapted).any() or (fixed and extra.any()):
+    pair = {"refined": ("Balanced", "Refined"), "scout_eye": ("Scout", "ScoutEye")}.get(mode)
+    if pair:
+        parents = np.array([t["choices"][pair[0]] for t in traces])
+        slots = np.array([t["choices"][pair[1]] for t in traces])
+        if ((slots != parents) & (slots != expected)).any():
+            raise ValueError("An eye correction must keep the original proxy slot or retry it")
+    else:
+        parents = slots = np.array([next(iter(t["choices"].values())) for t in traces])
+    if ((parents < 0).any() or (parents >= expected).any() or (slots >= adapted).any()
+            or (fixed and extra.any())):
         raise ValueError("Invalid selected slot or expansion")
     ms = np.asarray([t["seconds"] for t in traces]) * 1000
     records = [z for t in traces for z in t["proposals"]]
@@ -76,8 +81,9 @@ def budget(traces):
     return dict(
         n=len(traces), attempts=float(attempts.mean()), adapted=float(adapted.mean()),
         extra=int(extra.sum()), rate=float(extra.mean()),
-        extra_selected=int((extra & (slots >= 2)).sum()),
-        corrections=int(revised.sum()), accepted=int((slots == 16).sum()),
+        # A retry at slot 4 can still belong to a proxy from the *first* batch.
+        extra_selected=int((extra & (parents >= 2)).sum()),
+        corrections=int(revised.sum()), accepted=int((slots == expected).sum()),
         proposals=len(records), untracked=sum(not t["independent"]["tracked"] for t in records),
         repairs=sum(bool(t["repair"] or t["map_fallback"]) for t in records),
         mean_ms=float(ms.mean()), p50_ms=float(np.median(ms)), p95_ms=float(np.percentile(ms, 95)),

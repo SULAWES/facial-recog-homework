@@ -56,6 +56,24 @@ def test_correction_is_one_adaptation_but_no_additional_draft():
     assert m["attempts"] == 16 and m["adapted"] == 50 / 3 and m["proposals"] == 50
 
 
+def test_staged_correction_inherits_its_parent_batch():
+    x = dict(repair=[], map_fallback=False, independent=dict(tracked=True))
+    rows = [
+        dict(mode="scout_eye", adapted=n, attempted=8 if n >= 4 else 4, expanded=n >= 4,
+             proposals=[x] * n, seconds=1.3, peak_bytes=2**20,
+             choices=dict(ScoutEye=chosen, Scout=parent))
+        for n, parent, chosen in ((2, 0, 0), (3, 1, 2), (5, 1, 4), (5, 2, 4), (5, 2, 2))
+    ]
+    m = review.budget(rows)
+    assert (m["extra"], m["extra_selected"]) == (3, 2)
+    assert (m["corrections"], m["accepted"]) == (4, 3)
+    assert m["attempts"] == 32 / 5 and m["adapted"] == 4 and m["proposals"] == 20
+    for key, invalid in (("Scout", 4), ("ScoutEye", 1)):
+        row = rows[-1]
+        with pytest.raises(ValueError):
+            review.budget([dict(row, choices={**row["choices"], key: invalid})])
+
+
 def test_source_profile_order_invariant_to_eye_scale_and_roll():
     five = np.zeros((10, 5, 2))
     five[:, 1] = [4, 0]
