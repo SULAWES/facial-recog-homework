@@ -88,7 +88,9 @@ def plan(meta, smoke):
     null = [(j, "Original", "Original") for j in random[:8]]
     if smoke:
         return [tasks[0], before[0], null[0]]
-    return [*tasks, *before, *null]
+    risk = [(int(j), "gap", k) for j, row in meta["rows"].items()
+            for k in range(len(row.get("proof", [])))]
+    return [*tasks, *before, *null, *risk]
 
 
 def tile(archive, folder, number, col, row=0):
@@ -110,6 +112,12 @@ def views(archive, meta, job):
             return tile(archive, "detail", row["v"], 0, meta["audit"].index(b))
         return tile(archive, "images", row["v"], meta["names"].index(arm))
 
+    if a == "gap":
+        if not 0 <= b < len(row["proof"]):
+            raise ValueError("Missing risk record")
+        at = len(meta["audit"]) + b
+        return row, [get("Original"), *(tile(archive, "detail", row["v"], i, at)
+                                       for i in (0, 3))]
     return row, [get(k) for k in ("Original", a, b)]
 
 
@@ -213,7 +221,7 @@ def build(args):
         results = []
         for job in todo:
             row, images = views(archive, meta, job)
-            layer = job[1] == "layer"
+            layer = job[1] in {"layer", "gap"}
             pair = [parse(inspect(board(row, images, side), layer), side) for side in (False, True)]
             results.append(dict(job=job, votes=pair, flags=stable(*pair, layer)))
             if len(results) % 16 == 0:

@@ -31,7 +31,10 @@ README = """ANONTOKYO D++ 受控图册
 历史 # 是 384 张开发集中的零基序号。V 是完整有效 Val 中的零基序号。
 P 是代理库序号。主图按 256 像素原始画布无损封装，局部放大使用相同原图坐标。
 历史七例、随机组和动作专题供目视检查。困难类及救回、丢失分组来自事后统计。
-每个候选集合都标出实际赢家。快速路径仅展示完成适配的候选。
+每个候选集合都按实际槽位标出赢家。第 17 张若出现，为同代理修正的第二次成品。
+快速路径仅展示完成适配的候选。眼部缺口专题增加风险候选的投影与合成对照。
+缺口为原眼区内支持度 100% 而细节权重为零的比例，单眼至少 16 像素，两眼取大。
+覆盖比例不是眼睛消失的判据。视线、对齐和遮挡均可能改变覆盖。
 summary.csv 与 paired.csv 使用统一权重的 2604 张 Val。数字为比例，误差项保留原单位。
 confusion.csv 以原图主分类为行、匿名图主分类为列。movement.csv 以误差减少为改善。
 单文件预览使用压缩画面。逐像素核验请用无损包。
@@ -78,7 +81,53 @@ def gray(file):
         return np.asarray(src.convert("L"))
 
 
-def cases_for(name, original, include):
+def eye_fill(proposal):
+    eyes = proposal["eyes"]
+    if len(eyes) != 2 or any(not 0 <= t["filled"] <= t["visible"] for t in eyes):
+        raise ValueError("Invalid eye coverage")
+    values = [v["filled"] / v["visible"] for v in eyes if v["visible"] >= 16]
+    return max(values, default=None)
+
+
+def coverage_groups(rows, groups, compact, audit):
+    """Surface worst unselected failures too. Do not change any archived decisions."""
+    seen = {"候选眼部缺口": [], "入选眼部缺口": []}
+    for i, row in enumerate(rows):
+        for name, threshold, picked in (("候选眼部缺口", 0.50, False),
+                                        ("入选眼部缺口", 0.25, True)):
+            eligible = [
+                (t["fill"], p, j)
+                for p, pool in enumerate(row["pools"]) for j, t in enumerate(pool["records"])
+                if t["fill"] is not None and t["fill"] >= threshold
+                and (not picked or j in pool["choices"].values())
+            ]
+            if eligible:
+                fraction, pool, slot = max(eligible)
+                seen[name].append((i, fraction, pool, slot))
+    for name, records in seen.items():
+        if not records:
+            continue
+        records.sort(key=lambda t: -t[1])
+        ids = []
+        for i, _, pool, slot in records:
+            if len(ids) >= 12 and i not in cases.HISTORICAL:
+                continue
+            ids.append(i)
+            target = rows[i].setdefault("proof", [])
+            if (pool, slot) not in target:
+                target.append((pool, slot))
+            if i not in audit:
+                audit.append(i)
+        groups[name] = compact[name] = ids
+    groups["候选与赢家"] = compact["候选与赢家"] = audit
+    keep = set(audit)
+    for i, row in enumerate(rows):
+        if i not in keep:
+            row["pools"] = []
+    return {k: len(v) for k, v in seen.items()}
+
+
+def cases_for(name, original):
     data, _ = report.verified(name)
     lock = read(c.BASE / name / "frozen.json")
     np.testing.assert_array_equal(data["paths"], [r["input"] for r in original])
@@ -94,13 +143,15 @@ def cases_for(name, original, include):
                     raise ValueError("Wrong final candidate")
                 r["arms"][k] = candidate
                 r["winners"][k] = candidate["proxy"]
-            if row["full_index"] in include:
-                r["pools"].append(dict(
-                    name="固定候选" if row["mode"] in ("standard", "refined") else
-                    ("快速路径" if row["mode"] == "fast" else "学习预筛"),
-                    arms=[k for k in row["choices"] if k != "Refined"],
-                    records=row["proposals"][:16],
-                ))
+            members = []
+            for t in row["proposals"]:
+                short = {k: t[k] for k in ("proxy", "png", "sha256", "layer", "mix")}
+                members.append(dict(**short, fill=eye_fill(t)))
+            r["pools"].append(dict(
+                name="固定候选" if row["mode"] in ("standard", "refined") else
+                ("快速路径" if row["mode"] == "fast" else "学习预筛"),
+                choices=row["choices"], records=members,
+            ))
     for j, key in enumerate(lock["arms"], 1):
         np.testing.assert_array_equal(
             data["png_sha256"][:, j], [row["arms"][key]["sha256"] for row in rows]
@@ -122,16 +173,31 @@ def render(root, old, row, keys, audit):
     for k in audit:
         winner = row["arms"][k]
         extras += [image(winner["layer"]), gray(winner["mix"]), alpha, tiles[keys.index(k)]]
+    for p, j in row.get("proof", []):
+        pool = row["pools"][p]
+        t = pool["records"][j]
+        extras += [image(t["layer"]), gray(t["mix"]), alpha, image(t)]
+        info.setdefault("proof", []).append(dict(
+            name=pool["name"], proxy=t["proxy"], slot=j, fill=t["fill"],
+            arms=[k for k, v in pool["choices"].items() if v == j],
+        ))
     save(root / "detail" / dest, sheet(extras, 4))
     if row["pools"]:
         info["pools"] = []
         candidates = []
         for pool in row["pools"]:
             ids = [t["proxy"] for t in pool["records"]]
-            if len(ids) != len(set(ids)) or any(info["p"][k] not in ids for k in pool["arms"]):
+            choices = pool["choices"]
+            if (len(set(ids[:16])) != min(len(ids), 16)
+                    or len(ids) not in (2, 4, 16, 17)
+                    or (len(ids) == 17 and ids[-1] != ids[choices["Balanced"]])
+                    or any(info["p"][k] != ids[v] for k, v in choices.items())):
                 raise ValueError("Candidate order drift")
             candidates.extend(image(t) for t in pool["records"])
-            info["pools"].append(dict(name=pool["name"], proxies=ids, arms=pool["arms"]))
+            info["pools"].append(dict(
+                name=pool["name"], proxies=ids, choices=choices,
+                fill=[t["fill"] for t in pool["records"]],
+            ))
         save(root / "candidates" / dest, sheet(candidates, 8))
     return info
 
@@ -212,10 +278,10 @@ def build(args):
     )}
     data["columns"] = dev["columns"]
     groups, compact, audit = cases.index(original, data, motion, args.focus, args.fast)
-    include = {original[j]["full_index"] for j in audit}
-    first, _ = cases_for(parent, original[:384], include)
-    second, _ = cases_for(args.run, original[384:], include)
+    first, _ = cases_for(parent, original[:384])
+    second, _ = cases_for(args.run, original[384:])
     rows = first + second
+    issues = coverage_groups(rows, groups, compact, audit)
     keys = ["Original", *dev["columns"].tolist()]
     if any(k not in cases.TITLES for k in keys) or len(set(keys)) != len(keys):
         raise ValueError("Incorrect gallery arm names")
@@ -268,6 +334,7 @@ def build(args):
         movement=digest(local / "complete.json"), code=digest(__file__),
         groups=digest(cases.__file__), viewer=digest(TEMPLATE), hashes=digest(dest / "SHA256SUMS"),
         full=len(info), compact=len(selected), candidates=len(audit), options=vars(args),
+        coverage=issues,
         seconds=time.perf_counter() - start, index=digest(root / "index.html"),
     ))
     print((dest / "SHA256SUMS").read_text())

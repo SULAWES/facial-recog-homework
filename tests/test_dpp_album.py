@@ -55,3 +55,24 @@ def test_rescue_subsets_are_deterministic_and_post_hoc():
     assert groups == cases.changes(d, motion, "Balanced", "Fast")
     assert sorted(groups["D++ · 综合 · 表情救回"]) == list(range(50))
     assert sorted(groups["D++ · 综合 · 三项丢失"]) == list(range(90, 105))
+
+
+def test_severe_eye_gaps_are_reviewed_without_altering_selections():
+    assert album.eye_fill({"eyes": [dict(visible=15, filled=15)] * 2}) is None
+    assert album.eye_fill({
+        "eyes": [dict(visible=16, filled=5), dict(visible=60, filled=10)]
+    }) == 5 / 16
+
+    def make_row(a, b):
+        pool = dict(choices={"Fast": 1}, records=[dict(fill=a), dict(fill=b)])
+        return dict(pools=[pool])
+
+    rows = [make_row(.5, .25), make_row(None, .1), make_row(.1, .8), make_row(.49, .24)]
+    groups, compact, audit = {}, {}, [1]
+    counts = album.coverage_groups(rows, groups, compact, audit)
+    assert counts == {"候选眼部缺口": 2, "入选眼部缺口": 2}
+    assert groups == compact
+    assert audit == [1, 2, 0] and groups["候选与赢家"] == audit
+    assert rows[0]["proof"] == [(0, 0), (0, 1)]
+    assert rows[2]["proof"] == [(0, 1)] and not rows[3]["pools"]
+    assert all(rows[j]["pools"][0]["choices"] == {"Fast": 1} for j in audit)

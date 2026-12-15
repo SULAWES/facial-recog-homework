@@ -64,3 +64,26 @@ def test_groups_and_swapped_sheet(tmp_path):
         assert qc.views(z, data, (0, "layer", "Balanced"))[1][1].tobytes() == views[0].tobytes()
         with pytest.raises(ValueError, match="Bad zoom"):
             qc.board(dict(row, eyes=[-1, 13, 20, 20]), views, False)
+
+
+def test_stress_panel_takes_same_candidate_before_and_after_composite(tmp_path):
+    tile = Image.new("RGB", (1024, 768), "white")
+    tile.paste("lime", (0, 512, 256, 768))
+    tile.paste("red", (768, 512, 1024, 768))
+    buf = io.BytesIO()
+    tile.save(buf, "WEBP", lossless=True)
+    target = tmp_path / "sample.zip"
+    meta = dict(
+        names=["Original", "Dplus", "Balanced", "Fast"], audit=["Balanced", "Fast"],
+        rows={"9": dict(v=36, proof=[{}])},
+    )
+    with ZipFile(target, "x") as z:
+        for folder in ("detail", "images"):
+            z.writestr(f"{folder}/0036.webp", buf.getvalue())
+    with ZipFile(target) as z:
+        row, images = qc.views(z, meta, (9, "gap", 0))
+        assert row["v"] == 36 and images[0].getpixel((0, 0)) == (255, 255, 255)
+        assert images[1].getpixel((0, 0)) == (0, 255, 0)
+        assert images[2].getpixel((0, 0)) == (255, 0, 0)
+        with pytest.raises(ValueError):
+            qc.views(z, meta, (9, "gap", 1))

@@ -58,6 +58,7 @@ details p{margin:10px 0}
 #tray figcaption span{white-space:normal;color:var(--hot)}
 #tray .grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
 #tray figure{padding:5px}
+#tray small{display:block;font-size:11px;color:#ffc4a5;margin:4px}
 footer{margin-top:26px;color:var(--soft);font-size:13px}
 [hidden]{display:none!important}
 @media(max-width:990px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#tray .grid{grid-template-columns:repeat(4,minmax(0,1fr))}figcaption{font-size:13px}.nav,header>div{align-items:flex-start}}
@@ -85,10 +86,11 @@ footer{margin-top:26px;color:var(--soft);font-size:13px}
 </details>
 <details id="audit"><summary>贴回前后与眼周覆盖</summary>
   <p>左起为投影后的代理脸、保留代理细节的权重、贴回范围及匿名成品。第二格越暗，代理皮肤填充越多。第三格黑色保留原图，白色由代理覆盖。重点检查眼睑、眼镜、鼻尖、下颌和发际线。</p>
+  <p>眼部缺口指原图眼区内完全贴回且细节权重为零的像素占完全贴回眼区的比例。单眼至少有 16 个有效像素，取两眼较大值。缺口可能也来自偏转或对齐误差，请结合第一格与第四格判断。</p>
   <div id="layers"></div>
 </details>
 <details id="candidates"><summary>候选与最终选择</summary>
-  <p id="trayhint">仅展示实际完成第二次解码的候选。绿色框标出各方案的赢家。需要查看更多样本时，请在上方选择“候选与赢家”。</p>
+  <p id="trayhint">绿色框标出各方案赢家。固定组若有第 17 张，它是综合赢家的同代理眼部修正版。快速组只展示已适配的成品。缺口达到四分之一时标出比例。更多样本请选“候选与赢家”专题。</p>
   <div id="tray"></div>
 </details>
 <footer>内部研究资料，含可识别原图，请勿公开传播。随机组采用种子 42。动作专题由原图定位信号或目视挑选，类别和救回、丢失专题为封存后的分析。图像仅用于视觉复核，无法据此证明身份安全或真实情绪。</footer>
@@ -138,9 +140,14 @@ async function audit(){
   try{
     const im=await load(asset('detail',current));if(id!==generation)return;
     $('layers').replaceChildren();
-    data.audit.forEach((name,i)=>{
+    const headings=data.audit.map(name=>titles[name]+'  ·  P'+pad(current.p[name]));
+    for(const v of current.proof||[]){
+      const used=v.arms.map(k=>data.short[k]).join(' / ')||'未入选';
+      headings.push(v.name+' '+(v.slot+1)+' · P'+pad(v.proxy)+' · 单眼核心缺口 '+(100*v.fill).toFixed(1)+'% · '+used)
+    }
+    headings.forEach((heading,i)=>{
       const box=el('div','audit'),g=el('div','grid');
-      box.append(el('h2','',titles[name]+'  ·  P'+pad(current.p[name])),g);
+      box.append(el('h2','',heading),g);
       ['代理投影','细节权重','贴回范围','成品'].forEach((text,j)=>{
         const f=figure(text);f.append(tile(im,i*4+j),tile(im,i*4+j,current.eyes));g.append(f)
       });$('layers').append(box)
@@ -158,9 +165,11 @@ async function tray(){
       const box=el('div','audit'),g=el('div','grid');
       box.append(el('h2','',pool.name+'  ·  '+pool.proxies.length+' 张成品'),g);
       pool.proxies.forEach((proxy,i)=>{
-        const winners=pool.arms.filter(k=>current.p[k]===proxy).map(k=>data.short[k]);
-        const f=figure('P'+pad(proxy),winners.join(' / '));if(winners.length)f.className='win';
-        f.append(tile(im,offset+i));g.append(f)
+        const winners=Object.keys(pool.choices).filter(k=>pool.choices[k]===i).map(k=>data.short[k]);
+        const f=figure('P'+pad(proxy)+(i===16?' · 修正':''),winners.join(' / '));if(winners.length)f.className='win';
+        f.append(tile(im,offset+i));
+        if(pool.fill[i]>=.25)f.append(el('small','','单眼缺口 '+(100*pool.fill[i]).toFixed(1)+'%'));
+        g.append(f)
       });
       offset+=pool.proxies.length;$('tray').append(box)
     })
