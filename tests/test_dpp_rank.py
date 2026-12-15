@@ -40,7 +40,7 @@ def test_same_is_independent_control_legacy_replays_old_policy():
     a = rank.replay(row, 29, draw[7])
     b = rank.replay(row, 29, draw[11])
     assert a.pop("Same") == 7 and b.pop("Same") == 11
-    assert a == b == {"Legacy": 0, "Balanced": 3, "Expression": 3}
+    assert a == b == {"Legacy": 0, "Balanced": 3, "Expression": 3, "Private": 3}
     assert all(rank.extend(t) for t in items[:3])
     assert not rank.extend(items[3])
     assert rank.best(items, "Legacy") == partners.choose(items, 29)["slot"]
@@ -50,20 +50,26 @@ def test_same_is_independent_control_legacy_replays_old_policy():
 
 
 @pytest.mark.parametrize("expanded", [True, False])
-def test_fast_budget_and_replay(expanded):
+@pytest.mark.parametrize(("mode", "key"), [("fast", "Fast"), ("scout", "Scout")])
+def test_fast_budget_and_replay(expanded, mode, key):
     gen = np.random.default_rng(18)
     vectors = gen.normal(size=(64, 3, 512)).astype("f")
     vectors /= np.linalg.norm(vectors, axis=2, keepdims=True)
     data = dict(identity=vectors, canonical=gen.normal(size=(64, 63)).astype("f"))
     pre, risk = bank.shortlist(data, vectors[0], 8)
+    assert pre == rank.ordered(data, risk)
+    if mode == "scout":
+        risk = rank.blend_prior(risk, gen.normal(size=(64, 3)))
+        assert pre != rank.ordered(data, risk)
+        pre = rank.ordered(data, risk)
     n = 8 if expanded else 4
     drafts = [initial(p, -j) for j, p in enumerate(pre[:n])]
     proposals = [example(pre[j], glint=3.0 * expanded) for j in (3, 2)]
     if expanded:
         proposals += [example(pre[j]) for j in (7, 6)]
     trace = dict(
-        mode="fast", expanded=expanded, proposals=proposals, drafts=drafts, shortlist=pre,
-        prior=risk.tolist(), choices={"Fast": 2 if expanded else 0},
+        mode=mode, expanded=expanded, proposals=proposals, drafts=drafts, shortlist=pre,
+        prior=risk.tolist(), choices={key: 2 if expanded else 0},
     )
     assert rank.replay(trace, 1, 15, data) == trace["choices"]
     generate.bind(trace, {"choice": {"proxy": 10}, "full_index": 5})
@@ -79,6 +85,22 @@ def test_fast_budget_and_replay(expanded):
             altered[bad].reverse()
         with pytest.raises(ValueError):
             rank.replay(altered, 0, 1, data)
+
+
+def test_blend_prior_without_between_subject_adjustments():
+    raw = np.linspace(-2, 2, 64)
+    const = np.ones((64, 3))
+    np.testing.assert_allclose(rank.blend_prior(raw, const), 0.35 * raw)
+    low_variance = np.zeros_like(const)
+    low_variance[0] = [0.001, 0.002, 0.003]
+    costs = rank.blend_prior(np.zeros(64), low_variance)
+    assert 0 < costs[0] < 0.01 and abs(costs.mean()) < 1e-10
+    np.testing.assert_allclose(rank.blend_prior(np.zeros(64), low_variance + const), costs)
+    with pytest.raises(ValueError):
+        rank.blend_prior(raw[1:], const)
+    const[47] = np.nan
+    with pytest.raises(ValueError):
+        rank.blend_prior(raw, const)
 
 
 def test_rounded_eye_gap_is_not_an_occlusion_penalty():

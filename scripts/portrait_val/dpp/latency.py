@@ -52,7 +52,7 @@ def trial(pipe, row, mode, expected, detector, workers):
     start = time.perf_counter()
     src = generate.source(row)
     pixels, _, _, _, meta = pipe.run(src, row["full_index"], mode, detector, workers)
-    key = "Balanced" if mode == "standard" else "Fast"
+    key = "Balanced" if mode == "standard" else generate.ARMS[mode][0]
     slot = meta["choices"][key]
     Image.fromarray(pixels[slot]).save(io.BytesIO(), "PNG")
     total = time.perf_counter() - start
@@ -89,7 +89,7 @@ def run(name, runs):
         raise ValueError("Different adapters")
     dest = c.local(c.BASE / name)
     dest.mkdir(exist_ok=False)
-    pipe = pipeline.Pipeline(models.pop())
+    pipe = pipeline.Pipeline(models.pop(), learned="scout" in archive)
     control = next(i for i in range(384) if i not in direct.RANDOM)
     records = {k: [] for k in archive}
     budgets = list(archive)

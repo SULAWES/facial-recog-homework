@@ -15,6 +15,7 @@ TITLES = {
     "Original": "Original · 原图", "Dplus": "D+ · 历史基线",
     "Same": "同代理 · 新残差", "Legacy": "D++ · 旧排序", "Balanced": "D++ · 综合",
     "Expression": "D++ · 表情优先", "Fast": "D++ Fast", "Scout": "D++ · 学习预筛",
+    "Private": "D++ · 隐私优先",
 }
 
 
@@ -74,7 +75,7 @@ def changes(data, motion, highlight, fast):
     for arm in (highlight, fast):
         j = names.index(arm)
         for kind, values in (("表情", retained), ("三项", joint)):
-            prefix = ("综合版" if arm == highlight else "快速版") + " · " + kind
+            prefix = TITLES[arm] + " · " + kind
             gain = values[:, j] & ~values[:, 0]
             loss = ~values[:, j] & values[:, 0]
             for label, mask in (("救回", gain), ("丢失", loss)):

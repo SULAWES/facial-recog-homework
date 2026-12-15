@@ -53,5 +53,5 @@ def test_rescue_subsets_are_deterministic_and_post_hoc():
     )
     groups = cases.changes(d, motion, "Balanced", "Fast")
     assert groups == cases.changes(d, motion, "Balanced", "Fast")
-    assert sorted(groups["综合版 · 表情救回"]) == list(range(50))
-    assert sorted(groups["综合版 · 三项丢失"]) == list(range(90, 105))
+    assert sorted(groups["D++ · 综合 · 表情救回"]) == list(range(50))
+    assert sorted(groups["D++ · 综合 · 三项丢失"]) == list(range(90, 105))

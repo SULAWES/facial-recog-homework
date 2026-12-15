@@ -12,7 +12,7 @@ from facial_recog.preprocessing.face_geometry import EYE_CONTOURS
 from ..adapter import motion_mask
 from ..anon import auxiliary, cache, fusion, motion, partners, propose, render, rim, teachers
 from ..direct_composite import FaceParser
-from . import bank, fit, mesh, rank, signals, targets
+from . import bank, fit, forecast, mesh, priors, rank, signals, targets
 
 
 def eye_regions(points):
@@ -60,7 +60,7 @@ def subset(data, ix):
 
 
 class Pipeline:
-    def __init__(self, model):
+    def __init__(self, model, learned=False):
         self.model, self.audit = fit.restore(model)
         self.engine = render.ReplayRenderer()
         self.parser = FaceParser()
@@ -74,21 +74,37 @@ class Pipeline:
         self.bank = bank.load()
         self.references = partners.references()
         self.classes = targets.class_order()
+        self.predictor = None
+        if learned:
+            self.predictor, results = forecast.load()
+            if not all(results[key]["eligible"] for key in forecast.OUTPUT):
+                raise ValueError("Insufficient internal evidence for Scout")
         for key, field in (("canonical", "kp"), ("motion", "exp")):
             actual = self.engine.proxies[field].flatten(1).cpu().numpy()
             np.testing.assert_array_equal(self.bank[key], actual)
+
+    def predict_prior(self, sample, rgb, theta, driver, query):
+        if self.predictor is None:
+            raise ValueError("Uninitialized Scout predictor")
+        action = targets.local(self.net, rgb, theta)["action"]
+        src = priors.descriptors(
+            sample["shape"][None], driver["rotation"].cpu().numpy(), driver["exp"].cpu().numpy(),
+            action.cpu().numpy(), driver["au"].cpu().numpy(), driver["vit7"].cpu().numpy(),
+        )
+        affinity = priors.affinities(query[None, :2], self.bank["identity"][:, :2])
+        return forecast.predict(self.predictor, src[0], affinity[0])
 
     def driver(self, sample, mode, workers):
         """No proxy or historical candidate is read from the source record."""
         src = sample["src"]
         crop, face = motion.source_crop(self.engine.lp, src, sample["points"])
         small = None
-        if mode == "fast":
+        if mode in rank.STAGED:
             small = workers.submit(self.buffalo, src, sample["five"])
         driver = self.engine.drive(fusion.pixels(torch.from_numpy(face[None]).cuda()))
         b = cache.stack([sample], ("src", "box", "quad", "theta"))
         rgb = fusion.pixels(b["src"])
-        driver.update(self.teacher(rgb, b, identity=mode == "fast"))
+        driver.update(self.teacher(rgb, b, identity=mode in rank.STAGED))
         vote = targets.posterior(self.vote, [src], [sample["box"]])
         driver["vote"] = vote
         driver.update(targets.compare(driver["logits"], vote, self.classes))
@@ -97,6 +113,10 @@ class Pipeline:
         if small is not None:
             query = np.stack((small.result(), driver["id"][0].cpu().numpy(), glint))
             pre, risk = bank.shortlist(self.bank, query, 8)
+            if mode == "scout":
+                pred = self.predict_prior(sample, rgb, b["theta"], driver, query)
+                risk = rank.blend_prior(risk, pred)
+                pre = rank.ordered(self.bank, risk)
             risk = risk.tolist()
         return dict(
             crop=crop, batch=driver, face=rgb, eyes=eye_regions(sample["points"]),
@@ -249,7 +269,7 @@ class Pipeline:
         torch.cuda.reset_peak_memory_stats()
         start = time.perf_counter()
         driver = self.driver(src, mode, workers)
-        fast = mode == "fast"
+        fast = mode in rank.STAGED
         poses = driver["shortlist"] if fast else partners.partners(index)
         size = 4 if fast else 8
         pixels, layers, masks, proposals, drafts = [], [], [], [], []
@@ -281,7 +301,7 @@ class Pipeline:
                 raise ValueError("Outside-support edit")
         # Same is a retrospective control, bound separately at publication.
         choices = (
-            {"Fast": rank.best(proposals, "Balanced")} if fast
+            {rank.STAGED[mode][0]: rank.best(proposals, "Balanced")} if fast
             else {k: rank.best(proposals, k) for k in rank.STANDARD[1:]}
         )
         torch.cuda.synchronize()

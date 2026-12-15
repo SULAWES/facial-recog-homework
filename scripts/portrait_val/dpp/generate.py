@@ -24,18 +24,21 @@ from .. import direct384 as direct
 from ..anon import plus, render
 from ..protocol import check, digest, load_png, read, write
 from ..subset384 import DETECTOR
-from . import bank, pipeline, rank, sources, targets
+from . import bank, forecast, pipeline, priors, rank, sources, targets
 
 HISTORICAL = [47, 186, 287, 311, 307, 30, 29]
 SMOKE = HISTORICAL + [i for i in direct.RANDOM[:5] if i not in HISTORICAL]
 FIELDS = ("input", "full_index", "source_geometry_digest", "box", "five")
-ARMS = {"standard": rank.STANDARD, "fast": rank.FAST}
+ARMS = {"standard": rank.STANDARD, **rank.STAGED}
 SEALS = ("plan.json", "smoke.json", "selection.json")
 
 
 def recipe(mode, model):
     dependency = plus.recipe(SimpleNamespace(model=model, votes=targets.VOTES))
     modules = [Path(__file__), pipeline.__file__, rank.__file__, bank.__file__, sources.__file__]
+    if mode == "scout":
+        modules.extend([priors.__file__, forecast.__file__])
+        dependency["predictor"] = digest(c.local(c.CKPT / forecast.DEFAULT / "complete.json"))
     return dict(
         model=model, mode=mode, dependency=dependency, bank=bank.binding(),
         proxy_cache=digest(c.local(c.DATA / bank.DEFAULT / "complete.json")),
@@ -136,7 +139,7 @@ def verify_row(folder, row, i, sha, mode, proxies):
             or any(t[key] != selected(t, slot) for key, slot in choices.items())):
         raise ValueError("Wrong selected image")
     if (t["adapted"] != len(t["proposals"]) or t["seconds"] <= 0 or t["peak_bytes"] <= 0
-            or t["attempted"] != (len(t["drafts"]) if mode == "fast" else 16)):
+            or t["attempted"] != (len(t["drafts"]) if mode in rank.STAGED else 16)):
         raise ValueError("Incorrect inference cost")
 
     def verify(record, filename):
@@ -223,7 +226,7 @@ def run(args):
         if first["plan"] != sha or [t["index"] for t in first["items"]] != plan["smoke"]:
             raise ValueError("Wrong smoke")
         order = range(len(rows))
-    pipe = pipeline.Pipeline(args.model)
+    pipe = pipeline.Pipeline(args.model, learned=args.mode == "scout")
     if pipe.audit["sha256"]["best.pt"] != plan["recipe"]["dependency"]["best"]:
         raise ValueError("Unbound checkpoint")
     print("Plan", sha, args.mode, "actions", plan["arms"])

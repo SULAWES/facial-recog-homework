@@ -23,7 +23,7 @@ from . import cases, movement, report, sources
 TEMPLATE = Path(__file__).with_name("album.html")
 SHORT = dict(
     Same="同代理", Legacy="旧排序", Balanced="综合", Expression="表情",
-    Fast="快速", Scout="学习预筛",
+    Fast="快速", Scout="学习预筛", Private="隐私",
 )
 README = """ANONTOKYO D++ 受控图册
 

@@ -4,8 +4,10 @@ import numpy as np
 
 from ..anon import auxiliary, partners
 
-STANDARD = ("Same", "Legacy", "Balanced", "Expression")
+STANDARD = ("Same", "Legacy", "Balanced", "Expression", "Private")
 FAST = ("Fast",)
+SCOUT = ("Scout",)
+STAGED = {"fast": FAST, "scout": SCOUT}
 
 
 def softened(prob):
@@ -48,6 +50,7 @@ def independent_cost(entry):
         Legacy=entry["cost"]["total"],
         Balanced=float(risk + 1.70 * expression + quality),
         Expression=float(0.60 * risk + 2.50 * expression + quality),
+        Private=float(risk + 0.65 * expression + quality),
     )
     if not np.isfinite(list(scores.values())).all():
         raise ValueError("Invalid candidate score")
@@ -96,9 +99,20 @@ def finalists(drafts, count):
     return sorted(range(len(drafts)), key=lambda j: (drafts[j]["cost"], j))[:count]
 
 
-def verify_shortlist(ids, prior, bank):
-    """Replay diversity against the pinned proxy bank without storing source templates."""
-    if np.shape(prior) != (64,) or not np.isfinite(prior).all():
+def blend_prior(raw, predicted):
+    """Standardize within one subject. Keep the third encoder in the raw prior."""
+    if np.shape(raw) != (64,) or np.shape(predicted) != (64, 3):
+        raise ValueError("Invalid forecast shape")
+    cost = predicted @ [1.0, 0.70, 0.12]
+    result = 0.65 * (cost - cost.mean()) / max(0.30, cost.std()) + 0.35 * np.asarray(raw)
+    if not np.isfinite(result).all():
+        raise ValueError("Invalid forecast values")
+    return result
+
+
+def ordered(bank, prior, count=8):
+    """Apply the same identity and shape diversity penalty to both priors."""
+    if np.shape(prior) != (64,) or not np.isfinite(prior).all() or not 1 <= count <= 64:
         raise ValueError("Invalid screening prior")
     kp = bank["canonical"]
     kp = (kp - kp.mean(0)) / kp.std(0).clip(1e-6)
@@ -106,12 +120,14 @@ def verify_shortlist(ids, prior, bank):
     data = bank["identity"]
     allowed = np.ones(len(kp), bool)
     penalty = np.zeros(len(kp))
-    for k in ids:
-        if int(np.argmin(np.where(allowed, prior + penalty, np.inf))) != k:
-            raise ValueError("Wrong diversity order")
+    ids = []
+    for _ in range(count):
+        k = int(np.argmin(np.where(allowed, prior + penalty, np.inf)))
+        ids.append(k)
         allowed[k] = False
         affinity = np.einsum("bkd,kd->bk", data, data[k]).mean(1)
         penalty = np.maximum(penalty, 1.4 * affinity + 0.25 * (kp @ kp[k]))
+    return ids
 
 
 def replay(trace, index, historical, bank=None):
@@ -126,14 +142,14 @@ def replay(trace, index, historical, bank=None):
         if historical not in ids:
             raise ValueError("Historical proxy drift")
         return {"Same": ids.index(historical), **{k: best(proposals, k) for k in STANDARD[1:]}}
-    if mode != "fast":
+    if mode not in STAGED:
         raise ValueError("Unknown selection rule")
     draft = trace["drafts"]
     pre = trace["shortlist"]
     if len(pre) != 8 or len(set(pre)) != 8 or not set(pre) <= set(range(64)):
         raise ValueError("Preselection drift")
-    if bank is not None:
-        verify_shortlist(pre, trace["prior"], bank)
+    if bank is not None and pre != ordered(bank, trace["prior"]):
+        raise ValueError("Wrong diversity order")
     first = finalists(draft[:4], 2)
     chosen = best(proposals[:2], "Balanced")
     expanded = extend(proposals[chosen])
@@ -145,4 +161,4 @@ def replay(trace, index, historical, bank=None):
         first += [4 + i for i in finalists(draft[4:], 2)]
     if ids != [pre[j] for j in first]:
         raise ValueError("Wrong adaptation budget")
-    return {"Fast": best(proposals, "Balanced")}
+    return {STAGED[mode][0]: best(proposals, "Balanced")}
