@@ -14,10 +14,23 @@ from ..anon import contract as c
 from ..evaluate import CLASSES, HISTORY, TAU, predictions
 from ..motion_metrics import Paired, estimate, transitions
 from ..protocol import check, digest, write
-from . import rank, review, sources
+from . import rank, report, review, sources
 
 SLICES = {"Balanced": slice(16), "Fast": slice(16, 20), "Scout": slice(20, 24)}
 BLOCK = 6144
+
+
+def shared_gallery(seals):
+    """review.read_all concatenates per-row values only. Read constants separately."""
+    if len(seals) != 2:
+        raise ValueError("Expected both sealed cohorts")
+    galleries = []
+    for key, stamp in seals.items():
+        check(c.BASE / key / "evaluation/completion.json", stamp)
+        panel, _ = report.verified(key)
+        galleries.append(panel["gallery"])
+    np.testing.assert_array_equal(*galleries)
+    return galleries[0]
 
 
 def bounded(inputs, original, gallery, valid, size=BLOCK):
@@ -251,7 +264,7 @@ def main(name, run):
     ))
     print("Post-seal candidates only", int(valid.sum()), digest(dest / "protocol.json"))
     original = dict(labels=panel["labels"], features=panel["original_features"])
-    data = bounded(inputs, original, panel["gallery"], valid)
+    data = bounded(inputs, original, shared_gallery(seals), valid)
     labels, y = panel["labels"], panel["original_classes"]
     match = data["pred_cls"] == y[:, None]
     results = {}

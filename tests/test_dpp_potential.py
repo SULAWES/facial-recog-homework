@@ -141,3 +141,20 @@ def test_bounded_prediction_preserves_flat_order_source_and_padding(monkeypatch)
         potential.bounded(inputs, original, gallery, valid, size=254)
     with pytest.raises(AssertionError):
         potential.bounded(inputs, original, gallery, ~valid, size=256)
+
+
+def test_gallery_checked_across_both_sealed_cohorts(monkeypatch):
+    checks = []
+    monkeypatch.setattr(potential, "check", lambda p, sig: checks.append(sig))
+    samples = {name: np.eye(2) for name in ("dev", "more")}
+    monkeypatch.setattr(
+        potential.report, "verified", lambda key: ({"gallery": samples[key]}, [])
+    )
+    seals = dict(dev="a", more="b")
+    np.testing.assert_array_equal(potential.shared_gallery(seals), np.eye(2))
+    assert checks == ["a", "b"]
+    samples["more"][0, 0] = -1
+    with pytest.raises(AssertionError):
+        potential.shared_gallery(seals)
+    with pytest.raises(ValueError, match="both"):
+        potential.shared_gallery({"dev": "a"})
