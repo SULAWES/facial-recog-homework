@@ -40,6 +40,11 @@ def test_per_case_notes_never_enter_the_aggregate():
     assert info["gaps"][0]["any_flag"] == 1
     assert "seam" not in info["gaps"][0]["fields"]
     assert "测试 第 12 槽投影" in text and "#002 · V0102" in text
+    assert "../dpp_album/album/index.html" in text
+    more, alternate = inspection.build(meta, rows, "dpp_route_album")
+    assert info == more and alternate == text.replace("../dpp_album/", "../dpp_route_album/")
+    with pytest.raises(ValueError, match="Invalid"):
+        inspection.build(meta, rows, "../outside")
     assert "V0102" not in str(info) and "#002" not in str(info)
     with pytest.raises(ValueError, match="tasks"):
         inspection.build(meta, rows[:-1])

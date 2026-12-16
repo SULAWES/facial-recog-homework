@@ -37,7 +37,8 @@ def note(item, column, width):
     return ("、".join(value) or "无双向提示") + caution
 
 
-def build(meta, records):
+def build(meta, records, album="dpp_album"):
+    c.name(album)
     plan = qc.plan(meta, False)
     if [tuple(r["job"]) for r in records] != plan:
         raise ValueError("Screening tasks or order changed")
@@ -47,8 +48,8 @@ def build(meta, records):
         "按图册顺序优先列历史七例。两种位置都提示同一问题才记入。位置变化或无法判断列为待查。",
         "机器可能遗漏缺陷。无双向提示不等于图像正常。贴回前后只检查前六项，忽略边界和遮挡。",
         "请先独立完成匿名答卷再查看本表。在图册输入 V 后的数字即可跳转。", "",
-        "[完整图册](../dpp_album/album/index.html) · "
-        "[七例总览](../dpp_album/album/historical.png)", "",
+        f"[完整图册](../{album}/album/index.html) · "
+        f"[七例总览](../{album}/album/historical.png)", "",
         "| 序号 | 左列内容 | 左列提示 | 右列内容 | 右列提示 |",
         "| --- | --- | --- | --- | --- |",
     ]
@@ -90,8 +91,8 @@ def build(meta, records):
     return summary, "\n".join(lines) + "\n"
 
 
-def run(name, visual):
-    album = c.local(c.BASE / "dpp_album")
+def run(name, visual, gallery="dpp_album"):
+    album = c.local(c.BASE / c.name(gallery))
     root = c.local(c.BASE / visual)
     vis = read(root / "complete.json")
     check(root / "flags.json", vis["flags"])
@@ -112,7 +113,7 @@ def run(name, visual):
     if (len(records) != vis["n"] or [r["job"] for r in records] != plan["tasks"]
             or sum(r["flags"] is not None for r in records) != vis["valid"]):
         raise ValueError("Wrong screen")
-    result, notes = build(meta, records)
+    result, notes = build(meta, records, gallery)
     dest = c.local(c.BASE / name)
     dest.mkdir(exist_ok=False)
     write(dest / "results.json", result)
@@ -128,5 +129,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("name", type=c.name)
     parser.add_argument("--visual", type=c.name, default="dpp_visual")
+    parser.add_argument("--album", type=c.name, default="dpp_album")
     args = parser.parse_args()
-    run(args.name, args.visual)
+    run(args.name, args.visual, args.album)
