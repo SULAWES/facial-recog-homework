@@ -98,3 +98,26 @@ def test_extension_keeps_selected_proxy_and_every_previous_trial():
     album.add_pool(old, extra)
     assert old["pools"] == extra["pools"]
     assert old["arms"]["ScoutEye"]["corrected"]
+
+
+def test_routes_mark_the_exact_render_even_when_both_searches_share_a_proxy():
+    def image(png):
+        return dict(proxy=3, png=png, sha256=png, layer={}, mix={})
+
+    a, b = image("a"), image("b")
+    pools = [
+        dict(choices={"Legacy": 0}, records=[b] * 17),
+        dict(choices={"Scout": 0}, records=[a] * 3),
+    ]
+    row = dict(arms={}, winners={}, pools=pools)
+    names = dict(ScoutOld=0, Cascade=2, Union=2)
+    result = dict(choices=names, size=2, extra=True, ScoutOld=a, Cascade=b, Union=b)
+    album.tag_routes(row, result)
+    assert row["arms"]["Cascade"]["png"] == "b"
+    assert pools[0]["choices"] == {"Legacy": 0, "Union": 0, "Cascade": 0}
+    assert pools[1]["choices"] == {"Scout": 0, "ScoutOld": 0}
+    empty = dict(arms={}, winners={}, pools=pools)
+    with pytest.raises(ValueError, match="Unavailable"):
+        album.tag_routes(empty, dict(result, extra=False))
+    with pytest.raises(ValueError, match="Wrong route"):
+        album.tag_routes(dict(empty, arms={}), dict(result, Union=a))

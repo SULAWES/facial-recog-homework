@@ -18,12 +18,13 @@ from .. import direct384 as direct
 from ..anon import contract as c
 from ..anon import four
 from ..protocol import check, digest, load_png, read, write
-from . import cases, movement, report, sources
+from . import cascade, cases, movement, report, sources
 
 TEMPLATE = Path(__file__).with_name("album.html")
 SHORT = dict(
     Same="同代理", Legacy="旧排序", Balanced="综合", Expression="表情",
     Fast="快速", Scout="学习预筛", Private="隐私", Refined="修正", ScoutEye="预筛修正",
+    ScoutOld="预筛旧序", Cascade="按需追加", Union="两组合选",
 )
 README = """ANONTOKYO D++ 受控图册
 
@@ -33,6 +34,8 @@ P 是代理库序号。主图按 256 像素原始画布无损封装，局部放�
 历史七例、随机组和动作专题供目视检查。困难类及救回、丢失分组来自事后统计。
 每个候选集合都按实际槽位标出赢家。第 17 张若出现，为同代理修正的第二次成品。
 快速路径仅展示完成适配的候选。眼部缺口专题增加风险候选的投影与合成对照。
+如有按需追加和两组合选，标记直接指向实际胜出的学习预筛或固定候选槽。
+按需追加只在高风险时再调用固定路径，两组合选每次均调用。二者都排除眼部修正槽。
 缺口为原眼区内支持度 100% 而细节权重为零的比例，单眼至少 16 像素，两眼取大。
 覆盖比例不是眼睛消失的判据。视线、对齐和遮挡均可能改变覆盖。
 summary.csv 与 paired.csv 使用统一权重的 2604 张 Val。数字为比例，误差项保留原单位。
@@ -207,6 +210,57 @@ def extension(name, primary, original, rows, data):
     return digest(c.BASE / name / "evaluation/completion.json")
 
 
+def tag_routes(row, selected):
+    """Use real slots, not proxy IDs, which may recur in both searches."""
+    short, = [p for p in row["pools"] if "Scout" in p["choices"]]
+    long, = [p for p in row["pools"] if "Legacy" in p["choices"]]
+    n = selected["size"]
+    if (n not in (2, 4) or len(short["records"]) not in (n, n + 1)
+            or len(long["records"]) not in (16, 17)):
+        raise ValueError("Unexpected gallery budgets")
+    for arm in cascade.NEW:
+        slot = selected["choices"][arm]
+        available = arm == "Union" or (arm == "Cascade" and selected["extra"])
+        if not 0 <= slot < n + 16 * available:
+            raise ValueError("Unavailable route slot")
+        pool, j = (short, slot) if slot < n else (long, slot - n)
+        record = pool["records"][j]
+        keys = ("proxy", "png", "sha256", "layer", "mix")
+        if arm in row["arms"] or any(record[k] != selected[arm][k] for k in keys):
+            raise ValueError("Wrong route candidate")
+        pool["choices"][arm] = j
+        row["arms"][arm] = record
+        row["winners"][arm] = record["proxy"]
+
+
+def route_panel(name, primary, rows, data):
+    prior = read(c.BASE / name / "frozen.json")["prior"]
+    dev = read(c.BASE / primary / "frozen.json")["prior"]
+    blocks = {k: [] for k in ("pred_cls", "top1_hit", "cosine")}
+    for part, parent, ix in ((prior, dev, slice(384)), (name, primary, slice(384, None))):
+        lock = read(c.BASE / part / "frozen.json")
+        if lock["primary"] != parent:
+            raise ValueError("Changed parent panel")
+        check(c.BASE / parent / "evaluation/completion.json", lock["primary_sha256"])
+        panel, _ = report.verified(part)
+        np.testing.assert_array_equal(panel["columns"], ["Dplus", *cascade.ARMS])
+        for key in ("paths", "full_index", "original_classes"):
+            np.testing.assert_array_equal(data[key][ix], panel[key])
+        run, = lock["runs"]
+        _, choices = cascade.reopen(run)
+        for row, item, expected in zip(rows[ix], choices, panel["png_sha256"], strict=True):
+            tag_routes(row, item)
+            for j, key in enumerate(cascade.ARMS, 1):
+                if row["arms"][key]["sha256"] != expected[j]:
+                    raise ValueError("Route score and displayed candidate differ")
+        for field in blocks:
+            blocks[field].append(panel[field][:, 3:])
+    data["columns"] = np.append(data["columns"], list(cascade.NEW))
+    for key, parts in blocks.items():
+        data[key] = np.concatenate([data[key], np.concatenate(parts)], axis=1)
+    return digest(c.BASE / name / "evaluation/completion.json")
+
+
 def render(root, old, row, keys, audit):
     x, points, _ = direct.canvas(old)
     full = old["full_index"]
@@ -333,6 +387,7 @@ def build(args):
     paired = None
     if args.eye_pair:
         paired = extension(args.eye_pair, args.run, original, rows, data)
+    routed = route_panel(args.route_pair, args.run, rows, data) if args.route_pair else None
     groups, compact, audit = cases.index(original, data, motion, args.focus, args.fast)
     issues = coverage_groups(rows, groups, compact, audit)
     keys = ["Original", *data["columns"].tolist()]
@@ -373,11 +428,14 @@ def build(args):
     for f in [*(scores / (k + ".csv") for k in ("summary", "paired", "confusion")),
               local / "movement.csv"]:
         files.append(Path(shutil.copyfile(f, root / f.name)))
-    if paired:
-        check(c.BASE / args.eye_pair / "evaluation/completion.json", paired)
+    pairs = ((args.eye_pair, paired, "ScoutEye"), (args.route_pair, routed, "Route"))
+    for pair, seal, label in pairs:
+        if not pair:
+            continue
+        check(c.BASE / pair / "evaluation/completion.json", seal)
         for key in ("summary", "paired", "confusion"):
-            src = c.BASE / args.eye_pair / "evaluation/census" / f"{key}.csv"
-            files.append(Path(shutil.copyfile(src, root / ("ScoutEye_" + src.name))))
+            src = c.BASE / pair / "evaluation/census" / f"{key}.csv"
+            files.append(Path(shutil.copyfile(src, root / (label + "_" + src.name))))
     quick = dest / "quick.html"
     payload = {str(f.relative_to(root)): inline(f) for f in files_for(root, few)}
     quick.write_text(page(dict(few, note="精选 · JPEG 预览", inline=payload)))
@@ -392,7 +450,7 @@ def build(args):
         movement=digest(local / "complete.json"), code=digest(__file__),
         groups=digest(cases.__file__), viewer=digest(TEMPLATE), hashes=digest(dest / "SHA256SUMS"),
         full=len(info), compact=len(selected), candidates=len(audit), options=vars(args),
-        coverage=issues, eye_pair=paired,
+        coverage=issues, eye_pair=paired, route_pair=routed,
         seconds=time.perf_counter() - start, index=digest(root / "index.html"),
     ))
     print((dest / "SHA256SUMS").read_text())
@@ -406,6 +464,7 @@ if __name__ == "__main__":
     ap.add_argument("--focus", default="Balanced")
     ap.add_argument("--fast", default="Fast")
     ap.add_argument("--eye-pair", type=c.name)
+    ap.add_argument("--route-pair", type=c.name)
     ap.add_argument("--full-zip", action="store_true")
     cv2.setNumThreads(1)
     build(ap.parse_args())

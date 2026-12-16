@@ -18,6 +18,9 @@ TITLES = {
     "Private": "D++ · 隐私优先",
     "Refined": "D++ · 同代理动作修正",
     "ScoutEye": "D++ · 预筛后眼部修正",
+    "ScoutOld": "D++ · 预筛后旧排序",
+    "Cascade": "D++ · 高风险时追加 16 个代理",
+    "Union": "D++ · 两组候选合选",
 }
 
 
