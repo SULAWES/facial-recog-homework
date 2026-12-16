@@ -109,3 +109,35 @@ def test_no_per_slot_answers_or_unattempted_scores_in_concordance():
     slots[0][1]["local"]["g"] = 0.15
     with pytest.raises(AssertionError):
         potential.discrimination(*args)
+
+
+def test_bounded_prediction_preserves_flat_order_source_and_padding(monkeypatch):
+    rows, width = 157, 5
+    seen = []
+    original = dict(labels=np.arange(rows))
+    gallery = np.arange(4)
+    valid = np.arange(rows * width).reshape(rows, width) % 3 != 0
+    inputs = [
+        dict(box=i, five=i, candidates=[
+            {"png": i * width + j} if v else {} for j, v in enumerate(row)
+        ]) for i, row in enumerate(valid)
+    ]
+
+    def predict(records, reference, **kw):
+        nums = np.array([obj["candidates"][0]["png"] for obj in records])
+        seen.append(len(nums))
+        np.testing.assert_array_equal(nums // width, reference["labels"])
+        np.testing.assert_array_equal(nums // width, [obj["five"] for obj in records])
+        return dict(top1_hit=(nums % 2 == 0)[:, None], pred_cls=nums[:, None, None],
+                    cosine=nums[:, None], au=nums[:, None, None]), None, gallery
+
+    monkeypatch.setattr(potential, "predictions", predict)
+    out = potential.bounded(inputs, original, gallery, valid, size=256)
+    assert seen == [256, 256, int(valid.sum()) - 512]
+    np.testing.assert_array_equal(out["cosine"][valid], np.flatnonzero(valid))
+    np.testing.assert_array_equal(out["pred_cls"][..., 0], out["cosine"])
+    assert not out["top1_hit"][~valid].any()
+    with pytest.raises(ValueError, match="batches"):
+        potential.bounded(inputs, original, gallery, valid, size=254)
+    with pytest.raises(AssertionError):
+        potential.bounded(inputs, original, gallery, ~valid, size=256)

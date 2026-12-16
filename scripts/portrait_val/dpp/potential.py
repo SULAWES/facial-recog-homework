@@ -17,6 +17,39 @@ from ..protocol import check, digest, write
 from . import rank, review, sources
 
 SLICES = {"Balanced": slice(16), "Fast": slice(16, 20), "Scout": slice(20, 24)}
+BLOCK = 6144
+
+
+def bounded(inputs, original, gallery, valid, size=BLOCK):
+    """Keep the evaluator, order and batches unchanged. Never retain all decoded RGBs."""
+    if size <= 0 or size % 256 or valid.dtype != bool:
+        raise ValueError("Blocks must preserve the frozen 32, 64 and 256 batches")
+    actual = np.array([["png" in r for r in t["candidates"]] for t in inputs])
+    np.testing.assert_array_equal(valid, actual)
+    rows, slots = np.nonzero(valid)
+    result = {}
+    for start in range(0, len(rows), size):
+        indices, columns = rows[start:start + size], slots[start:start + size]
+        part = [
+            dict(candidates=[inputs[i]["candidates"][j]], box=inputs[i]["box"],
+                 five=inputs[i]["five"])
+            for i, j in zip(indices, columns, strict=True)
+        ]
+        reference = {k: v[indices] for k, v in original.items()}
+        data, model, head = predictions(
+            part, reference, candidates=Path("."), history=direct.ARCHIVE / HISTORY
+        )
+        np.testing.assert_array_equal(head, gallery)
+        for key in ("top1_hit", "pred_cls", "cosine", "au"):
+            value = data[key]
+            if value.shape[:2] != (len(part), 1) or not np.isfinite(value).all():
+                raise ValueError("Invalid block shape or value")
+            if key not in result:
+                result[key] = np.zeros((*valid.shape, *value.shape[2:]), dtype=value.dtype)
+            result[key][indices, columns] = value[:, 0]
+        del data, model
+        print("Completed proposals", start + len(part), len(rows))
+    return result
 
 
 def collect(rows, runs):
@@ -213,15 +246,12 @@ def main(name, run):
     raw = np.array([*choices.values(), *first.values()], dtype="<i4")
     write(dest / "protocol.json", dict(
         scores=seals, code=digest(__file__), rule=digest(rank.__file__),
-        n=len(rows), count=valid.sum(0).tolist(),
+        n=len(rows), count=valid.sum(0).tolist(), block=BLOCK,
         decision=hashlib.sha256(raw.tobytes()).hexdigest(),
     ))
     print("Post-seal candidates only", int(valid.sum()), digest(dest / "protocol.json"))
     original = dict(labels=panel["labels"], features=panel["original_features"])
-    data, _, head = predictions(
-        inputs, original, candidates=Path("."), history=direct.ARCHIVE / HISTORY
-    )
-    np.testing.assert_array_equal(head, panel["gallery"])
+    data = bounded(inputs, original, panel["gallery"], valid)
     labels, y = panel["labels"], panel["original_classes"]
     match = data["pred_cls"] == y[:, None]
     results = {}
