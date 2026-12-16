@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>ANONTOKYO D++ · 同图速览</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f0,#101515);--fg:light-dark(#132421,#f1f6f6);--muted:light-dark(#4b625d,#abc1bb);--key:light-dark(#0a6a54,#94f0c9);--rule:light-dark(#cfdbd5,#34443f)}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg)}
+main{width:95%;max-width:1480px;margin:auto;padding:16px 0 38px}
+a{color:var(--key);text-underline-offset:.25em}
+nav,.tools,.step{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+nav,.tools{justify-content:space-between}
+nav{font-size:14px}
+.tools{border-block:1px solid var(--rule);padding:13px 0;margin:12px 0}
+h1{font-size:clamp(22px,2.4vw,30px);line-height:1.35;margin:.8em 0 .35em}
+p{margin:6px 0;color:var(--muted);font-size:14px}
+button,select{appearance:auto;border:1px solid var(--rule);border-radius:7px;background:light-dark(white,#1b2826);color:var(--fg);font:inherit;font-size:14px;min-height:42px;max-width:100%;padding:6px 9px;cursor:pointer}
+button:hover,select:hover{border-color:var(--key)}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+label{display:flex;gap:7px;max-width:100%;align-items:center;font-size:14px}
+label select{min-width:0}
+#pos{min-width:4.3em;text-align:center;font-variant-numeric:tabular-nums}
+#issue{color:light-dark(#ab3300,#ffb89b)}
+section{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1vw,15px)}
+figure{min-width:0;margin:0}
+figcaption{display:flex;align-items:center;min-height:52px;font-weight:600}
+figcaption select{width:100%;color:var(--key);font-weight:600}
+canvas{width:100%;height:auto;margin-bottom:6px;border-radius:5px;display:block}
+.coarse canvas:not(:first-child){display:none}
+footer{margin-top:16px}
+@media(max-width:860px){section{grid-template-columns:repeat(2,minmax(0,1fr))} button,select{min-height:44px} label{flex:1 1 220px}label select{flex:1 1 120px}}
+@media(max-width:440px){figcaption select{padding:6px 1px}nav,p,figcaption select{font-size:13px}.tools{justify-content:start;gap:6px}figure{margin:0}}
+</style>
+<main>
+<nav><a href="index.html">返回复核目录</a><span>ANONTOKYO　/　同图速览</span></nav>
+<h1 id="case" aria-live="polite"></h1>
+<p>前两列固定。后两列可切换，默认比较同图三项最高的 FixedLegacy 与快速版 ScoutOld。只在受控环境查看。</p>
+<div class="tools">
+  <label>分组<select id="group"></select></label>
+  <div class="step"><button id="prev">← 上张</button><span id="pos"></span><button id="next">下张 →</button></div>
+  <div class="step"><button id="detail" aria-pressed="true">隐藏眼口</button><button id="reset">默认对照</button></div>
+</div>
+<p id="issue" role="alert" hidden></p>
+<section id="grid" aria-label="原图、D+ 和两种自选方案">
+  <figure><figcaption>Original · 原图</figcaption><div></div></figure>
+  <figure><figcaption>D+ · 历史基线</figcaption><div></div></figure>
+  <figure><figcaption><select id="a" aria-label="第三列方案"></select></figcaption><div></div></figure>
+  <figure><figcaption><select id="b" aria-label="第四列方案"></select></figcaption><div></div></figure>
+</section>
+<footer>
+<p>方向键翻页，空格切换眼口。局部沿用原图区域。# 是开发集零基编号，V 是完整有效 Val 零基编号。随机组和专题可能重叠。</p>
+<nav><a href="dpp_fixed_album/album/index.html">图册 C · 同一批 16 个代理</a>
+<a href="dpp_route_album/album/index.html">图册 A · 快速路径和追加候选</a></nav>
+</footer>
+</main>
+<script id="summary" type="application/json">@@CROSS@@</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const {layout,groups,rows}=JSON.parse($("summary").textContent);
+const panels=[...document.querySelectorAll("figure div")];
+let n=0,serial=0,buffers=null,now=null;
+function choose(id,tag,label){
+  const option=document.createElement("option");
+  option.textContent=label;option.value=tag;$(id).append(option);
+}
+for(const [g,ids] of Object.entries(groups))choose("group",g,g+" · "+ids.length);
+for(const col of ["a","b"])for(const name of Object.keys(layout).slice(2))choose(col,name,name);
+function tile(image,k,[x,y,w,h]){
+  if(k<0||image.naturalHeight!==256||(k+1)*256>image.naturalWidth)throw Error("图列不匹配");
+  const c=document.createElement("canvas");c.width=512;c.height=Math.round(512*h/w);
+  const ctx=c.getContext("2d");ctx.imageSmoothingQuality="high";
+  ctx.drawImage(image,k*256+x,y,w,h,0,0,c.width,c.height);
+  return c;
+}
+function show(){
+  if(!buffers)return;
+  const active=["Original","Dplus",$("a").value,$("b").value];
+  active.forEach((name,i)=>{
+    const [key,k]=layout[name],image=buffers[key];
+    panels[i].replaceChildren(...[[0,0,256,256],now.eyes,now.mouth].map(c=>tile(image,k,c)));
+  });
+}
+function restore(){$("a").value="FixedLegacy";$("b").value="ScoutOld";show()}
+async function move(delta){
+  const group=groups[$("group").value],token=++serial;
+  n=(n+delta+group.length)%group.length;
+  const i=group[n];now=rows[i];buffers=null;
+  const id=String(now.v).padStart(4,"0");
+  $("case").textContent=(i<384?"#"+String(i).padStart(3,"0")+"  ·  ":"")+"V"+id;
+  $("pos").textContent=(n+1)+" / "+group.length;$("issue").hidden=true;
+  panels.forEach(x=>x.replaceChildren());
+  try{
+    const src={};
+    await Promise.all(["fixed","route"].map(key=>new Promise((ok,fail)=>{
+      const im=new Image();src[key]=im;im.onload=ok;im.onerror=fail;
+      im.src="dpp_"+key+"_album/album/images/"+id+".webp";
+    })));
+    if(token!==serial)return;
+    buffers=src;show();
+  }catch(e){
+    if(token!==serial)return;
+    buffers=null;panels.forEach(x=>x.replaceChildren());
+    $("issue").textContent="无法读取两套图册的对应文件。请先完整解压，并保留原目录结构。";
+    $("issue").hidden=false;
+  }
+}
+function toggle(){
+  const hide=$("grid").classList.toggle("coarse");
+  $("detail").textContent=hide?"显示眼口":"隐藏眼口";
+  $("detail").setAttribute("aria-pressed",String(!hide));
+}
+$("group").onchange=()=>{n=0;move(0)};
+$("a").onchange=$("b").onchange=show;
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
+$("reset").onclick=restore;$("detail").onclick=toggle;
+window.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||["BUTTON","SELECT","INPUT"].includes(e.target.tagName))return;
+  if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();move(e.key==="ArrowRight"?1:-1)}
+  if(e.code==="Space"){e.preventDefault();toggle()}
+});
+restore();move(0);
+</script>
+</html>
