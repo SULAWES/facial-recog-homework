@@ -101,6 +101,12 @@ def run(name, visual, gallery="dpp_album"):
     if (plan["model"] != qc.MANIFEST or plan["code"] != digest(qc.__file__)
             or tuple(plan["order"]) != qc.CODES):
         raise ValueError("Unknown screening policy")
+    if "fields" in plan:
+        from . import field_check
+
+        check(field_check.__file__, plan["fields"])
+        if plan["smoke"] or plan["prompts"] != [field_check.questions(v) for v in (False, True)]:
+            raise ValueError("Unmatched field-wise screening")
     seal = read(album / "complete.json")
     check(album / "SHA256SUMS", seal["hashes"])
     signed = dict(line.split()[::-1] for line in (album / "SHA256SUMS").read_text().splitlines())
