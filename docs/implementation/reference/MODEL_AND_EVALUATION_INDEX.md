@@ -1,6 +1,6 @@
 # 模型与评测索引
 
-更新至 2026-12-15。仓库保存实现、配置、测试和实验摘要；既有数据、权重及原始报告位于 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。除特别注明外，远端路径相对该项目根目录。LivePortrait-Anon 使用同一算力机的独立树 `/root/autodl-tmp/facial-m2`。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint；新增 ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
+更新至 2026-12-16。仓库保存实现、配置、测试和实验摘要；既有数据、权重及原始报告位于 `autodl-face-homework-4080s:/root/autodl-tmp/facial-recog-homework`。除特别注明外，远端路径相对该项目根目录。LivePortrait-Anon 与 D++ 使用同一算力机的独立树 `/root/autodl-tmp/facial-m2`。cGAN 迭代已结束，实验代码合入 main 不改变原来的选模规则或 checkpoint；新增 ControlNet Val 基线与八档扫描位于 `codex/controlnet-val-dense`，没有重训。
 
 后续六组轻量采样消融位于 `codex/controlnet-sampling-ablations`，继续复用同一 ControlNet 第 12 轮 best。`configs/anonymizer/controlnet_sampling_cfg4p5.yaml` 是单 strength=0.80 的整体 ECR 优先候选，未改变默认模型；没有新 checkpoint，实际生成须显式指定 `checkpoints/anonymizer/controlnet_v1/best`。
 
@@ -13,6 +13,8 @@
 | M3 scratch | `configs/fer/scratch_r18_cbam.yaml` | `checkpoints/fer/scratch_r18_cbam_regularized_v2/best.pt` | 49 | 正式联合表情评测器 |
 | M3 ImageNet | `configs/fer/pretrained_r34_imagenet.yaml` | `checkpoints/fer/pretrained_r34_imagenet_v1/best.pt` | 39 | 独立 FER 对照及 cGAN 双评测器补充验证；不更换既有联合口径 |
 | M2 LivePortrait-Anon | `configs/anonymizer/liveportrait_anon_d.json` | 独立树 `checkpoints/anonymizer/liveportrait_anon/model_clean/best.pt` | 10 | [D0/D 与 D+](../results/M2_LIVEPORTRAIT_ANON.md)，仅按 CelebA-HQ Train 内部验证总损失选模，D+ 沿用同一权重 |
+| M2 ANONTOKYO D++ | `configs/anonymizer/liveportrait_dpp.json` | 独立树 `checkpoints/anonymizer/liveportrait_anon/dpp_main/best.pt` | 4 | [D++](../results/M2_LIVEPORTRAIT_DPP.md)，25,332 张训练，沿用 768 张内部验证，以总损失选模 |
+| M2 D++ 固定 ViT 对照 | `configs/anonymizer/liveportrait_dpp_fixed_vit.json` | 独立树 `checkpoints/anonymizer/liveportrait_anon/dpp_fixed/best.pt` | 5 | [单项训练对照](../results/M2_LIVEPORTRAIT_DPP.md#dpp-ablation)，只取消 ViT 语义折减，保留类别、AU 和局部动作权重 |
 | M2 单帧代理迁移 | `scripts/portrait_val/` 下的 `run.sh`、`run384.sh`、`run_adaptive384.sh` | LivePortrait、v2 代理、双辅助身份、独立 ViT 和 LibreFace | 无训练 | [Pins Val 50 张试跑与 384 张复核](../results/M2_PORTRAIT_VAL.md)，整体肖像 |
 | M2 固定代理动作校正 | `scripts/portrait_val/run_motion384.sh` | 同一套 LivePortrait、512 张 Train 参考、LibreFace 与原身份筛选 | 无训练 | [Pins Val 384 张同代理比较](../results/M2_PORTRAIT_MOTION.md) |
 | M2 GeoAnon v2 | `configs/anonymizer/geoanon_v2.yaml` | 首版冻结组件、buffalo_s、genderage、64 个合成代理 | 无训练 | [50 张配对结果](../results/M2_GEOANON_V2_RESULTS.md)，保留 v1 全量基线 |

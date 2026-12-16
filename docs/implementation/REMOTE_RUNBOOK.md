@@ -1307,3 +1307,1143 @@ python -m scripts.portrait_val.e0.viewer "$run/inspection" 1b3eaed76896aa093c93a
 参加人评时只看 `outputs/reports/val/paired_review_52/blind.html`。选择左图、右图、平手或难判断，分别记录画面自然度与动作保真度。可导出草稿后重新导入。只接受完整的同图册答卷，前端只写本机存储。AI、人工两种答卷不能互换。历史答卷 `ballots/model01.json` 的 `kind` 为 `ai`。当前没有人工答卷。
 
 收到人工完整答卷后，可在本地执行 `python -m scripts.portrait_val.e0.blind lock outputs/reports/val/paired_review_52 "$run/ballots/human01.json" human /path/to/completed.json`。保存输出的答卷 SHA-256。仅在被授权后将锁定的答卷放到算力机相同相对位置，再在算力机运行 `python -m "$pkg.blind" reveal paired52 "$sha" human01 human "$run/ballots/human01.json"`。`$sha` 为前一步打印的摘要。程序在核对完整性之后才读取远端解码表，写入 `reviews/human/human01/`。使用不同的记录名区分多人答卷，解码表不进入评阅页面。
+
+<a id="anontokyo-dpp"></a>
+
+## ANONTOKYO D++
+
+[结果、定义与取舍](results/M2_LIVEPORTRAIT_DPP.md) · [训练配置](../../configs/anonymizer/liveportrait_dpp.json) · [分阶段入口](../../scripts/portrait_val/run_dpp_panel.sh)
+
+仍在 `/root/autodl-tmp/facial-m2` 的 `codex/geoanon`，使用 `autodl-face-homework-4080s`。目录均为相对该工作树的路径。下文名称对应归档。已有封条的目录只读。先检查核验命令和现有文件。重建相同名称需要独立的空实验目录和相同版本的依赖。使用 `DPP_TAG` 可以单独重跑生成及成品评测，训练和辅助缓存仍使用原名。
+
+```bash
+cd /root/autodl-tmp/facial-m2
+set -euo pipefail
+umask 077
+git status -sb
+git rev-parse HEAD
+nvidia-smi
+df -h /root/autodl-tmp
+screen -ls || true
+source scripts/geoanon/environment.sh
+export PATH=/root/miniconda3/bin:$PATH PYTHONPATH="$PWD/src:$PWD" HF_HUB_OFFLINE=1
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+pkg=scripts.portrait_val.dpp
+base=outputs/reports/val/liveportrait_anon
+data=data/processed/liveportrait_anon
+ckpt=checkpoints/anonymizer/liveportrait_anon
+logs=outputs/logs/liveportrait_anon
+assets=/root/autodl-tmp/m3_external_assets
+panel=scripts/portrait_val/run_dpp_panel.sh
+bash "$panel" check
+```
+
+训练阶段的检查项沿用[LivePortrait-Anon](#liveportrait-anon)。在专用持久化 screen 中使用独占新日志，使用实际训练环境运行 Ruff、目标测试与全量 pytest。先确认路径和 GPU 空闲，再安排单个 GPU 阶段，独立延迟测量时也不要跑密集 CPU 任务。下面的 `dpp_stage` 在当前 screen 内前台执行，完成后保留退出码。可以在另一个终端运行 `tail -f`。
+
+```bash
+function dpp_stage() (
+    set -euC
+    local job=$1
+    shift
+    test ! -e "$logs/$job.log"
+    test ! -e "$logs/$job.exit"
+    exec >"$logs/$job.log" 2>&1
+    trap 'echo $? >"$logs/$job.exit"' EXIT
+    date -u
+    git rev-parse HEAD
+    "$@"
+    date -u
+)
+python -m ruff check src tests scripts
+python -m pytest -q -o addopts="" tests/test_dpp*.py
+python -m pytest -q -o addopts=""
+```
+
+### 从原图按 V 序号复现
+
+已有模型、训练封条、已转换的关键点模型、辅助教师、校准文件、预筛及代理缓存时，使用[独立重跑入口](../../scripts/portrait_val/dpp/infer.py)。[受限预筛入口](../../scripts/portrait_val/dpp/draw16_infer.py)复用同一套原图检查，另限定 Draw16 的代理清单。下列四行是独立示例，可选其中一条。每次换新任务名。仅按 `splits.csv` 的 Val 和原有几何文件的存在性确定 V 顺序，并核对整批 2,604 行签名。传 0 至 2603 的整数，勿传开发集行号。图册 `V0347` 对应参数 `347`，批量可继续追加不同的 V。
+
+```bash
+dpp_stage run_example_scout python -m "$pkg.infer" example_scout ScoutOld 347 1269
+dpp_stage run_example_union python -m "$pkg.infer" example_union Union 347 1269
+dpp_stage run_example_pair python -m "$pkg.infer" example_pair FixedLegacy 347 1269
+dpp_stage run_example_draw python -m "$pkg.draw16_infer" example_draw 347 1269
+```
+
+- 实际输入仅为原图文件和 V。每张重新定位，重建 256 画布和支持区，执行候选预算、独立成品检查及排序。对其他实验的 `outputs` 文件另设打开保护。未读历史赢家、几何文件内容或正式结果。固定 16 代理仍按 V 复现原种子。两个入口共支持 16 个可运行方案，排除历史 D+ 和依赖历史赢家的两个 Same。
+- 落盘 PNG 位于 `outputs/val/anonymized/liveportrait_anon/dpp_infer_<任务名>/Vxxxx.png`。独立核对 PNG 及支持区外像素后，在 `$base/dpp_infer_<任务名>/complete.json` 保留校验值、实际预算和 `review`。该字段是成品仍触发 [rank.extend](../../scripts/portrait_val/dpp/rank.py) 的提示，不改变胜者，也不代表正式验证结果。即使为 false 也不能据此认定匿名安全。
+- 每个任务只初始化一次。在原始 16 代理上用 eager，快速路径与 ScoutOld 使用 CUDA Graph，Cascade 和 Union 用下文 compact 的解码配置。这是单图复现入口，第一张包含初始化和按需录图，不把总时间当成稳态单图开销。没有找到脸或其他检查失败会中止，保留已生成文件和原计划。正式全量生成、恢复和评分仍用后续的封存入口。
+
+<details>
+<summary>复核 16 个方案与封存成品是否逐像素一致</summary>
+
+仅用于独立的空命名空间。先逐个生成，本步不读取归档。顺序含一张普通原图与历史七张。随后在生成进程之外读取封存成品，检查所有对照的原图顺序、方法、模型与代码摘要、文件权限和像素。第二步需要主面板、单项对照、追加方案和受限预筛的两批候选均已封存。
+
+```bash
+for arm in ScoutOld Union FixedLegacy ScoutEye Fast Legacy Scout Cascade FixedBalanced Balanced Refined Private FixedPrivate Expression FixedExpression; do
+  python -u -m "$pkg.infer" "raw_${arm,,}" "$arm" 0 347 1269 2023 2165 2131 255 252
+done
+python -u -m "$pkg.draw16_infer" raw_draw16 0 347 1269 2023 2165 2131 255 252
+```
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+from scripts.portrait_val.anon import contract as c
+c.protect()
+import numpy as np
+from pathlib import Path
+from scripts.portrait_val.protocol import check, digest, load_png, read, write
+
+arms = "ScoutOld Union FixedLegacy ScoutEye Fast Legacy Scout Cascade FixedBalanced Balanced Refined Private FixedPrivate Expression FixedExpression Draw16".split()
+indices = [0, 347, 1269, 2023, 2165, 2131, 255, 252]
+assert len(arms) == len(set(arms)) == 16
+assert len(indices) == len(set(indices)) == 8
+sources = {}
+verified = {}
+for arm in arms:
+    run = 'dpp_infer_raw_' + arm.lower()
+    root = c.local(c.BASE / run)
+    result = read(root / "complete.json")
+    check(root / "plan.json", result["plan"])
+    plan = read(root / "plan.json")
+    fixed = arm.startswith("Fixed")
+    model = "dpp_fixed" if fixed else "dpp_main"
+    assert plan["arm"] == arm and plan["model"] == model
+    assert plan["v"] == indices and plan["split"] == "val"
+    check(c.CKPT / model / "best.pt", plan["best"])
+    for name, sha in plan["code"].items():
+        check(Path("scripts/portrait_val/dpp") / name, sha)
+    group = {
+        "Draw16": "draw", "Union": "route", "Cascade": "route", "ScoutOld": "route",
+        "ScoutEye": "scouteye", "Scout": "scout", "Fast": "fast",
+    }.get(arm, "fixed" if fixed else "std")
+    if group not in sources:
+        bank = {}
+        for part in ("dev", "more"):
+            old = c.local(c.BASE / f"dpp_{group}_{part}")
+            signed = read(old / "frozen.json")
+            check(old / "selection.json", signed["selection.json"])
+            for row in read(old / "selection.json")["items"]:
+                i = row["full_index"]
+                if i in indices:
+                    assert i not in bank
+                    bank[i] = row
+        assert set(bank) == set(indices)
+        sources[group] = bank
+    for i, item in zip(indices, result["results"], strict=True):
+        file = c.local(c.IMAGES / run / f"V{i:04}.png")
+        assert (item["v"], item["png"]) == (i, file.name)
+        assert (file.stat().st_mode & 0o777) == 0o600
+        actual = load_png(file, item["sha256"])
+        ref = sources[group][i][arm.removeprefix("Fixed")]
+        expected = load_png(ref["png"], ref["sha256"])
+        assert np.array_equal(actual, expected)
+    verified[arm] = digest(root / "complete.json")
+dest = c.local(c.BASE / "dpp_infer_check")
+dest.mkdir(exist_ok=False)
+write(dest / "complete.json", dict(n=len(arms)*len(indices), matches=verified))
+print("Matched", len(verified), len(verified)*len(indices))
+PY
+```
+
+</details>
+
+### 重建训练数据和辅助模型
+
+保留 D+ 的 `train_clean`、`model_clean`、`ferplus_v1`、`dp_clean` 与 `val_clean`，保留原 64 个代理和 D+ 依赖。关键点导出器需要两个独立 wheel，只按需在数据盘隔离安装。导出器自行加入 `vendor`，不在训练或推理全局修改 Python 搜索路径。
+
+```bash
+tools="$data/dpp_tools"
+mkdir -p "$tools"
+python -m pip download --no-deps --only-binary=:all: --dest "$tools" tflite==2.18.0 ai-edge-litert==1.4.0
+(
+    cd "$tools"
+    sha256sum -c <<'HASH'
+3f01fa53ad2ca1504a45829c0f9e0594e22dfea7371e9e2977ac67a5096a81a7  ai_edge_litert-1.4.0-cp312-cp312-manylinux_2_17_x86_64.whl
+a49a4316530377c597bb272176c12d5d3c4453640118b068c93a8c3cc6c5c2c1  tflite-2.18.0-py2.py3-none-any.whl
+HASH
+)
+python -m pip install --no-index --no-deps --find-links "$tools" --target "$tools/vendor" tflite==2.18.0 ai-edge-litert==1.4.0
+dpp_stage run_pool bash scripts/portrait_val/run_anon.sh pool dpp_full --train 25332 --val 768
+dpp_stage run_extend bash scripts/portrait_val/run_dpp.sh extend dpp_full dpp_train
+dpp_stage run_cache bash scripts/portrait_val/run_anon.sh cache dpp_train
+dpp_stage run_mesh bash scripts/portrait_val/run_dpp.sh mesh dpp_mesh
+dpp_stage run_motion bash scripts/portrait_val/run_dpp.sh response dpp_probe63
+dpp_stage run_features bash scripts/portrait_val/run_dpp.sh targets dpp_train feedback_v2
+dpp_stage run_bank python -u -m "$pkg.bank" dpp_bank
+dpp_stage run_priors env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 nice -n 10 python -u -m "$pkg.priors" dpp_risk_train
+dpp_stage run_ridge bash scripts/portrait_val/run_dpp_forecast.sh dpp_forecast
+```
+
+按[跨组重复核查](#复核数据内容是否跨组重复)复算，把 `cache.inputs("train_clean")` 换成 `cache.inputs("dpp_train")`，同时把预期训练数 10240 改为 25332。全量去重后的六个最小汉明距离依次为 6、6、6、10、8、6，文件与画布 SHA-256 无交集。此检查不向训练提供 Pins 特征。
+
+构建前缀缓存、教师反馈和岭回归时使用 `complete.json` 及分片 SHA-256。重新导出可能产生不同的序列化摘要。模块中的校验值对应已核准的归档，不应为通过检查而跳过断言。若要独立重建，先逐张核对划分、代理、验证集和数值，再以新的实验记录绑定新摘要。
+
+### 主训练与独立诊断
+
+```bash
+dpp_stage run_probe bash scripts/portrait_val/run_dpp.sh fit smoke dpp_probe
+dpp_stage run_fit bash scripts/portrait_val/run_dpp.sh fit fit dpp_main --probe dpp_probe
+# 仅在已有 last.pt 且没有 complete.json 时使用恢复入口
+# dpp_stage run_resume bash scripts/portrait_val/run_dpp.sh fit resume dpp_main --probe dpp_probe
+bash "$panel" check
+dpp_stage run_correct bash "$panel" correct
+dpp_stage run_inputs bash "$panel" inputs
+dpp_stage run_eye_check python -u -m "$pkg.validate_correction" dpp_eyes --eyes
+dpp_stage run_limits env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.headroom" dpp_headroom
+```
+
+每 400 个优化步骤及完整轮次保存恢复状态。核对 `history.json`、`best.pt`、`last.pt`、优化器和冻结模型摘要。`correct` 在内部验证测全脸修正。`--eyes` 专门检验保留其余部位代价的 35% 眼部修正。生成入口只采用通过准入的眼部修正版。`inputs` 在固定权重下屏蔽输入列。以下历史诊断独立执行，五套评测器的额外 Python 路径仅对离线评测生效。
+
+```bash
+dpp_stage run_sources bash scripts/portrait_val/run_dpp.sh sources dpp_sources
+dpp_stage run_teacher env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.diagnose" groups dpp_groups
+dpp_stage run_upper env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.diagnose" oracle dpp_upper
+dpp_stage run_base env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_act_base
+```
+
+### 先封存后评分
+
+```bash
+dpp_stage run_dev_smoke bash "$panel" smoke-dev
+# 查看 dpp_{std,fast,scout}_dev/preview.jpg 和逐项日志
+dpp_stage run_dev_rest bash "$panel" rest-dev
+dpp_stage run_dev_score bash "$panel" score-dev
+dpp_stage run_latency bash "$panel" latency
+dpp_stage run_dev_actions bash "$panel" actions-dev
+```
+
+`smoke-dev` 先处理历史七例和固定抽样。仅在检查控制区域、排序、模型和图像后继续。阶段中断时用新日志名重跑同一生成阶段，已发布行按配置、选择、图片摘要逐项校验后复用。若代码或输入变更，必须在新前缀下重新开始。评分或计时输出采用独占新目录，未完成的输出不能当作封存结果。
+
+```bash
+dpp_stage run_more_smoke bash "$panel" smoke-more
+dpp_stage run_more_rest bash "$panel" rest-more
+dpp_stage run_more_score bash "$panel" score-more
+dpp_stage run_more_actions bash "$panel" actions-more
+dpp_stage run_review bash "$panel" review
+dpp_stage run_potential env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.potential" dpp_potential_all dpp_full
+```
+
+补集沿用开发集的生成配置、顺序和实现，按父封条核对。开发集、补集和合并后的全量结果分别位于 `$base/dpp_dev/evaluation/`、`$base/dpp_full/evaluation/` 和 `$base/dpp_full/evaluation/census/`。动作误差表位于 `$base/dpp_mov_full/evaluation/`，分组、代理与实际预算位于 `$base/dpp_audit/evaluation/`。`potential` 只在全部成品评分后读取候选，保留汇总，不输出逐候选正式得分或选择答案。
+
+单卡生成补集时，也可以把 `rest-more` 替换为以下三条独立命令。先完成三组 `smoke-more`。第一条在一个 screen 中运行，后两条在另一个 screen 中顺序运行。它们有相同的生成入口、环境、父封条和样本顺序，各写各的输出目录。先查看空闲显存和其他任务，余量不足时使用串行入口。并行产物中记录的逐图时间受另一进程影响，仅用于核算生成作业。延迟比较必须独立运行。
+
+```bash
+dpp_stage run_more_std python -u -m "$pkg.generate" rest dpp_std_more refined --prior dpp_std_dev
+dpp_stage run_more_fast python -u -m "$pkg.generate" rest dpp_fast_more fast --prior dpp_fast_dev
+dpp_stage run_more_scout python -u -m "$pkg.generate" rest dpp_scout_more scout --prior dpp_scout_dev
+```
+
+仅在三条命令都成功且三个 `frozen.json` 都存在时执行 `score-more`。其中 `refined` 只用于本轮已通过 `dpp_eyes` 准入的配置，必须和开发集保持一致。
+
+### 学习预筛后的同代理动作修正
+
+ScoutEye 沿用 Scout 的代理顺序、分批规则和独立代价，使用与 Refined 相同的眼部准入规则。生成阶段只读封存的父候选与操作记录，用于每张生成并完成选择后逐一复核。开发集要求 `dpp_scout_dev` 已封存，补集要求 `dpp_scout_more` 和 `dpp_scouteye_dev` 已封存。两个 `eye_score` 入口分别等待 `dpp_dev` 和 `dpp_full` 的正式评分结束，新增一列正式评分，复用并核对 D+、Scout 的封存结果。
+
+```bash
+dpp_stage run_eye_dev_smoke python -u -m "$pkg.eye_stage" smoke dpp_scouteye_dev --parent dpp_scout_dev
+dpp_stage run_eye_dev_rest python -u -m "$pkg.eye_stage" rest dpp_scouteye_dev --parent dpp_scout_dev
+dpp_stage run_eye_dev_score env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.eye_score" dpp_eye_dev dpp_scouteye_dev dpp_dev
+dpp_stage run_eye_dev_actions env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_eye_act_dev --run dpp_eye_dev
+dpp_stage run_eye_dev_actions1 env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_eye_mov_dev dpp_eye_act_dev
+```
+
+核对冒烟的背景、眼部、变换、代理和成品摘要后继续。同一个阶段恢复时沿用原参数和目录，改用新的 screen 及日志名称。独立计时使用已录制图的真实重跑，不要与其他作业并行。
+
+```bash
+dpp_stage run_eye_more_smoke python -u -m "$pkg.eye_stage" smoke dpp_scouteye_more --parent dpp_scout_more --prior dpp_scouteye_dev
+dpp_stage run_eye_more_rest python -u -m "$pkg.eye_stage" rest dpp_scouteye_more --parent dpp_scout_more --prior dpp_scouteye_dev
+dpp_stage run_eye_more_score env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.eye_score" dpp_eye_full dpp_scouteye_more dpp_full --prior dpp_eye_dev
+dpp_stage run_eye_more_actions env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_eye_act_more --run dpp_eye_full
+dpp_stage run_eye_more_actions1 env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_eye_mov_full dpp_eye_act_dev dpp_eye_act_more
+dpp_stage run_eye_review env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.review" dpp_eye_audit dpp_eye_full dpp_eye_act_dev dpp_eye_act_more
+dpp_stage run_eye_time python -u -m "$pkg.eye_stage" latency dpp_scouteye_dev --timing dpp_eye_times
+```
+
+`dpp_eye_full/evaluation/census/` 中有 D+、Scout 和 ScoutEye 全量对照，`dpp_eye_mov_full/evaluation/` 中有对应的动作误差。图册用 `--eye-pair dpp_eye_full` 追加这条路径，若只重跑主面板则去掉此选项并选用 Scout。
+
+`dpp_eye_audit/evaluation/` 单列每个身份的泄露风险分布、同身份内与跨身份的代理复用率、侧脸子集和计算量。修正只增加成品数。赢家若位于第 5 槽，按它继承的 Scout 槽位归属首批或扩展批次，避免高估扩展收益。
+
+### 尾部动作与独立 AU 的对应关系
+
+在 [动作复核](../../scripts/portrait_val/dpp/expression_audit.py) 中，按原图原生检测的量选出双眼平均开合最低、最高的一成，以及左右差、可见时水平偏移、外眉高低差、张嘴和收唇最大的各一成。对比方向符号和误差，按身份配对复算独立 Py-Feat AU 与动作误差下降量的相关性。只读取已封存的正式汇总和局部测量，输出分组统计。两列快速路径及其他成品都完成动作测量后执行。
+
+```bash
+dpp_stage run_direction_dev env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.expression_audit" dpp_direction_dev --dev
+dpp_stage run_direction_full env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.expression_audit" dpp_direction_full
+```
+
+### 按风险追加固定候选
+
+在主面板观察到身份代价退化后，增加一个旧排序对照和两个预算对照。两个生成入口都在隔离模式运行，先重开并核对已经封存的 Scout 和固定候选，不用修正槽。两组选择全部落盘才开始新增列的正式评分。离线重组用于固定样本，实测由独立的 `cascade_time` 从原始文件生成。
+
+```bash
+dpp_stage run_route_dev env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.cascade" dpp_route_dev
+dpp_stage run_route_more env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.cascade" dpp_route_more --prior dpp_route_dev
+dpp_stage run_route_probe python -u -m "$pkg.cascade_time" dpp_route_probe --smoke
+dpp_stage run_route_score env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.cascade_score" dpp_route_eval dpp_route_dev
+dpp_stage run_route_full env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.cascade_score" dpp_route_full dpp_route_more --prior dpp_route_eval
+dpp_stage run_route_act1 env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_route_act_dev --run dpp_route_eval
+dpp_stage run_route_act2 env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_route_act_more --run dpp_route_full
+dpp_stage run_route_mov env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_route_mov_full dpp_route_act_dev dpp_route_act_more
+dpp_stage run_route_time python -u -m "$pkg.cascade_time" dpp_route_times
+```
+
+`dpp_route_full/evaluation/census` 的六列依次为 D+、Legacy、Scout、ScoutOld、Cascade、Union。表中成品可回溯至各自的父目录。计时阶段单独占卡，轮换真实执行三种预算。先把预筛和固定路径涉及的布局都预热并锁定，再逐张从文件解码。Cascade 未达到触发条件时完全跳过 16 人搜索。
+
+<details>
+<summary>按原图表情、教师分歧和同一身份复算追加方案的成败变动与代理复用</summary>
+
+仅在两批正式结果都封存后执行。与重对齐 TAR 统计分离，重复使用同一身份只统计代理一致的无序图对，排除对角线。只保留组计数和总体复用率。
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+import csv
+import numpy as np
+from scripts.portrait_val.anon import contract as c
+from scripts.portrait_val.dpp import cascade, diagnose, report, review, sources
+from scripts.portrait_val.motion_metrics import transitions
+from scripts.portrait_val.protocol import check, digest, read, write
+
+dest = c.local(c.BASE / "dpp_route_breakdown" / "evaluation")
+dest.parent.mkdir(exist_ok=False)
+dest.mkdir(exist_ok=False)
+_, rows = sources.rows()
+names = ["Dplus", *cascade.ARMS]
+seals, pieces, trials = {}, [], []
+for key in ("dpp_route_eval", "dpp_route_full"):
+    stamp = c.BASE / key / "evaluation/completion.json"
+    seals[key] = digest(stamp)
+    data, _ = report.verified(key)
+    np.testing.assert_array_equal(data["columns"], names)
+    pieces.append(data)
+    run, = read(stamp.parent.parent / "frozen.json")["runs"]
+    _, items = cascade.reopen(run)
+    for j, arm in enumerate(names[1:], 1):
+        np.testing.assert_array_equal(data["png_sha256"][:, j], [t[arm]["sha256"] for t in items])
+    trials.extend(items)
+panel = {k: np.concatenate([p[k] for p in pieces]) for k in (
+    "full_index", "paths", "labels", "pred_cls", "original_classes", "top1_hit", "cosine"
+)}
+np.testing.assert_array_equal(panel["paths"], [t["input"] for t in rows])
+np.testing.assert_array_equal(panel["full_index"], [t["full_index"] for t in rows])
+np.testing.assert_array_equal(np.sort(panel["full_index"]), np.arange(2604))
+aux = diagnose.source_info("dpp_sources", panel["full_index"])
+y = panel["original_classes"][:, 0]
+pred = panel["pred_cls"][:, :, 0]
+hit = panel["cosine"] >= report.TAU
+joint = (pred == y[:, None]) & ~hit & ~panel["top1_hit"]
+groups = {k: y == j for j, k in enumerate(report.CLASSES)}
+groups.update(diagnose.strata(aux))
+groups["hard"] = np.isin(y, [report.CLASSES.index(k) for k in report.HARD])
+groups["all"] = np.ones(len(y), bool)
+with (dest / "changes.csv").open("x") as f:
+    writer = csv.writer(f)
+    writer.writerow(["group","arm","n","kept","rescued","lost","won_joint","lost_joint"])
+    for k, mask in groups.items():
+        assert mask.sum() >= 45
+        for j, arm in enumerate(names):
+            info = transitions(y, pred[:, 0], pred[:, j], mask)
+            a, b = joint[:, [0, j]].T
+            writer.writerow([k, arm, info["n"], info["after"], info["rescued"], info["lost"],
+                             (mask & ~a & b).sum(), (mask & a & ~b).sum()])
+with (dest / "repeat.csv").open("x") as f:
+    writer = csv.writer(f)
+    writer.writerow(["arm","n","same","other","effective","largest","at_least_half"])
+    for j, arm in enumerate(names[1:], 1):
+        proxies = np.array([t[arm]["proxy"] for t in trials])
+        t = review.exposure(panel["labels"], proxies, hit[:, j])
+        writer.writerow([arm, t["subjects"], t["same"]["fraction"], t["other"]["fraction"],
+                         t["effective"], t["largest"], t["at_least_half"]])
+for key, sig in seals.items():
+    check(c.BASE / key / "evaluation/completion.json", sig)
+write(dest / "complete.json", dict(scores=seals, sha256={
+    f.name: digest(f) for f in dest.glob("*.csv")
+}))
+PY
+```
+
+</details>
+
+### 只取消 ViT 语义折减
+
+[固定基础系数配置](../../configs/anonymizer/liveportrait_dpp_fixed_vit.json)与主配置只有 `semantic_floor` 不同。先检验输入统计，再独立做冒烟、训练、内部复算。配对使用各自内部验证最好的权重。两次训练的总损失尺度不同，比较时用主配置统一重算。
+
+```bash
+fixed=configs/anonymizer/liveportrait_dpp_fixed_vit.json
+dpp_stage run_profile env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.supervision" profile dpp_profile
+dpp_stage run_fixed_smoke bash scripts/portrait_val/run_dpp.sh fit smoke dpp_fixed_probe --config "$fixed"
+dpp_stage run_fixed_train bash scripts/portrait_val/run_dpp.sh fit fit dpp_fixed --probe dpp_fixed_probe --config "$fixed"
+dpp_stage run_fixed_pair python -u -m "$pkg.supervision" compare dpp_semantic
+```
+
+在相同开发图像上保留十六代理预算和完整对照。固定系数组不另加同代理动作修正。`paired_control` 只合并双方已封存的 Same、Legacy、Balanced、Expression 和 Private 及一份逐图核对相同的 D+。`Fixed` 前缀表示使用固定 ViT 基础系数。
+
+```bash
+dpp_stage run_fixed_preview python -u -m "$pkg.generate" smoke dpp_fixed_dev standard --model dpp_fixed
+dpp_stage run_fixed_images python -u -m "$pkg.generate" rest dpp_fixed_dev standard --model dpp_fixed
+dpp_stage run_fixed_score env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.score" dpp_fixed_eval dpp_fixed_dev
+dpp_stage run_fixed_compare env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.paired_control" dpp_fixed_pair dpp_dev dpp_fixed_eval
+```
+
+固定权重在开发集的五列主 ECR 点估计均上升，同一代理对照的四难类区间也支持继续查验。保留开发集封条，沿用全部选择器、预算及第 5 轮权重。补集冒烟后运行其余部分。下列合并程序只读已评分的两批结果，按两侧封条逐一校验来源。重算的开发集 summary、paired、confusion 三份 CSV 均须与原单项对照字节一致。
+
+```bash
+dpp_stage run_fixed_actions env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_fixed_act_dev --run dpp_fixed_eval
+dpp_stage run_fixed_motion env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_fixed_mov_dev dpp_fixed_act_dev
+dpp_stage run_fixed_more_probe python -u -m "$pkg.generate" smoke dpp_fixed_more standard --model dpp_fixed --prior dpp_fixed_dev
+dpp_stage run_fixed_more_images python -u -m "$pkg.generate" rest dpp_fixed_more standard --model dpp_fixed --prior dpp_fixed_dev
+dpp_stage run_fixed_more_score env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.score" dpp_fixed_full dpp_fixed_more --prior dpp_fixed_eval
+dpp_stage run_fixed_census env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.paired_census" dpp_fixed_census
+dpp_stage run_fixed_more_actions env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_fixed_act_more --run dpp_fixed_full
+dpp_stage run_fixed_more_motion env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_fixed_mov_full dpp_fixed_act_dev dpp_fixed_act_more
+dpp_stage run_fixed_album env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.paired_album" dpp_fixed_album
+```
+
+`$base/dpp_fixed_census/evaluation` 保存补集汇总，子目录 `dev` 和 `census` 分别保存 384 张与完整有效 Val 的汇总。`changes.csv` 使用实际张数。开发集其余指标仍有设计权重。配对图册需要已有的 `dpp_act_base`、`dpp_act_dev` 和 `dpp_act_more`。程序用同一原图的同一槽位核对两套候选身份和成品摘要，单独报告配对动作误差和重复代理率。图册不显示额外修正槽。
+
+### 快速路径的真实重跑
+
+原始 `latency` 阶段的基准为种子 42 固定的 32 张。独立启动，模型常驻，按图轮换预算顺序。模型计时从内存中已有画布与几何开始，GPU 前后同步。另一只时钟额外包含读取原图、几何和把赢家编码为内存 PNG。为核验而解码归档、写多候选日志、离线评分都在两个时钟之外。峰值为 Torch 分配量。分开报告模型加载、预热和正式样本。
+
+```bash
+dpp_stage run_graph_probe python -u -m "$pkg.graph_latency" dpp_graph_smoke dpp_fast_dev dpp_scout_dev --smoke
+dpp_stage run_graph_latency python -u -m "$pkg.graph_latency" dpp_graph_times dpp_fast_dev dpp_scout_dev
+```
+
+CUDA Graph 使用单卡单流和冻结参数。预热时检查每个布局的输出与原调用一致，预热后遇到新布局立即报错。每次重新输入张量，复制输出以免后续重放覆盖旧值。复核包括初稿和成品个数、扩展决定、已适配候选、赢家编号和全部赢家像素。若核对失败，保留该次日志并单列差异，不能把加速时间套到原指标上。
+
+最后用[原文件重跑](../../scripts/portrait_val/dpp/file_latency.py)核对实际开销。这个入口不读缓存几何来生成图像。先读取原图并重做 MediaPipe 检测、画布和蒙版，再运行全部阶段，直至新 PNG 刷入磁盘。只有计时结束后才对比旧几何、成品、代价和候选。参考封条是启动条件，首次检查文件可能已使操作系统的文件缓存变热。每条路径单图处理，逐行轮换执行次序。`smoke` 和 `dev` 要求三条快速路径均已封存，`val` 另要求补集封存。完整 Val 中随机抽取 128 张时先按 V 序号排序，以种子 42 无放回抽样。
+
+```bash
+dpp_stage run_file_smoke python -u -m "$pkg.file_latency" dpp_file_smoke smoke
+dpp_stage run_file_dev python -u -m "$pkg.file_latency" dpp_file_dev dev
+dpp_stage run_file_val python -u -m "$pkg.file_latency" dpp_file_val val
+```
+
+在同一个原文件入口重测 D+ 和固定预算的 D++。D+ 单独加载历史模型，两个新版固定预算则轮换执行。每次都从磁盘原图重新检测，并在计时结束后逐一核对 16 张成品及额外修正槽。重测与历史独立计时均保留。
+
+```bash
+dpp_stage run_old_probe python -u -m "$pkg.file_control" baseline dpp_file_old_probe --smoke
+dpp_stage run_std_probe python -u -m "$pkg.file_control" fixed dpp_file_std_probe --smoke
+dpp_stage run_old_latency python -u -m "$pkg.file_control" baseline dpp_file_old
+dpp_stage run_std_latency python -u -m "$pkg.file_control" fixed dpp_file_std
+```
+
+实测同时记录整卡占用。每个进程从加载到退出期间，以 `nvidia-smi --query-gpu=memory.used,utilization.gpu,power.draw --format=csv,noheader,nounits -lms 250` 独立采样，进程完成后结束该采样器。远端 `dpp_speed_device/{eye,old,std,dev,val}.csv` 分别对应 ScoutEye 预缓存、历史 D+ 重测、两个 16 代理版本、三条快速路径的 32 张和 128 张。每个文件第一列的最大值是本次观察到的 MiB 峰值，可能漏掉不足 250 ms 的瞬时分配。Torch 分配和保留量另见各自的 `latency.json`。
+
+<details>
+<summary>配对计算文件级均值、低于一秒的比例和耗时比</summary>
+
+下列统计只在四个原文件测量均完成后离线运行。计时样本按图等权，用同一组身份抽样重算均值和均值比。扩展分组只作描述，两个组的输入难度不同。
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+import numpy as np
+from scripts.portrait_val import direct384 as direct
+from scripts.portrait_val.anon import contract as c
+from scripts.portrait_val.motion_metrics import Paired, estimate
+from scripts.portrait_val.protocol import check, digest, read, write
+
+full, dev, _ = direct.inputs()
+order = np.array([*dev, *sorted(set(range(len(full))) - set(dev))])
+np.testing.assert_array_equal(np.sort(order), np.arange(2604))
+summary, hashes = {}, {}
+for split, parts in [('dev', ['old', 'std', 'dev']), ('val', ['val'])]:
+    sample = (np.asarray(direct.RANDOM) if split == 'dev' else
+              np.argsort(order)[np.random.default_rng(42).choice(2604, 128, replace=False)])
+    ids = [full[i].label for i in order[sample]]
+    boot = Paired(ids, np.ones(len(ids)))
+    ms, rates, phases = {}, {}, {}
+    for part in parts:
+        root = c.local(c.BASE / ('dpp_file_' + part))
+        trial = read(root / 'latency.json')
+        hashes[part] = digest(root / 'latency.json')
+        check(root / 'plan.json', trial['plan'])
+        np.testing.assert_array_equal(read(root / 'plan.json')['indices'], sample)
+        for arm, rows in trial['rows'].items():
+            assert arm not in ms and len(rows) == len(ids)
+            assert all(t['same_result'] and t['same_slot'] and
+                       t['same_candidates'] == t['adapted'] for t in rows)
+            t = np.array([r['io_ms'] for r in rows])
+            assert (t > 0).all()
+            ms[arm] = boot.ratio(t)
+            np.testing.assert_allclose(ms[arm][0], trial['summary'][arm]['with_io']['mean_ms'])
+            rates[arm] = estimate(boot.ratio(t < 1000))
+            extra = np.array([r['expanded'] for r in rows])
+            phases[arm] = [float(t[m].mean()) if m.any() else None for m in (~extra, extra)]
+    summary[split] = dict(
+        n=len(ids), identities=boot.n, means={a: estimate(v) for a, v in ms.items()},
+        subsecond=rates, regular_expanded=phases,
+        relative={a: estimate(ms['Dplus'] / v) for a, v in ms.items()} if split=='dev' else {},
+        eye_penalty=estimate(ms['ScoutEye'] - ms['Scout']),
+    )
+out = c.local(c.BASE / 'dpp_speed_pairs')
+out.mkdir(exist_ok=False)
+write(out / 'results.json', summary)
+write(out / 'complete.json', dict(files=hashes, sha256=digest(out / 'results.json')))
+PY
+```
+
+</details>
+
+### 补齐固定排序和同一批 128 张的计时
+
+增加固定十六代理的三个实际输出列以及固定语义的四列，使用同一批 32 张开发原图。原 D+ 与追加搜索各自再独立运行 128 张文件测试。追加搜索必须同时提供补集与开发集封条。新冒烟特意覆盖两个分组。定时期间只运行被测程序与显存采样，不与训练或图册任务重叠。
+
+```bash
+dpp_stage run_file_add_probe python -u -m "$pkg.file_control" additional dpp_file_add_probe --smoke
+dpp_stage run_fixed_timer_probe python -u -m "$pkg.file_control" ablation dpp_file_fixed_probe --parent dpp_fixed_dev --smoke
+dpp_stage run_old128_probe python -u -m "$pkg.file_control" baseline dpp_file_more_old_probe --val --smoke
+dpp_stage run_route128_probe python -u -m "$pkg.cascade_time" dpp_route_more_probe --more dpp_route_more --smoke
+dpp_stage run_solo_probe python -u -m "$pkg.cascade_time" dpp_solo_probe --profile scout --more dpp_route_more --smoke
+dpp_stage run_compact_probe python -u -m "$pkg.cascade_time" dpp_compact_probe --profile compact --smoke
+dpp_stage run_file_add python -u -m "$pkg.file_control" additional dpp_file_add
+dpp_stage run_fixed_timer python -u -m "$pkg.file_control" ablation dpp_file_fixed --parent dpp_fixed_dev
+dpp_stage run_old128 python -u -m "$pkg.file_control" baseline dpp_file_more_old --val
+dpp_stage run_route128 python -u -m "$pkg.cascade_time" dpp_route_more_times --more dpp_route_more
+dpp_stage run_solo python -u -m "$pkg.cascade_time" dpp_solo --profile scout --more dpp_route_more
+dpp_stage run_compact python -u -m "$pkg.cascade_time" dpp_compact --profile compact
+```
+
+`--profile scout` 只跑 ScoutOld，在 128 张上记录独立进程的显存。另用 `--profile compact` 重跑 32 张三条路径，保留六个冻结子网的图重放，解码器走普通前向计算。所有批量、候选、质量校验、预热和时钟边界不变。设备采样另存于 `dpp_add_device/{additional,fixed32,old128,route128,solo128,compact32}.csv`。下面的扩展版同时核验早期与后续计时目录以及这两次不同显存配置的输出。原始文件只读，均值比一律用同组 D+ 和当前方案的均值相除。
+
+<details>
+<summary>重算两批原图的配对区间</summary>
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+import numpy as np
+from scripts.portrait_val import direct384 as direct
+from scripts.portrait_val.anon import contract as c
+from scripts.portrait_val.motion_metrics import Paired, estimate
+from scripts.portrait_val.protocol import check, digest, read, write
+
+full, dev, _ = direct.inputs()
+order = np.array([*dev, *sorted(set(range(len(full))) - set(dev))])
+np.testing.assert_array_equal(np.sort(order), np.arange(2604))
+summary, hashes = {}, {}
+for split, parts in [('dev', ['old', 'std', 'dev', 'add', 'fixed', 'route_times']), ('val', ['val', 'more_old', 'route_more_times'])]:
+    sample = (np.asarray(direct.RANDOM) if split == 'dev' else
+              np.argsort(order)[np.random.default_rng(42).choice(2604, 128, replace=False)])
+    ids = [full[i].label for i in order[sample]]
+    boot = Paired(ids, np.ones(len(ids)))
+    ms, rates, phases = {}, {}, {}
+    for part in parts:
+        prefix = 'dpp_' if part.startswith('route_') else 'dpp_file_'
+        root = c.local(c.BASE / (prefix + part))
+        trial = read(root / 'latency.json')
+        hashes[part] = digest(root / 'latency.json')
+        check(root / 'plan.json', trial['plan'])
+        key = 'tests' if part.startswith('route_') else 'indices'
+        np.testing.assert_array_equal(read(root / 'plan.json')[key], sample)
+        for arm, rows in trial['rows'].items():
+            assert arm not in ms and len(rows) == len(ids)
+            assert all(t['same_result'] and t['same_slot'] and
+                       t['same_candidates'] == t['adapted'] for t in rows)
+            t = np.array([r['io_ms'] for r in rows])
+            assert (t > 0).all()
+            ms[arm] = boot.ratio(t)
+            np.testing.assert_allclose(ms[arm][0], trial['summary'][arm]['with_io']['mean_ms'])
+            rates[arm] = estimate(boot.ratio(t < 1000))
+            extra = np.array([r['expanded'] for r in rows])
+            phases[arm] = [float(t[m].mean()) if m.any() else None for m in (~extra, extra)]
+    summary[split] = dict(
+        n=len(ids), identities=boot.n, means={a: estimate(v) for a, v in ms.items()},
+        subsecond=rates, regular_expanded=phases,
+        relative={a: estimate(ms['Dplus'] / v) for a, v in ms.items()},
+        eye_penalty=estimate(ms['ScoutEye'] - ms['Scout']),
+    )
+    tag, profile = ('compact', 'compact') if split == 'dev' else ('solo', 'scout')
+    route = read(c.local(c.BASE / ('dpp_' + parts[-1])) / 'latency.json')
+    root = c.local(c.BASE / ('dpp_' + tag))
+    alt = read(root / 'latency.json')
+    plan = read(root / 'plan.json')
+    check(root / 'plan.json', alt['plan'])
+    assert plan['profile'] == profile and not plan['smoke']
+    hashes[tag] = digest(root / 'latency.json')
+    np.testing.assert_array_equal(plan['tests'], sample)
+    arms = ['ScoutOld'] if split == 'val' else ['ScoutOld', 'Cascade', 'Union']
+    assert sorted(alt['rows']) == sorted(arms)
+    comparison = {}
+    for arm in arms:
+        rows = alt['rows'][arm]
+        for first, second in zip(route['rows'][arm], rows, strict=True):
+            assert second['same_slot'] and second['same_result']
+            assert second['same_candidates'] == second['adapted']
+            assert all(first[k] == second[k] for k in (
+                'png', 'attempted', 'adapted', 'expanded', 'second'))
+        values = boot.ratio([r['io_ms'] for r in rows])
+        comparison[arm] = dict(mean=estimate(values), delta=estimate(values - ms[arm]),
+                               speedup=estimate(ms['Dplus'] / values))
+    summary[split]['memory_profile'] = comparison
+out = c.local(c.BASE / 'dpp_speed_matrix')
+out.mkdir(exist_ok=False)
+write(out / 'results.json', summary)
+write(out / 'complete.json', dict(files=hashes, sha256=digest(out / 'results.json')))
+PY
+```
+
+</details>
+
+### 复查眼部细节、投影和贴回边界
+
+先完成主面板、ScoutEye 与追加搜索的两批正式评测和局部测量。[投影核验](../../scripts/portrait_val/dpp/surface.py)读取已封存图像，复用此前六列投影，再补六列。只保存组均值和区间，不把结果传回在线排序器。
+
+```bash
+dpp_stage run_surface_probe env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.surface" dpp_surface_probe --smoke
+dpp_stage run_surface env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.surface" dpp_surface
+```
+
+<details>
+<summary>按真实槽号复核旧代价合选的眼区填充情况</summary>
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+from scripts.portrait_val.anon import contract as c, four
+from scripts.portrait_val.dpp import cascade, review
+from scripts.portrait_val.protocol import digest, write
+
+dest = c.local(c.BASE / "dpp_route_eyes" / "evaluation")
+dest.parent.mkdir(exist_ok=False)
+dest.mkdir(exist_ok=False)
+rows = {name: [] for name in cascade.ARMS}
+stamps = {}
+for suffix in ("dev", "more"):
+    run = "dpp_route_" + suffix
+    _, trials = cascade.reopen(run)
+    stamps[run] = digest(c.BASE / run / "frozen.json")
+    first, other = [four.rows("dpp_" + mode + "_" + suffix) for mode in ("scout", "std")]
+    for t, a, b in zip(trials, first, other, strict=True):
+        assert t["full_index"] == a["full_index"] == b["full_index"]
+        group = a["proposals"] + b["proposals"][:16]
+        assert len(group) == t["size"] + 16
+        for name in rows:
+            record = group[t["choices"][name]]
+            assert record["sha256"] == t[name]["sha256"]
+            rows[name].append(record)
+assert all(len(values) == 2604 for values in rows.values())
+summary = {k:review.selected(v) for k,v in rows.items()}
+write(dest / "results.json", summary)
+write(dest / "complete.json", dict(seals=stamps, sha256=digest(dest/"results.json")))
+PY
+```
+
+</details>
+
+<details>
+<summary>只用独立量检查现有预算内是否能替换眼区细节不足的赢家</summary>
+
+在对应的 Scout 与十六人候选已封存后执行。拒绝读取评测目录。只记录每个可用性条件的总数，不创建新决策。
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+from scripts.portrait_val.anon import contract as c
+c.protect()
+from scripts.portrait_val.anon import four
+from scripts.portrait_val.dpp import cascade
+from scripts.portrait_val.protocol import write, digest
+
+def hollow(p):
+    return any(x["visible"] >= 16 and 4*x["filled"] >= x["visible"] for x in p["eyes"])
+
+def flag(p):
+    return hollow(p) or p["local"]["eye_gap"] > 0.45
+
+def valid(p):
+    return (not flag(p) and p["local"]["presence"] >= .75
+            and p["independent"]["tracked"] and not p["independent"]["fallback"])
+
+out = c.local(c.BASE / "dpp_guard_check")
+out.mkdir(exist_ok=False)
+stats = {arm: dict(n=0, warning=0, hollow=0, alternative=0, old=0, multi=0, local=0)
+         for arm in cascade.ARMS}
+refs = {}
+for split in ("dev", "more"):
+    names = ["dpp_" + k + "_" + split for k in ("route","scout","std")]
+    for key in names:
+        refs[key] = digest(c.BASE / key / "frozen.json")
+    _, choices = cascade.reopen(names[0])
+    packs = [four.rows(t) for t in names[1:]]
+    for t, a, b in zip(choices, *packs, strict=True):
+        assert t["full_index"] == a["full_index"] == b["full_index"]
+        first, extra = a["proposals"], b["proposals"][:16]
+        assert len(first) == t["size"] and len(extra) == 16
+        all_items = first + extra
+        for arm, counts in stats.items():
+            pool = (extra if arm == "Legacy" else all_items if arm == "Union"
+                    or (arm == "Cascade" and t["extra"]) else first)
+            picked = all_items[t["choices"][arm]]
+            assert picked in pool and picked["sha256"] == t[arm]["sha256"]
+            counts["n"] += 1
+            if not flag(picked): continue
+            counts["warning"] += 1
+            counts["hollow"] += int(hollow(picked))
+            good = [v for v in pool if valid(v)]
+            old = [v for v in good if v["cost"]["privacy"] <= picked["cost"]["privacy"]]
+            multi = [v for v in old if v["scores"]["risk"] <= picked["scores"]["risk"]]
+            local = [v for v in multi if v["local"]["error"] <= picked["local"]["error"]]
+            for key, values in zip(("alternative","old","multi","local"),
+                                   (good, old, multi, local), strict=True):
+                counts[key] += int(bool(values))
+assert all(t["n"] == 2604 for t in stats.values())
+write(out / "results.json", stats)
+write(out / "complete.json", dict(files=refs, sha256=digest(out / "results.json")))
+PY
+```
+
+</details>
+
+### 受控图册与离线缺陷筛查
+
+等待 `actions-more` 和完整评分落盘。`--focus` 和 `--fast` 选择查看器的两个默认列，实际候选和分数均已锁定。解压后直接打开 `index.html`，也可打开单文件 `quick.html`。含原图的人脸资料只放在受控环境，勿提交 Git 或公开托管。
+
+```bash
+dpp_stage run_album bash "$panel" album --full-zip --focus Refined --fast ScoutEye --eye-pair dpp_eye_full --route-pair dpp_route_full
+(cd "$base/dpp_album" && sha256sum -c SHA256SUMS)
+dpp_stage run_route_album env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.album" dpp_route_album dpp_full dpp_route_mov_full dpp_route_act_dev dpp_route_act_more --focus Union --fast ScoutOld --eye-pair dpp_eye_full --route-pair dpp_route_full --full-zip
+(cd "$base/dpp_route_album" && sha256sum -c SHA256SUMS)
+```
+
+可选的离线检查只读取完整无损包和本地模型。使用 [Qwen3-VL-8B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct)，数据盘缓存为 `$data/dpp_vqa_8b`。源自[发布方的 ModelScope 仓库](https://modelscope.cn/models/Qwen/Qwen3-VL-8B-Instruct)，修订 `1610d9f98460d59272cd9963efdf92f0cd3c8dc9`。该模型不用于训练、选择、匿名化或任何正式表情评分。只用原生 Transformers、BF16 和 safetensors，无需安装仓库代码。在打开图像前校验资产清单、文件长度、全部 SHA-256 和图册封条。运行时关闭联网加载、远端代码与遥测，并在 Python 审计钩子中拒绝套接字连接。
+
+```bash
+# 已有归档只需要这两项检查
+sha256sum "$data/dpp_vqa_8b/complete.json"
+python - <<'PY'
+from scripts.portrait_val.dpp import visual_check as qc
+qc.verify_model(qc.c.DATA / "dpp_vqa_8b")
+PY
+dpp_stage run_fields_probe python -u -m "$pkg.field_check" dpp_fields_smoke --smoke
+dpp_stage run_visual python -u -m "$pkg.field_check" dpp_visual
+dpp_stage run_inspection env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.inspection" dpp_inspection
+dpp_stage run_route_visual python -u -m "$pkg.field_check" dpp_route_visual --album dpp_route_album
+dpp_stage run_route_inspection env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.inspection" dpp_route_inspection --visual dpp_route_visual --album dpp_route_album
+```
+
+两条 inspection 命令各自核对对应图册、任务顺序和交换前后的记录。两套检查目录中的 `results.json` 按组汇总两侧同时判有、同时判无、同时看不清和换位不一致的次数。解析失败不计作正常。历史七例和其余逐项提示在受控文件 `dpp_inspection/review.md` 和 `dpp_route_inspection/review.md`，内含返回完整图册和七例总览的相对链接。它只供复查，先完成盲评再阅读。
+
+重建时只向全新目录下载 `chat_template.json`、`config.json`、`generation_config.json`、`merges.txt`、`model.safetensors.index.json`、`preprocessor_config.json`、`tokenizer.json`、`tokenizer_config.json`、`video_preprocessor_config.json`、`vocab.json` 和四个 `model-0000?-of-00004.safetensors`。下载阶段不读任何实验数据，与推理分开。以下步骤根据文件重构清单并核对已审定的摘要。仅在没有原清单的情况下使用。
+
+```bash
+python - <<'PY'
+import hashlib
+import json
+from scripts.portrait_val.dpp import visual_check as qc
+folder = qc.c.local(qc.c.DATA / "dpp_vqa_8b")
+files = {p.name: {"size": p.stat().st_size, "sha256": qc.digest(qc.c.local(p))}
+         for p in folder.iterdir() if p.is_file()}
+data = {"model": qc.MODEL, "revision": qc.REVISION, "files": files}
+blob = json.dumps(data, sort_keys=True, indent=2).encode()
+assert hashlib.sha256(blob).hexdigest() == qc.MANIFEST
+with (folder / "complete.json").open("xb") as stream:
+    stream.write(blob)
+PY
+```
+
+历史编号为开发集零基位置，`V` 对应完整有效 Val 的零基位置。程序始终把参照放左边，隐藏版本名，两次交换中、右列。两次都有同一标记才列为复查线索。解析失败和不确定均不充当阴性证据。检查的是自动筛查的可重复性，仍需人工判断自然度。
+
+原始自由格式冒烟 `python -u -m "$pkg.visual_check" dpp_visual_smoke --smoke` 解析失败，保留在 `dpp_visual_smoke`，不再作为正式入口。复查六份回复的格式，零份含完整 A、B 标签，只有两份数字总数符合预期。改为[逐项检查](../../scripts/portrait_val/dpp/field_check.py)，保留原图、双向顺序、抽样和八个问题，只改变每次提问的范围与允许输出的符号。每项同时输入两种左右排列，固定一个空格分隔，两个数字都允许从 0、1、2 中独立生成，分别表示未见问题、明确提示、无法判断。贴回前后只查前六项。任一字段无法解析均不算通过冒烟。该项是独立机器筛查，不能替代人工打分。
+
+### 匿名列双选复核
+
+[双列目检](../../scripts/portrait_val/dpp/paired_view.py)使用完整图册中的全量随机 32 张，每张原图分别与两条展示路径比较，另有 16 道控制题。题目按固定种子分配，A、B 两侧机会相同。分开测动作相似与画面自然，同一来源的两个比较至少相隔 32 个题号。人工与机器各自独立，不共用答卷。
+
+```bash
+dpp_stage run_blind env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.paired_view" pack dpp_blind
+dpp_stage run_choice_probe python -u -m "$pkg.paired_view" smoke dpp_choice_smoke
+dpp_stage run_choice python -u -m "$pkg.paired_view" compare dpp_choice
+dpp_stage run_route_blind env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.paired_view" pack dpp_route_blind --album dpp_route_album
+dpp_stage run_route_choice_probe python -u -m "$pkg.paired_view" smoke dpp_route_choice_smoke --album dpp_route_album --parent dpp_route_blind
+dpp_stage run_route_choice python -u -m "$pkg.paired_view" compare dpp_route_choice --album dpp_route_album --parent dpp_route_blind
+```
+
+人工版仅需各自的 `pack`。受控目录下解压 `$base/dpp_blind/paired.zip` 或 `$base/dpp_route_blind/paired.zip`，打开 `questions.html`。可离线保存进度。先完成并保存答卷，最后再载入 `key.json` 查看汇总，页面不会上传文件。各自的 `smoke` 和 `compare` 复用已核验的离线模型，对同一对图交换两侧各运行一次。模型的原始选择和汇总在 `$base/dpp_choice/` 和 `$base/dpp_route_choice/`，相同偏好、持平、无法判断、交换不一致、格式失败分别计数。汇总中的 `baseline` 为 D+，`other` 为本次对照列。相同图出现稳定偏好计为 `false_preference`。不将机器偏好解释为人工测评。
+
+首套默认比较 Refined 与 ScoutEye 各自相对 D+ 的变化，追加套对应 Union 与 ScoutOld。两套使用相同的随机输入和控制题，不能当成两份独立的 32 张样本。请保留各自文件夹，避免同名文件互相覆盖。
+
+### 在原十六人中执行预筛
+
+[Draw16](../../scripts/portrait_val/dpp/draw16.py) 只改变 ScoutOld 可选择的代理集合。承接 [ScoutOld 的封存和评分](#按风险追加固定候选)。在本轮主面板与追加搜索复核之后前瞻设置新的扩量条件，提交 `6469a1e`。沿用 `dpp_main` 与 `dpp_forecast`、原有 64 人标准化统计和独立排序。每张只允许按 V 的原始随机数规则抽出的 16 人进入预筛。原始 prior、屏蔽后 prior、首轮选择、完整候选和最后的选择都记录在受控目录。
+
+已知历史数据上的预检只跑 CPU，不调用正式评测栈。核对 384 张的原预筛清单并确认新限制生效。下列命令仅在没有对应产物的新目录执行。
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+from scripts.portrait_val.anon import contract as c
+c.protect()
+import numpy as np
+from scripts.portrait_val.anon import four, partners
+from scripts.portrait_val.dpp import bank, draw16, rank, sources
+from scripts.portrait_val.protocol import digest, write
+full, rows = sources.rows()
+plan = draw16.plan_for(rows[:384], None)
+assert len(full) == 2604 and plan["n"] == 384 and len(plan["smoke"]) == 11
+proxies = bank.load()
+observed = []
+for old, row in zip(four.rows("dpp_scout_dev"), rows[:384], strict=True):
+    i = row["full_index"]
+    assert old["full_index"] == i and old["mode"] == "scout"
+    assert rank.replay(old, i, None, proxies) == old["choices"]
+    masked = draw16.restrict(old["prior"], i)
+    order = rank.ordered(proxies, masked, 16)
+    assert set(order) == set(partners.partners(i))
+    overlaps = [len(set(order[:n]) & set(old["shortlist"][:n])) for n in (4, 8)]
+    observed.append(overlaps)
+root = c.local(c.BASE / "dpp_draw_precheck")
+root.mkdir(exist_ok=False)
+write(root / "complete.json", dict(
+    n=len(observed), code=digest(draw16.__file__), smoke=len(plan["smoke"]),
+    overlap=np.mean(observed, axis=0).tolist(),
+))
+PY
+```
+
+生成程序先在 11 张冒烟图上逐图检查支持区、背景、重新计算的代理顺序与选择，并写入受控预览。后续可在没有其他写入时用同一 `rest` 命令和新的日志名恢复未封存的结果。检查 384 张封条后进入[独立评分](../../scripts/portrait_val/dpp/draw16_score.py)。开发决策在 `$base/dpp_draw_eval/evaluation/check.json`。仅当原七个目标全部达标且同身份图对代理复用率严格低于 8% 时，才会运行补集。条件按未舍入值判断。评测进程只向执行者报告汇总决定，图像生成从未读取该文件。
+
+```bash
+dpp_stage run_draw_smoke python -u -m "$pkg.draw16" smoke dpp_draw_dev
+dpp_stage run_draw_rest python -u -m "$pkg.draw16" rest dpp_draw_dev
+dpp_stage run_draw_score env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.draw16_score" dpp_draw_eval dpp_draw_dev
+dpp_stage run_draw_measure env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_draw_act_dev --run dpp_draw_eval
+dpp_stage run_draw_mov env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_draw_mov_dev dpp_draw_act_dev
+dpp_stage run_draw_clk_probe python -u -m "$pkg.draw16_time" dpp_draw_time_probe dpp_draw_dev --smoke
+```
+
+`predictions.npz` 与局部测量保留 D+ 和新增列。汇总表从旧封条取回 ScoutOld 的既有结果，核对历史 D+、身份、权重、图库、参考特征和阈值后，再在相同的身份重采样中加上 ScoutOld。成品复用比例由两套独立的生成记录核对。
+
+补集沿用已通过开发条件的配置。以下命令逐项核对前序退出码和摘要后再运行。
+
+```bash
+dpp_stage run_draw_more_smoke python -u -m "$pkg.draw16" smoke dpp_draw_more --prior dpp_draw_dev
+dpp_stage run_draw_more_rest python -u -m "$pkg.draw16" rest dpp_draw_more --prior dpp_draw_dev
+dpp_stage run_draw_full env PYTHONPATH="$PYTHONPATH:$assets/vendor_v2:$assets/timm0916" python -u -m "$pkg.draw16_score" dpp_draw_full dpp_draw_more --prior dpp_draw_eval
+dpp_stage run_draw_measure_more env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.measure" dpp_draw_act_more --run dpp_draw_full
+dpp_stage run_draw_mov_full env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.movement" dpp_draw_mov_full dpp_draw_act_dev dpp_draw_act_more
+dpp_stage run_draw_val_probe python -u -m "$pkg.draw16_time" dpp_draw_time_val_probe dpp_draw_dev --more dpp_draw_more --smoke
+```
+
+同图计时依赖前面补测的 D+ 和 ScoutOld。单卡独占，先执行[原文件重跑](../../scripts/portrait_val/dpp/draw16_time.py)并记录整卡采样，再配对复算。
+
+```bash
+report="$base"
+python - "$report/dpp_draw_device" "$pkg" <<'PY'
+import sys,subprocess,os
+from pathlib import Path
+root=Path(sys.argv[1])
+assert root.resolve()==Path.cwd()/root
+root.mkdir(exist_ok=False)
+plan=[('draw32','draw16_time dpp_draw_time_dev dpp_draw_dev'),('draw128','draw16_time dpp_draw_time_val dpp_draw_dev --more dpp_draw_more')]
+for k,s in plan:
+    with (root/f'{k}.csv').open('xb') as f:
+        sampler=subprocess.Popen(['nvidia-smi','--query-gpu=memory.used,utilization.gpu,power.draw','--format=csv,noheader,nounits','-lms','250'],stdout=f)
+        try:
+            args=(sys.argv[2]+'.'+s).split()
+            subprocess.run([sys.executable,'-u','-m',*args],check=True)
+        finally:
+            if sampler.poll() is None:
+                sampler.terminate()
+            sampler.wait()
+PY
+```
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - <<'PY'
+import numpy as np
+from scripts.portrait_val import direct384 as direct
+from scripts.portrait_val.anon import contract as c
+from scripts.portrait_val.motion_metrics import Paired, estimate
+from scripts.portrait_val.protocol import check, digest, read, write
+
+full, dev, _ = direct.inputs()
+order = np.array([*dev, *sorted(set(range(len(full))) - set(dev))])
+summaries, hashes = {}, {}
+for split, old, scout in [("dev", "file_old", "route_times"), ("val", "file_more_old", "route_more_times")]:
+    ids = (np.asarray(direct.RANDOM) if split == "dev" else
+           np.argsort(order)[np.random.default_rng(42).choice(2604, 128, replace=False)])
+    boot = Paired([full[i].label for i in order[ids]], np.ones(len(ids)))
+    rates = {}
+    for tag, arm in [(old, "Dplus"), (scout, "ScoutOld"), ("draw_time_"+split, "Draw16")]:
+        root = c.local(c.BASE / ("dpp_" + tag))
+        hashes[tag] = digest(root / "latency.json")
+        raw = read(root / "latency.json")
+        check(root / "plan.json", raw["plan"])
+        plan = read(root / "plan.json")
+        key = "indices" if arm == "Dplus" else "tests"
+        np.testing.assert_array_equal(plan[key], ids)
+        rows = raw["rows"] if arm == "Draw16" else raw["rows"][arm]
+        assert len(rows)==len(ids)
+        assert all(r["same_result"] and r["same_slot"] and r["same_candidates"] == r["adapted"]
+                   for r in rows)
+        rates[arm] = boot.ratio([r["io_ms"] for r in rows])
+        np.testing.assert_allclose(rates[arm][0], raw["summary"][arm]["with_io"]["mean_ms"])
+    summaries[split] = dict(
+        n=len(ids), subjects=boot.n, mean=estimate(rates["Draw16"]),
+        delta=estimate(rates["Draw16"] - rates["ScoutOld"]),
+        speedup=estimate(rates["Dplus"] / rates["Draw16"]),
+        subsecond=estimate(boot.ratio([r["io_ms"] < 1000 for r in rows])),
+    )
+dest = c.local(c.BASE / "dpp_draw_speed")
+dest.mkdir(exist_ok=False)
+write(dest / "results.json", summaries)
+write(dest / "complete.json", dict(inputs=hashes, sha256=digest(dest / "results.json")))
+PY
+```
+
+[图册 D](../../scripts/portrait_val/dpp/draw16_album.py) 在全量正式评分后即可单独运行。它只导出精选图，两个预筛器各自的成品及赢家按真实槽号展开。包内的 `goals.csv` 按三种样本范围复算基本目标的配对抽样分布，`teachers.csv` 给出两位独立教师的分组均值和配对差。
+
+```bash
+dpp_stage run_draw_book env CUDA_VISIBLE_DEVICES="" python -m "$pkg.draw16_album" dpp_draw_album --full
+```
+
+### 一次取回四套精选图册和两套盲评
+
+合并包保留各自原始文件的全部字节，增加离线入口和可在浏览器查看的复查清单。只在获授权的环境保存和解压。已有包先用结果页中的外部 SHA-256 核对，解压至独立空目录，再在解压目录内运行 `sha256sum --quiet -c SHA256SUMS`。打开最外层 `index.html`，需要盲评时先完成两套问卷。对照 C 另含十六代理下的两套训练结果。对照 D 比较相同快速路径在完整代理库与受限候选池中的变化。[同图速览](../../scripts/portrait_val/dpp/cross_view.py)只读取已签名的 A、C 索引，核对相同分组、原图、D+ 代理和眼口裁切坐标后，在浏览器内直接显示两套图册的对应列。
+
+<details>
+<summary>从已封存的图册、问卷和复查清单构建合并包</summary>
+
+```bash
+CUDA_VISIBLE_DEVICES="" python - "$base" <<'PY'
+import hashlib, html, json, os, re, sys
+from pathlib import Path
+from zipfile import ZIP_STORED, ZipFile
+from scripts.portrait_val.dpp import cross_view
+
+os.umask(0o077)
+root = Path(sys.argv[1])
+assert root == Path("outputs/reports/val/liveportrait_anon")
+dest = root / "dpp_delivery"
+assert dest.resolve() == Path.cwd() / dest
+dest.mkdir(exist_ok=False)
+target = dest / "review.zip"
+sha = lambda blob: hashlib.sha256(blob).hexdigest()
+def get(p):
+    assert p.resolve() == Path.cwd() / p and p.is_file()
+    return p.read_bytes()
+def metadata(p):
+    return json.loads(get(p / "complete.json"))
+home = """<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>ANONTOKYO D++ · 离线复核</title>
+<style>
+:root{color-scheme:light dark;--key:light-dark(#086358,#83dac6);--line:light-dark(#ccd9d6,#36534f)}
+body{font:16px/1.7 system-ui,sans-serif;max-width:53rem;margin:auto;padding:clamp(16px,5vw,58px)}
+h1{font-size:clamp(26px,5vw,42px);line-height:1.2;margin:8px 0} small,strong{color:var(--key)}
+h2{font-size:20px;margin:0}a{color:var(--key);text-underline-offset:.22em;padding:10px 0;display:inline-block}
+nav{display:flex;gap:0 1.5em;flex-wrap:wrap}section{border-top:1px solid var(--line);padding:20px 0}
+p{max-width:47rem;margin:8px 0 14px} summary{cursor:pointer;font-weight:600;padding:12px 0}
+</style>
+<main><small>ANONTOKYO D++　/　PINS VAL</small><h1>动作与合成质量复核</h1>
+<p>此包含可识别的人脸。只在受控环境内解压和查看，保留完整目录。需要盲评时请先完成两套答卷，避开下方的方案名和机器复查意见。</p>
+<section><h2>01　先独立判断动作和自然度</h2>
+<p>每套 80 题，可保存进度。两套题复用同一批 32 张原图。提交整套答案后，在答卷中选择同一目录的 key.json 查看统计。</p>
+<nav><a href="dpp_route_blind/questions.html">答卷 A</a><a href="dpp_blind/questions.html">答卷 B</a></nav></section>
+<section><h2>02　复查原图、D+ 和新成品</h2>
+<p>无需盲评时可直接展开。图册 A、B 各有 14 列，图册 C 有 12 列，图册 D 有 4 列。使用左右键切换样本，按空格放大眼口。开发编号以 # 开头，全量编号以 V 开头。</p>
+<details><summary>显示四套无损图册和历史七例</summary>
+<nav><a href="compare.html"><strong>同图速览 · 最佳三项和快速版</strong></a></nav>
+<p>直接并排看 Original、D+、FixedLegacy 和 ScoutOld。速览读取下方 A 和 C 的共同分组，无需额外获取图片。</p>
+<strong>Union 与 ScoutOld</strong>
+<nav><a href="dpp_route_album/album/index.html">图册 A · 290 张</a><a href="dpp_route_album/album/historical.png">历史七例 A</a></nav>
+<strong>Refined 与 ScoutEye</strong>
+<nav><a href="dpp_album/album/index.html">图册 B · 291 张</a><a href="dpp_album/album/historical.png">历史七例 B</a></nav>
+<strong>语义权重对照，同一批 16 个代理</strong>
+<nav><a href="dpp_fixed_album/album/index.html">图册 C · 两次训练</a><a href="dpp_fixed_album/album/historical.png">历史七例 C</a></nav>
+<strong>保持计算方式，改变候选池</strong>
+<nav><a href="dpp_draw_album/album/index.html">图册 D · 受限预筛</a><a href="dpp_draw_album/album/historical.png">历史七例 D</a></nav>
+<p>图册从不同方案选取案例。四难类、遮挡、眼镜、视线和贴回对照在分组菜单。图册 A、B、C 的全量 2,604 张另见对应的 complete.zip。图册 D 仅含全量抽样。</p>
+</details></section>
+<section><h2>03　最后核查容易遗漏的细节</h2>
+<p>机器复查清单按左右互换后的共同提示整理。没有提示仍可能存在缺陷。各组先核查历史七例，再复核随机、困难动作与投影层。清单中的编号可在相应图册跳转。</p>
+<nav><a href="dpp_route_inspection/review.html">复查清单 A</a><a href="dpp_inspection/review.html">复查清单 B</a></nav></section>
+</main></html>"""
+fingerprints = {}
+with ZipFile(target, "x", compression=ZIP_STORED) as out:
+    def put(name, data):
+        assert re.fullmatch(r"[a-zA-Z0-9_./-]+", name)
+        assert ".." not in name and not name.startswith("/") and name not in fingerprints
+        fingerprints[name] = sha(data)
+        out.writestr(name, data)
+    def transfer(archive, signature, prefix):
+        assert sha(get(archive)) == signature
+        with ZipFile(archive) as src:
+            assert not src.testzip() and len(set(src.namelist())) == len(src.namelist())
+            for f in src.namelist():
+                put(prefix + "/" + f, src.read(f))
+    put("index.html", home.encode())
+    for tag, total in [("dpp_route_", 290), ("dpp_", 291)]:
+        album, blind, check = [root / (tag + k) for k in ("album", "blind", "inspection")]
+        stamp = metadata(album)
+        assert stamp["compact"] == total and stamp["full"] == 2604
+        sums = get(album / "SHA256SUMS")
+        assert sha(sums) == stamp["hashes"]
+        signed = dict(line.split()[::-1] for line in sums.decode().splitlines())
+        transfer(album / "review.zip", signed["review.zip"], album.name + "/album")
+        b = metadata(blind)
+        assert b["n"] == 80
+        transfer(blind / "paired.zip", b["export"], blind.name)
+        audit = metadata(check)
+        notes = get(check / "review.md")
+        assert sha(notes) == audit["notes"] and audit["album"] == signed["complete.zip"]
+        put(check.name + "/review.md", notes)
+        rows = [line[1:-1].split("|") for line in notes.decode().splitlines()
+                if line.startswith("| ") and line.endswith(" |")]
+        assert len(rows) == audit["n"] + 2 and all(len(r) == 5 for r in rows)
+        head = home.split("<main>")[0].replace("离线复核", "双向机筛清单")
+        doc = [head, '<style>table{border-collapse:collapse;font-size:14px;width:100%}'
+               'td,th{padding:.55em;border:1px solid var(--line);text-align:left}'
+               'tr:first-child{color:var(--key)}div{overflow:auto}table{min-width:40em}'
+               '</style><main><a href="../index.html">回到复核目录</a><h1>双向机筛清单</h1>',
+               '<p>先独立完成匿名答卷。以下是自动提示，出现分歧或看不清的项目列为待查。'
+               '请在图册输入 V 编号复查，前七例各有两条成品对照。</p>',
+               f'<a href="../{album.name}/album/index.html">打开对应图册</a><div><table>']
+        for i, row in enumerate([rows[0], *rows[2:]]):
+            cell = "td" if i else "th"
+            doc.append("<tr>" + "".join(
+                f"<{cell}>{html.escape(t.strip())}</{cell}>" for t in row) + "</tr>")
+        doc.append("</table></div></main></html>")
+        put(check.name + "/review.html", "".join(doc).encode())
+    fixed = root / "dpp_fixed_album"
+    stamp = metadata(fixed)
+    assert 32 <= stamp["compact"] <= stamp["full"] == 2604
+    sums = get(fixed / "SHA256SUMS")
+    assert sha(sums) == stamp["hashes"]
+    signed = dict(line.split()[::-1] for line in sums.decode().splitlines())
+    transfer(fixed / "review.zip", signed["review.zip"], fixed.name + "/album")
+    draw = root / "dpp_draw_album"
+    d = metadata(draw)
+    assert 32 <= d["compact"] <= d["n"] == 2604
+    transfer(draw / "review.zip", d["export"], draw.name + "/album")
+    page, shared = cross_view.page(root, fingerprints)
+    put("compare.html", page)
+    for link in re.findall(r'href="([^"]+)"', home):
+        assert link in fingerprints
+    listing = "".join(f"{v}  {k}\n" for k, v in sorted(fingerprints.items()))
+    put("SHA256SUMS", listing.encode())
+with ZipFile(target) as src:
+    assert not src.testzip() and src.namelist() == list(fingerprints)
+    assert all(sha(src.read(k)) == v for k, v in fingerprints.items())
+assert (target.stat().st_mode & 0o777) == 0o600
+summary = dict(n=len(fingerprints), shared=shared, size=target.stat().st_size, sha256=sha(get(target)))
+(dest / "complete.json").write_text(json.dumps(summary, indent=2) + "\n")
+print(summary)
+PY
+```
+
+</details>
+
+### 同一原身份的代理复用
+
+在图册和快速路径的两批选择清单都封存后，运行[复用复算](../../scripts/portrait_val/dpp/reuse.py)。只用原图清单与独立生成的选择记录，在 V 顺序核对两套图册共有列。第二次需要 `dpp_fixed_album` 完成。两次的 `stage.csv` 应相同。每张从实际集合内等概率独立抽一位时的重复率可由代理概率向量内积直接求期望，无须产生新图。
+
+```bash
+dpp_stage run_repeat_probe env CUDA_VISIBLE_DEVICES="" python -m "$pkg.reuse" dpp_reuse_stages --main-only
+dpp_stage run_repeat env CUDA_VISIBLE_DEVICES="" python -m "$pkg.reuse" dpp_reuse
+cmp "$base/dpp_reuse_stages/stage.csv" "$base/dpp_reuse/stage.csv"
+```
+
+`repeat.csv` 是真实代理选择，`stage.csv` 是各阶段条件期望。两表都用身份重采样，排除同图自身配对。表中 `same` 和 `other` 按图对加权，`gap` 为两者之差，`macro_same` 对能组成图对的身份等权。变化相对实际 D+。这些信息只用于封存后的关联风险诊断。
+
+### 追加方案的投影与眼部复查
+
+固定语义五列及 Draw16 使用单独的封存结果。必须等两批正式评分和两批动作测量全部完成。下列操作只对已封存结果作事后汇总。不要在独立计时期间运行。前两条命令各自按当前归档的真实名称输出，其中固定语义的列名未带 Fixed 前缀。最后两条命令统一加上前缀。先对 16 张做冒烟，再覆盖 2,604 张。
+
+```bash
+dpp_stage run_fixed_audit env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.review" dpp_fixed_audit dpp_fixed_full dpp_fixed_act_dev dpp_fixed_act_more
+dpp_stage run_draw_audit env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.review" dpp_draw_audit dpp_draw_full dpp_draw_act_dev dpp_draw_act_more
+dpp_stage run_late_probe env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.surface" dpp_surface_late_probe --followup --smoke
+dpp_stage run_late_check env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.surface" dpp_surface_late --followup
+```
+
+`dpp_{fixed,draw}_audit/evaluation/{selected,groups}.csv` 为眼部缺口和大侧脸等分组测量。`dpp_surface_late/evaluation/surface.csv` 包括合成前后的变化和相对 D+ 的边界阶差偏离。未重跑生成或改变候选选择。
+
+### 多种比较下的身份区间
+
+在全部 10 个正式评分目录封存后运行。程序只读原始的两批评分，不读取速率汇总后再拼区间。16 个独立可运行方案与 D+ 配对，另两列同代理诊断不进入比较集合。所有计算在 CPU 上完成，落盘的 `bands.csv` 只有方案级统计。
+
+```bash
+dpp_stage run_bands env CUDA_VISIBLE_DEVICES="" python -u -m "$pkg.robustness" dpp_joint_bands
+```
+
+核对 `$base/dpp_joint_bands/evaluation/complete.json` 的十份来源摘要、2,604 张、105 个身份、48 项比较和 CSV 校验值。固定 TAR、主 ECR 及同图三项的差与原有区间须与同一批配对表一致。
+
+### 核对实验清单
+
+每个原始目录仍是其自身的封存单位。另在训练、评测、导出、设备测试都已退出后，汇总本轮的运行日志与主要文件。现有归档只需要核对命令，在项目根目录执行。
+
+```bash
+sha256sum "$base/dpp_release/complete.json"
+sha256sum --quiet -c "$base/dpp_release/SHA256SUMS"
+```
+
+`runs.csv` 记录缓存、模型和报告的入口文件、长度与 SHA-256，`jobs.csv` 包括已留下退出码的作业，保留重试前失败的尝试。清单只检查所列文件。分片缓存和逐图像素仍由各阶段的专用入口验证。主干评测的 `frozen.json`、`completion.json` 与各次最佳、最终权重均单列。下列生成命令仅用于新归档，在单独终端执行，不占用 GPU。
+
+```bash
+python - "$base" "$data" "$ckpt" "$logs" dpp_release <<'PY'
+import csv
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+reports, cache, models, logs = map(Path, sys.argv[1:5])
+dest = reports / sys.argv[5]
+assert re.fullmatch(r"dpp_release[a-z0-9_]*", dest.name)
+assert dest.resolve() == Path.cwd() / dest
+dest.mkdir(exist_ok=False)
+
+def sha(file):
+    assert not file.is_absolute() and file.resolve() == Path.cwd() / file
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+entries = {}
+with (dest / "jobs.csv").open("x") as f:
+    out = csv.writer(f)
+    out.writerow(["job", "exit", "log_sha256"])
+    for code in sorted(logs.glob("dpp_*.exit")):
+        path = code.with_suffix(".log")
+        if path.exists() and code.stem != dest.name:
+            entries[path] = sha(path)
+            entries[code] = sha(code)
+            out.writerow([code.stem, int(code.read_text()), entries[path]])
+
+keep = set("plan.json complete.json completion.json config.json check.json history.json frozen.json "
+           "selection.json smoke.json best.pt last.pt latency.json saturation.json "
+           "bank.npz ridge.npz mesh.pt manifest.json cache.json census.json "
+           "pool.json report.json teacher.json profile.json upper.json protocol.json "
+           "results.json movement.json SHA256SUMS review.zip complete.zip paired.zip "
+           "quick.html index.html questions.html review.md key.json flags.json responses.json".split())
+with (dest / "runs.csv").open("x") as f:
+    out = csv.writer(f)
+    out.writerow(["root", "experiment", "file", "bytes", "sha256"])
+    for base in (cache, models, reports):
+        for folder in sorted(base.glob("dpp_*")):
+            if not folder.is_dir() or folder.name.startswith("dpp_release"):
+                continue
+            for sub in ("", "evaluation", "evaluation/census", "evaluation/dev",
+                        "album", "cache_v2", "feedback_v2"):
+                local = folder / sub
+                if not local.is_dir():
+                    continue
+                for file in sorted(local.iterdir()):
+                    if file.name in keep or file.suffix == ".csv":
+                        entries[file] = sha(file)
+                        out.writerow([str(base), folder.name, str(file.relative_to(folder)),
+                                      file.stat().st_size, entries[file]])
+for item in ("runs.csv", "jobs.csv"):
+    entries[dest / item] = sha(dest / item)
+with (dest / "SHA256SUMS").open("x") as f:
+    for file, signature in sorted(entries.items()):
+        f.write(f"{signature}  {file}\n")
+info = dict(head=subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip(),
+            n=len(entries), checksum=sha(dest / "SHA256SUMS"))
+(dest / "complete.json").write_text(json.dumps(info, indent=2) + "\n")
+print(info)
+PY
+```

@@ -1,4 +1,4 @@
-# 实施状态（更新至 2026-12-15）
+# 实施状态（更新至 2026-12-16）
 
 本页是技术方案 v2 的当前执行快照。精确实验数字以远端 JSON 报告为准；Git 只保存源码、配置和文档，不保存数据、匿名图或 checkpoint。
 
@@ -9,6 +9,7 @@
 | 工作项 | 状态 | 当前结论 |
 |---|---|---|
 | 主分支整合 | 已合并 | 保留全部实验提交、配置与测试，v6 为主结果；首页和复现入口统一，实验负结果保留 |
+| M2 ANONTOKYO D++ | 两套全量训练，19 列同口径复核 | 2,604 张已揭晓的 Val 上，[FixedLegacy](results/M2_LIVEPORTRAIT_DPP.md) 固定 TAR 16.55%、主 ECR 62.40%、同图三项 52.65%。三项相对 D+ 净增 41 张，中性增加 44 张。Union 固定 TAR 16.09%。ScoutOld 固定 TAR 为 16.82%，[随机 128 张实测](results/M2_LIVEPORTRAIT_DPP.md#dpp-clock)平均 0.934 秒，同人代理复用升至 13.24%。[交互对照](results/M2_LIVEPORTRAIT_DPP.html) |
 | M2 HyperSwap E0 | 同代理 52 张已封存，人评待评 | [随机 32 张](results/M2_HYPERSWAP_E0.md)中 D+ 与 E0 主 ECR 同为 14/32，固定验证通过由 5 张增至 13 张，三项成功由 11 张降至 6 张。另 20 张只作诊断。未扩大到 384 张。 |
 | M3 可靠性 | 自动诊断与 AI 揭盲已完成，另有一份[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)，尚无多人共识 | 同一批 A 的五模型 ECR 为 44.90%–75.05%，Macro-ECR 为 35.85%–47.91%。三项轻扰动下原判稳定的样本占加权失配的 78.61%。[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)有 39/70 对双端共识。scratch 改判而 AI 保持的 14 对中，13 对已在原图上分歧。正式指标未改。[逐类结果](results/M3_RELIABILITY.md) |
 | M2 LivePortrait-Anon | 完成 B+、D、D+ 与剩余 Val 复核 | 强匿名 D+ 在 2,220 张补集的 Top-1 为 3.15%，固定 TAR 17.16%，主 ECR 62.61%，Macro 42.61%。七项基本目标的点估计达标，三个区间跨线。[实验与图册](results/M2_LIVEPORTRAIT_ANON.md) |
@@ -251,6 +252,8 @@ outputs/reports/joint/m2_core0_scratch_v1.png
 - 联合评测继续固定使用 scratch v2 的 M1/M3，不在同一组权衡曲线中途更换评测器。
 
 ## 当前限制与后续顺序
+
+[D++](results/M2_LIVEPORTRAIT_DPP.md) 的 FixedLegacy 在同图三项上比 D+ 提高 1.57 个百分点，按身份配对的 95% 区间为 [0.19, 2.95]。把 16 个可独立运行方案一起比较时，[同时区间](results/M2_LIVEPORTRAIT_DPP.md#最高值在多种尝试下有多稳)为 [−0.72, 3.86]。它比同样选择规则的 Legacy 高 0.65 个百分点，区间跨零。主 ECR 净增 16 张，非中性少 20 张。FixedExpression 主 ECR 达 64.48%，但固定 TAR 21.31% 未过基本门槛。ScoutEye 的固定眼裂误差下降 51.07%，人评仍待完成。Draw16 降低跨图复用，补集固定 TAR 却达到 18.20%。下一步优先补困难动作参照与多代理排序样本。详见[复现与受控图册](REMOTE_RUNBOOK.md#anontokyo-dpp)。
 
 LivePortrait-Anon 的强匿名端点已在有效 Val 上复核。补集与历史 384 张共享 102 个身份，不能外推到新身份。补集固定 TAR、主 ECR 和 Macro 的区间均跨过目标线，恐惧、愤怒、侧脸和少数高泄露身份仍有明显问题。保留当前 D+ 作为研究基线，后续优先做独立动作参照、前景遮挡和跨图关联检查。[诊断与建议](results/M2_LIVEPORTRAIT_ANON.md#研究判断和下一步)
 

@@ -11,6 +11,7 @@
 
 ## 实验结果
 
+- [ANONTOKYO D++](results/M2_LIVEPORTRAIT_DPP.md)记录全量去重训练、教师分歧、可微眼口动作反馈和分阶段选图，附 [19 列交互复核](results/M2_LIVEPORTRAIT_DPP.html)和 [D++ 复现与受控导出](REMOTE_RUNBOOK.md#anontokyo-dpp)。
 - [HyperSwap E0 同代理小样](results/M2_HYPERSWAP_E0.md)分开报告历史随机 32 张和诊断 20 张，含五例复查、眼镜失败、输入回读与[离线盲看流程](REMOTE_RUNBOOK.md#hyperswap-e0)。人评待评。
 - [LivePortrait-Anon 跨身份表情迁移](results/M2_LIVEPORTRAIT_ANON.md)记录 B+ 扩展覆盖、D 的 45 维残差训练、D+ 的独立选图与等预算对照、[补集 2,220 张复核](results/M2_LIVEPORTRAIT_ANON.md#剩余-2220-张的独立复核)、[离线图册](results/M2_LIVEPORTRAIT_ANON.md#三套图册的本地入口)与[复现命令](REMOTE_RUNBOOK.md#liveportrait-anon)。
 - [M3 可靠性与 LivePortrait 表情保持](results/M3_RELIABILITY.md)分开检查 FER 准确率、Pins 原判稳定性、同图跨模型差异和候选损失，附逐类汇总、[AI 辅助盲评](results/M3_RELIABILITY.md#ai-辅助盲评)、[单人人工标注参考](results/M3_RELIABILITY.md#单人人工标注参考)和[复测命令](REMOTE_RUNBOOK.md#冻结-m3-可靠性诊断)。
