@@ -97,6 +97,22 @@ def trial(pipe, original, index, mode, detector, pool, file):
     return src, data, info
 
 
+def budgets(stage, plan):
+    ablation = stage == "ablation"
+    recipe = plan["recipe"]
+    expected = ("dpp_fixed", "standard") if ablation else ("dpp_main", "refined")
+    if (plan["n"] != 384 or (recipe["model"], recipe["mode"]) != expected
+            or plan["prior"] is not None):
+        raise ValueError("Wrong D++ control")
+    if ablation:
+        return {"Fixed" + k: k for k in STANDARD}
+    if stage == "fixed":
+        return {k: k for k in ("Balanced", "Refined")}
+    if stage == "additional":
+        return {k: k for k in STANDARD if k != "Balanced"}
+    raise ValueError("Unexpected fixed-budget stage")
+
+
 def run(args):
     check(DETECTOR, FIXED[Path(DETECTOR)])
     _, rows = sources.rows()
@@ -115,16 +131,11 @@ def run(args):
             if more["prior"] != seal or more["recipe"] != spec or more["n"] != 2220:
                 raise ValueError("Different D+ recipe or held-out parent")
         references = rows if args.val else rows[:384]
-        arms = ["Dplus"]
+        policies = {"Dplus": "Dplus"}
     else:
         plan, references = generate.reopen(name, rows)
-        if (plan["n"] != 384 or plan["recipe"]["mode"] != "refined"
-                or plan["recipe"]["model"] != "dpp_main"):
-            raise ValueError("Wrong D++ control")
-        arms = (
-            ["Balanced", "Refined"] if args.stage == "fixed"
-            else [k for k in STANDARD if k != "Balanced"]
-        )
+        policies = budgets(args.stage, plan)
+    arms = list(policies)
     dest = c.local(c.BASE / args.name)
     folder = c.local(c.IMAGES / args.name)
     dest.mkdir(exist_ok=False)
@@ -137,8 +148,9 @@ def run(args):
         sources=sources.ARCHIVES if args.val else {name: seal},
     ))
     start = time.perf_counter()
-    pipe = (propose.Pipeline(cfg.model, cfg.votes) if old
-            else pipeline.Pipeline("dpp_main", refined=True))
+    pipe = (propose.Pipeline(cfg.model, cfg.votes) if old else pipeline.Pipeline(
+        plan["recipe"]["model"], refined=plan["recipe"]["mode"] == "refined",
+    ))
     init = time.perf_counter() - start
     records = {k: [] for k in arms}
     with MediaPipeFaceLandmarker(DETECTOR) as detector, ThreadPoolExecutor(max_workers=4) as pool:
@@ -146,8 +158,9 @@ def run(args):
             shift = j % len(arms)
             row, expected = rows[i], references[i]
             path = Path(PINS["root"]) / row["input"]
-            for mode in arms[shift:] + arms[:shift]:
-                file = folder / f"{j:03}_{mode}.png"
+            for arm in arms[shift:] + arms[:shift]:
+                mode = policies[arm]
+                file = folder / f"{j:03}_{arm}.png"
                 src, data, out = trial(pipe, path, row["full_index"], mode, detector, pool, file)
                 if old:
                     cached = generate.source(row)
@@ -159,7 +172,7 @@ def run(args):
                     ref = standard(expected) if mode in STANDARD else expected
                     out.update(file_latency.compare(src, row, data, ref, mode, file))
                 if j:
-                    records[mode].append(out)
+                    records[arm].append(out)
                 del src, data
             if not j:
                 warm = time.perf_counter() - start - init
@@ -183,7 +196,7 @@ def run(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["baseline", "fixed", "additional"])
+    ap.add_argument("stage", choices=["baseline", "fixed", "additional", "ablation"])
     ap.add_argument("name", type=c.name)
     ap.add_argument("--parent", type=c.name, default="dpp_std_dev")
     ap.add_argument("--smoke", action="store_true")

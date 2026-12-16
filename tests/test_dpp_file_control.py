@@ -61,3 +61,18 @@ def test_only_runnable_policies_and_original_frozen_samples():
     )
     with pytest.raises(AssertionError):
         ctl.sample(rows[:-1], True, False)
+
+
+def test_timing_ablation_binds_model_and_matches_standard_budget():
+    active = dict(n=384, prior=None, recipe=dict(model="dpp_main", mode="refined"))
+    fixed = dict(active, recipe=dict(model="dpp_fixed", mode="standard"))
+    assert set(ctl.budgets("fixed", active)) == {"Balanced", "Refined"}
+    extras = ctl.budgets("additional", active)
+    assert list(extras) == ["Legacy", "Expression", "Private"]
+    assert ctl.budgets("ablation", fixed) == {"Fixed" + name: name for name in ctl.STANDARD}
+    for stage, parent in [
+        ("ablation", active), ("fixed", fixed), ("additional", fixed),
+        ("ablation", dict(fixed, prior="other")), ("unknown", active),
+    ]:
+        with pytest.raises(ValueError):
+            ctl.budgets(stage, parent)
