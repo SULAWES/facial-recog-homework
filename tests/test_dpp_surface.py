@@ -64,3 +64,44 @@ def test_conditioning_on_selected_slot_requires_sealed_hash(monkeypatch):
     record["choices"]["Union"] = 1
     with pytest.raises(ValueError, match="differs across"):
         surface.gather(["dev", "more"], [{"Union_layer": {"sha256": "other"}}], [row])
+
+
+def test_followup_renames_only_the_five_matched_arms_and_their_layers():
+    names = ("Same", "Legacy", "Balanced", "Expression", "Private", "Draw16")
+    table = dict(Original=frame(4, (2, 1)), Dplus=frame(4, (4, 2)))
+    for key in names:
+        table[key] = frame(4, (3, 1))
+        table[key + "_layer"] = frame(4, (2, 2), 0.5)
+    renamed = surface.labeled(table, True)
+    assert len(renamed) == len(table)
+    for key, values in table.items():
+        expected = key if key in ("Original", "Dplus", "Draw16", "Draw16_layer") else "Fixed" + key
+        assert renamed[expected] is values
+    stats = surface.compare(renamed, np.arange(4))
+    assert len(stats) == 8 * 4 + 6 * 5
+    assert {r[0] for r in stats if r[1] == "iris"} == {
+        "FixedSame", "FixedLegacy", "FixedBalanced", "FixedExpression", "FixedPrivate", "Draw16",
+    }
+    with pytest.raises(ValueError, match="Wrong coverage"):
+        surface.labeled(table, False)
+    # Replacing a missing layer with one from a different experiment must not pass by count.
+    table["Scout_layer"] = table.pop("Draw16_layer")
+    with pytest.raises(ValueError, match="Wrong coverage"):
+        surface.labeled(table, True)
+
+
+def test_primary_names_stay_unchanged():
+    names = ("Same", "Legacy", "Balanced", "Expression", "Private", "Refined", "Fast", "Scout",
+             "ScoutEye", "ScoutOld", "Cascade", "Union")
+    data = dict.fromkeys(["Original", "Dplus", *names, *(k + "_layer" for k in names)])
+    assert surface.labeled(data, False) is data
+    with pytest.raises(ValueError, match="Wrong coverage"):
+        surface.labeled(data, True)
+
+
+def test_followup_rejects_foreign_motion_seal_before_matching(monkeypatch):
+    monkeypatch.setattr(surface.sources, "rows", lambda: (None, []))
+    monkeypatch.setattr(surface, "digest", lambda p: "correct")
+    monkeypatch.setattr(surface, "read", lambda p: {"seal": {"dpp_dev": "correct"}})
+    with pytest.raises(ValueError, match="not bound"):
+        surface.load_inputs(surface.FOLLOWUP, surface.FOLLOWUP_EXTRA)

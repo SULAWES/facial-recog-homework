@@ -12,7 +12,7 @@ from ..anon import contract as c
 from ..anon import four
 from ..motion_metrics import Paired, estimate
 from ..protocol import check, digest, read, write
-from . import measure, mesh, movement, report, signals, sources
+from . import measure, mesh, movement, rank, report, signals, sources
 
 PANELS = (
     ("dpp", ("dpp_dev", "dpp_full")),
@@ -21,6 +21,13 @@ PANELS = (
 )
 # The first six methods already have full projection measurements. Add the other six.
 EXTRA = ("Same", "Legacy", "ScoutEye", "ScoutOld", "Cascade", "Union")
+# These two panels are scored later. Keep their unprefixed arm names isolated from the
+# controls above until the archive, selected slot and projection bindings have been checked.
+FOLLOWUP = (
+    ("dpp_fixed", ("dpp_fixed_eval", "dpp_fixed_full")),
+    ("dpp_draw", ("dpp_draw_eval", "dpp_draw_full")),
+)
+FOLLOWUP_EXTRA = ("Same", "Legacy", "Draw16")
 REGIONS = ("EAR", "iris", "brows", "mouth")
 
 
@@ -34,7 +41,7 @@ def insert(panel, data):
             np.testing.assert_array_equal(values["contrast"], panel[name]["contrast"])
 
 
-def gather(runs, layers, rows):
+def gather(runs, layers, rows, missing=EXTRA):
     """Verify the selected *slot* on the sealed panel before reading its projection."""
     for run, span in zip(runs, (slice(384), slice(384, None)), strict=True):
         data, _ = report.verified(run)
@@ -48,7 +55,7 @@ def gather(runs, layers, rows):
                         or record["mask"]["sha256"] != row["mask"]["sha256"]):
                     raise ValueError("Different original or feather mask")
                 for name, slot in record["choices"].items():
-                    if name not in EXTRA:
+                    if name not in missing:
                         continue
                     if not 0 <= slot < len(record["proposals"]):
                         raise ValueError("Invalid proposal index")
@@ -61,18 +68,21 @@ def gather(runs, layers, rows):
                     targets[key] = ref
 
 
-def load_inputs():
+def load_inputs(panels=PANELS, missing=EXTRA):
     _, rows = sources.rows()
     extra = [{} for _ in rows]
     stamped = {}
     merged = {}
     expected = None
-    for tag, runs in PANELS:
+    for tag, runs in panels:
         parts = [tag + "_act_dev", tag + "_act_more"]
         for k in ("dpp_act_base", *parts):
             stamped[k] = digest(c.BASE / k / "evaluation/complete.json")
-        for run in runs:
+        for part, run in zip(parts, runs, strict=True):
             stamped[run] = digest(c.BASE / run / "evaluation/completion.json")
+            seal = read(c.BASE / part / "evaluation/complete.json")["seal"]
+            if seal != {run: stamped[run]}:
+                raise ValueError("Actions are not bound to these sealed composites")
         data, ids, weights, _ = movement.matched("dpp_act_base", parts)
         np.testing.assert_array_equal(weights, np.ones(2604))
         np.testing.assert_array_equal(data["full_index"], [r["full_index"] for r in rows])
@@ -80,16 +90,18 @@ def load_inputs():
             expected = ids
         np.testing.assert_array_equal(ids, expected)
         insert(merged, data)
-        gather(runs, extra, rows)
-    keys = {k + "_layer" for k in EXTRA}
+        gather(runs, extra, rows, missing)
+    keys = {k + "_layer" for k in missing}
     if any(set(t) != keys for t in extra):
         raise ValueError("Incomplete projections")
+    if keys.intersection(merged):
+        raise ValueError("Expected only unmeasured projections")
     return rows, extra, merged, expected, stamped
 
 
 @torch.inference_mode()
-def projections(rows, files):
-    names = [k + "_layer" for k in EXTRA]
+def projections(rows, files, missing=EXTRA):
+    names = [k + "_layer" for k in missing]
     net = mesh.load()
     labels = []
     chunks = []
@@ -141,19 +153,35 @@ def compare(panel, ids):
     return output
 
 
-def main(name, smoke=False):
+def labeled(panel, followup):
+    """Require every expected pair, and keep the original scoring names out of new tables."""
+    arms = (*rank.STANDARD, "Draw16") if followup else (
+        *rank.REFINED, "Fast", "Scout", "ScoutEye", "ScoutOld", "Cascade", "Union",
+    )
+    expected = set(measure.REFERENCE).union(arms, (k + "_layer" for k in arms))
+    if set(panel) != expected:
+        raise ValueError("Wrong coverage of sealed composites or layers")
+    if not followup:
+        return panel
+    return {
+        ("Fixed" + k if k.removesuffix("_layer") in rank.STANDARD else k): values
+        for k, values in panel.items()
+    }
+
+
+def main(name, smoke=False, followup=False):
     start = time.perf_counter()
     dest = c.local(c.BASE / name / "evaluation")
     dest.parent.mkdir(exist_ok=False)
     dest.mkdir()
-    rows, extra, panel, ids, stamps = load_inputs()
+    panels, missing = (FOLLOWUP, FOLLOWUP_EXTRA) if followup else (PANELS, EXTRA)
+    rows, extra, panel, ids, stamps = load_inputs(panels, missing)
     if smoke:
         rows, extra, ids = rows[:16], extra[:16], ids[:16]
         panel = {k: {a: x[:16] for a, x in v.items()} for k, v in panel.items()}
-    insert(panel, projections(rows, extra))
+    insert(panel, projections(rows, extra, missing))
+    panel = labeled(panel, followup)
     arms = [k for k in panel if not k.endswith("_layer")]
-    if len(arms) != 14 or len(panel) != 26:
-        raise ValueError("Wrong coverage")
     data = compare(panel, ids)
     for tag, sig in stamps.items():
         meta = "complete.json" if "_act_" in tag else "completion.json"
@@ -163,7 +191,8 @@ def main(name, smoke=False):
         w.writerow(["arm", "metric", "n", "before", "after", "delta", "lo", "hi"])
         w.writerows(data)
     write(dest / "complete.json", dict(
-        seals=stamps, n=len(ids), names=arms, smoke=smoke, seconds=time.perf_counter() - start,
+        seals=stamps, n=len(ids), names=arms, smoke=smoke, followup=followup,
+        seconds=time.perf_counter() - start,
         code=digest(__file__), mesh=mesh.HEAD, signals=digest(signals.__file__),
         measure=digest(measure.__file__), sha256=digest(dest / "surface.csv"),
     ))
@@ -173,7 +202,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("name", type=c.name)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--followup", action="store_true",
+                        help="Use the fixed-semantic and Draw16 panels in a separate audit")
     args = parser.parse_args()
     cv2.setNumThreads(1)
     torch.set_num_threads(2)
-    main(args.name, args.smoke)
+    main(args.name, args.smoke, args.followup)
