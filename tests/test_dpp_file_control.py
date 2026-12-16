@@ -40,3 +40,24 @@ def test_control_checks_costs_pixels_and_fsynced_result(tmp_path):
     meta["proposals"][13]["cost"] = {"total": 0.5}
     with pytest.raises(ValueError, match="cost"):
         ctl.verify_old(data, refs, face)
+
+
+def test_only_runnable_policies_and_original_frozen_samples():
+    assert ctl.render_mode("Refined") == "refined"
+    for arm in ("Legacy", "Balanced", "Expression", "Private"):
+        assert ctl.render_mode(arm) == "standard"
+    for arm in ("Same", "Scout", "Dplus", "Unknown"):
+        with pytest.raises(ValueError):
+            ctl.render_mode(arm)
+    rows = [dict(full_index=i) for i in reversed(range(2604))]
+    assert ctl.sample(rows, False, False) == ctl.direct.RANDOM
+    assert ctl.sample(rows, False, True) == ctl.generate.SMOKE[:2]
+    assert ctl.sample(rows, True, True) == [ctl.generate.SMOKE[0], 384]
+    indices = ctl.sample(rows, True, False)
+    assert len(indices) == len(set(indices)) == 128
+    np.testing.assert_array_equal(
+        [rows[i]["full_index"] for i in indices],
+        np.random.default_rng(42).choice(2604, 128, replace=False),
+    )
+    with pytest.raises(AssertionError):
+        ctl.sample(rows[:-1], True, False)

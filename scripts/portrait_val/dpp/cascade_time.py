@@ -19,9 +19,18 @@ from PIL import Image
 from facial_recog.preprocessing.face_geometry import MediaPipeFaceLandmarker
 
 from .. import direct384 as direct
-from ..protocol import PINS, check, digest, load_png, write
+from ..protocol import FIXED, PINS, check, digest, load_png, write
 from ..subset384 import DETECTOR
-from . import cascade, file_latency, generate, graph_latency, latency, pipeline, sources
+from . import (
+    cascade,
+    file_control,
+    file_latency,
+    generate,
+    graph_latency,
+    latency,
+    pipeline,
+    sources,
+)
 
 
 def render(pipe, src, index, arm, detector, workers):
@@ -92,32 +101,69 @@ def compare(source, parts, chosen, row, expected, arm, target):
     return dict(same_slot=True, same_result=True, same_candidates=len(results), png=digest(target))
 
 
-def run(args):
-    _, rows = sources.rows()
-    plan, items = cascade.reopen(args.input)
-    if plan["prior"] or plan["n"] != 384:
+def references(rows, first, more):
+    seals = {first: digest(c.BASE / first / "frozen.json")}
+    plan, items = cascade.reopen(first)
+    if plan["prior"] or plan["n"] != 384 or len(items) != 384:
         raise ValueError("Need the sealed development cohort")
-    control = next(i for i in range(384) if i not in direct.RANDOM + generate.SMOKE)
-    tests = generate.SMOKE[:2] if args.smoke else direct.RANDOM
+    if more:
+        seals[more] = digest(c.BASE / more / "frozen.json")
+        second, extra = cascade.reopen(more)
+        if (second["prior"] != first or second["prior_sha"] != seals[first]
+                or second["n"] != 2220 or len(extra) != 2220
+                or second["recipe"] != plan["recipe"]):
+            raise ValueError("Wrong complement or parent recipe")
+        items = [*items, *extra]
+    for item, src in zip(items, rows if more else rows[:384], strict=True):
+        if item["input"] != src["input"] or item["full_index"] != src["full_index"]:
+            raise ValueError("Source order changed")
+    return items, seals
+
+
+PROFILES = {"combined": cascade.NEW, "compact": cascade.NEW, "scout": ("ScoutOld",)}
+
+
+def install_graphs(pipe, profile):
+    """Measure memory without changing precision, batch sizes or any decisions."""
+    if profile not in PROFILES:
+        raise ValueError("Unknown memory profile")
+    graphs = graph_latency.accelerate(pipe)
+    if profile == "compact":
+        # Keep the smaller networks recorded. Let decoder batches of 2, 4 and 8
+        # reuse the default allocator instead of retaining three private pools.
+        decoder = graphs.pop("decoder")
+        if pipe.engine.lp.decoder is not decoder or decoder.entries:
+            raise ValueError("Decoder must be unrecorded")
+        pipe.engine.lp.decoder = decoder.module
+    return graphs
+
+
+def run(args):
+    check(DETECTOR, FIXED[Path(DETECTOR)])
+    _, rows = sources.rows()
+    items, seals = references(rows, args.input, args.more)
+    arms = PROFILES[args.profile]
+    tests = file_control.sample(rows, bool(args.more), args.smoke)
+    control = next(i for i in range(384) if i not in direct.RANDOM + generate.SMOKE + tests)
     root, folder = [c.local(p / args.name) for p in (c.BASE, c.IMAGES)]
     root.mkdir(exist_ok=False)
     folder.mkdir(exist_ok=False)
-    sealed = c.BASE / args.input / "frozen.json"
-    signature = digest(sealed)
     write(root / "plan.json", dict(
-        code=digest(__file__), graph=digest(graph_latency.__file__), source=signature,
-        raw=digest(file_latency.__file__), control=control, tests=tests, arms=list(cascade.NEW),
+        code=digest(__file__), graph=digest(graph_latency.__file__), source=seals[args.input],
+        sampling=digest(file_control.__file__), sources=seals, smoke=args.smoke,
+        raw=digest(file_latency.__file__), control=control, tests=tests, arms=list(arms),
+        profile=args.profile,
     ))
     start = time.perf_counter()
     pipe = pipeline.Pipeline("dpp_main", learned=True)
-    graphs = graph_latency.accelerate(pipe)
+    graphs = install_graphs(pipe, args.profile)
     init = time.perf_counter() - start
-    log = {k: [] for k in cascade.NEW}
+    log = {k: [] for k in arms}
     with MediaPipeFaceLandmarker(DETECTOR) as detector, ThreadPoolExecutor(max_workers=4) as pool:
         for j, i in enumerate([control, *tests]):
             row = rows[i]
-            shift = j % len(cascade.NEW)
-            for arm in cascade.NEW[shift:] + cascade.NEW[:shift]:
+            shift = j % len(arms)
+            for arm in arms[shift:] + arms[:shift]:
                 file = folder / f"{j:03}_{arm}.png"
                 src, parts, slot, stats = trial(
                     pipe, Path(PINS["root"]) / row["input"], row["full_index"],
@@ -136,7 +182,8 @@ def run(args):
         reserved_mib=max(v["reserved_bytes"] for v in group) / 2**20,
         source_ms=float(np.mean([v["source_ms"] for v in group])),
     ) for k, group in log.items()}
-    check(sealed, signature)
+    for key, seal in seals.items():
+        check(c.BASE / key / "frozen.json", seal)
     write(root / "latency.json", dict(
         plan=digest(root / "plan.json"), load_s=init, warmup_s=warm, rows=log, summary=summary,
         graphs={k: len(v.entries) for k, v in graphs.items()},
@@ -147,6 +194,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("name", type=c.name)
     ap.add_argument("--input", default="dpp_route_dev", type=c.name)
+    ap.add_argument("--more", type=c.name, help="Also verify the complement and sample 128")
+    ap.add_argument("--profile", choices=tuple(PROFILES), default="combined",
+                    help="All graphs, eager decoder (compact), or standalone ScoutOld (scout)")
     ap.add_argument("--smoke", action="store_true")
     cv2.setNumThreads(1)
     torch.set_num_threads(2)

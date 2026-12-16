@@ -87,3 +87,51 @@ def test_attach_controls_in_declared_order_and_reject_short_tables():
     new["cosine"] = np.zeros((1, 3))
     with pytest.raises(ValueError, match="Missing"):
         cascade_score.join(primary, new)
+
+
+def test_timed_extension_requires_prior_seal_and_preserves_order(monkeypatch):
+    rows = [dict(input=f"row-{i}", full_index=2603 - i) for i in range(2604)]
+    dev = dict(n=384, prior=None, recipe="same")
+    more = dict(n=2220, prior="dev", prior_sha="dev-sha", recipe="same")
+    data = {"dev": (dev, rows[:384]), "more": (more, rows[384:])}
+    monkeypatch.setattr(cascade_time, "digest", lambda p: p.parent.name + "-sha")
+    monkeypatch.setattr(cascade, "reopen", lambda key: data[key])
+    refs, stamps = cascade_time.references(rows, "dev", None)
+    assert refs == rows[:384] and stamps == {"dev": "dev-sha"}
+    refs, stamps = cascade_time.references(rows, "dev", "more")
+    assert refs == rows and stamps == {"dev": "dev-sha", "more": "more-sha"}
+    for key in ("prior_sha", "prior", "recipe", "n"):
+        data["more"] = (dict(more, **{key: "invalid"}), rows[384:])
+        with pytest.raises(ValueError, match="parent"):
+            cascade_time.references(rows, "dev", "more")
+    data["more"] = (more, rows[384:][::-1])
+    with pytest.raises(ValueError, match="order"):
+        cascade_time.references(rows, "dev", "more")
+
+
+@pytest.mark.parametrize("profile", ["combined", "scout", "compact"])
+def test_memory_profile_keeps_the_frozen_decoder_and_expected_arms(monkeypatch, profile):
+    raw, small = object(), object()
+    lp = SimpleNamespace(decoder=raw)
+    pipe = SimpleNamespace(engine=SimpleNamespace(lp=lp))
+
+    def wrap(p):
+        p.engine.lp.decoder = SimpleNamespace(module=raw, entries={})
+        return {"vit": small, "decoder": p.engine.lp.decoder}
+
+    monkeypatch.setattr(cascade_time.graph_latency, "accelerate", wrap)
+    active = cascade_time.install_graphs(pipe, profile)
+    assert active["vit"] is small
+    if profile == "compact":
+        assert "decoder" not in active and lp.decoder is raw
+    else:
+        assert lp.decoder is active["decoder"] and lp.decoder.module is raw
+    expected = ("ScoutOld",) if profile == "scout" else cascade.NEW
+    assert cascade_time.PROFILES[profile] == expected
+    with pytest.raises(ValueError, match="Unknown"):
+        cascade_time.install_graphs(pipe, "unlisted")
+    if profile != "compact":
+        lp.decoder.entries["recorded"] = True
+        monkeypatch.setattr(cascade_time.graph_latency, "accelerate", lambda p: active)
+        with pytest.raises(ValueError, match="unrecorded"):
+            cascade_time.install_graphs(pipe, "compact")

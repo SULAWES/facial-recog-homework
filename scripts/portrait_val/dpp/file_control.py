@@ -1,4 +1,4 @@
-"""Same raw-file stopwatch and 32-source panel for the historical and fixed-budget paths."""
+"""Raw-file stopwatch for D+ and individually rendered fixed-budget paths."""
 
 import argparse
 import os
@@ -20,9 +20,25 @@ from facial_recog.preprocessing.face_geometry import MediaPipeFaceLandmarker
 
 from .. import direct384 as direct
 from ..anon import plus, propose
-from ..protocol import PINS, check, digest, load_png, read, write
+from ..protocol import FIXED, PINS, check, digest, load_png, read, write
 from ..subset384 import DETECTOR
 from . import file_latency, generate, latency, pipeline, sources
+
+STANDARD = ("Legacy", "Balanced", "Expression", "Private")
+
+
+def sample(rows, use_val, smoke):
+    if smoke:
+        return [generate.SMOKE[0], 384] if use_val else generate.SMOKE[:2]
+    return file_latency.indices("val" if use_val else "dev", rows)
+
+
+def render_mode(arm):
+    if arm in STANDARD:
+        return "standard"
+    if arm == "Refined":
+        return "refined"
+    raise ValueError("Expected an independently selectable fixed-budget arm")
 
 
 def standard(archive):
@@ -63,7 +79,7 @@ def trial(pipe, original, index, mode, detector, pool, file):
         data = pipe.run(src, {"full_index": index}, detector, pool)
         slot = data[-1]["choice"]["slot"]
     else:
-        kind = {"Balanced": "standard", "Refined": "refined"}[mode]
+        kind = render_mode(mode)
         data = pipe.run(src, index, kind, detector, pool)
         slot = data[-1]["choices"][mode]
     with file.open("xb") as f:
@@ -82,8 +98,11 @@ def trial(pipe, original, index, mode, detector, pool, file):
 
 
 def run(args):
+    check(DETECTOR, FIXED[Path(DETECTOR)])
     _, rows = sources.rows()
     old = args.stage == "baseline"
+    if args.val and not old:
+        raise ValueError("Full-Val timing sample needs both source archives")
     name = "dp_clean" if old else args.parent
     seal = digest(c.BASE / name / "frozen.json")
     if old:
@@ -91,23 +110,31 @@ def run(args):
         cfg = argparse.Namespace(model=spec["model"], votes=spec["auxiliary"])
         if seal != sources.ARCHIVES[name] or plus.recipe(cfg) != spec:
             raise ValueError("Wrong D+ control")
-        references = rows[:384]
+        if args.val:
+            more = read(c.BASE / "val_clean" / "plan.json")
+            if more["prior"] != seal or more["recipe"] != spec or more["n"] != 2220:
+                raise ValueError("Different D+ recipe or held-out parent")
+        references = rows if args.val else rows[:384]
         arms = ["Dplus"]
     else:
         plan, references = generate.reopen(name, rows)
         if (plan["n"] != 384 or plan["recipe"]["mode"] != "refined"
                 or plan["recipe"]["model"] != "dpp_main"):
             raise ValueError("Wrong D++ control")
-        arms = ["Balanced", "Refined"]
+        arms = (
+            ["Balanced", "Refined"] if args.stage == "fixed"
+            else [k for k in STANDARD if k != "Balanced"]
+        )
     dest = c.local(c.BASE / args.name)
     folder = c.local(c.IMAGES / args.name)
     dest.mkdir(exist_ok=False)
     folder.mkdir(exist_ok=False)
-    control = next(i for i in range(384) if i not in direct.RANDOM + generate.SMOKE)
-    indices = generate.SMOKE[:2] if args.smoke else direct.RANDOM
+    indices = sample(rows, args.val, args.smoke)
+    control = next(i for i in range(384) if i not in direct.RANDOM + generate.SMOKE + indices)
     write(dest / "plan.json", dict(
         code=digest(__file__), raw=digest(file_latency.__file__), archive=seal,
         parent=name, control=control, indices=indices, arms=arms, smoke=args.smoke,
+        sources=sources.ARCHIVES if args.val else {name: seal},
     ))
     start = time.perf_counter()
     pipe = (propose.Pipeline(cfg.model, cfg.votes) if old
@@ -129,7 +156,7 @@ def run(args):
                     out.update(verify_old(data, expected, file))
                 else:
                     generate.bind(data[-1], row)
-                    ref = standard(expected) if mode == "Balanced" else expected
+                    ref = standard(expected) if mode in STANDARD else expected
                     out.update(file_latency.compare(src, row, data, ref, mode, file))
                 if j:
                     records[mode].append(out)
@@ -145,6 +172,8 @@ def run(args):
         ) for k, items in records.items()
     }
     check(c.BASE / name / "frozen.json", seal)
+    if args.val:
+        check(c.BASE / "val_clean" / "frozen.json", sources.ARCHIVES["val_clean"])
     write(dest / "latency.json", dict(
         plan=digest(dest / "plan.json"), load_s=init, warmup_s=warm, summary=summary,
         rows=records, gpu=torch.cuda.get_device_name(), torch=str(torch.__version__),
@@ -154,10 +183,11 @@ def run(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["baseline", "fixed"])
+    ap.add_argument("stage", choices=["baseline", "fixed", "additional"])
     ap.add_argument("name", type=c.name)
     ap.add_argument("--parent", type=c.name, default="dpp_std_dev")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--val", action="store_true", help="Time D+ on the 128-source Val sample")
     cv2.setNumThreads(1)
     torch.set_num_threads(2)
     run(ap.parse_args())
