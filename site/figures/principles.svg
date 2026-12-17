@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="349" viewBox="0 0 1080 349" role="img" aria-labelledby="title desc">
+<title id="title">ArcFace 的角度间隔与 CBAM 的两步加权</title>
+<desc id="desc">左图展示训练时对本人类别增加的角度间隔。右图示意先给特征通道加权，再给空间位置加权。</desc>
+<defs>
+<marker id="arr-b" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#295487"/></marker>
+<marker id="arr-t" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#166e6a"/></marker>
+<marker id="arr-o" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#a75718"/></marker>
+<marker id="arr-g" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#546579"/></marker>
+</defs>
+<rect width="1080" height="349" fill="white"/>
+<g font-family="Arial, Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<!-- Angular margin for the ground-truth class -->
+<path d="M532 15V332" fill="none" stroke="#cbd6de" stroke-width="1.4"/>
+<text x="24" y="38" font-size="26" fill="#295487" font-weight="700" text-anchor="start" >ArcFace</text>
+<text x="165" y="37" font-size="20" fill="#26364a" font-weight="550" text-anchor="start" >训练时提高本人类别的判定要求</text>
+<path d="M70 267L184.00 267.00 A114 114 0 0 0 170.66 213.48Z" fill="#eef4fc" stroke="none" stroke-width="0"/>
+<path d="M184.00 267.00 A114 114 0 0 0 170.66 213.48" fill="none" stroke="#295487" stroke-width="2"/>
+<path d="M70 267L170.66 213.48 A114 114 0 0 0 132.09 171.39Z" fill="#fff4e5" stroke="none" stroke-width="0"/>
+<path d="M170.66 213.48 A114 114 0 0 0 132.09 171.39" fill="none" stroke="#a75718" stroke-width="2"/>
+<path d="M70 267H293" fill="none" stroke="#546579" stroke-width="2.5" marker-end="url(#arr-g)"/>
+<path d="M70 267L267.78 161.84" fill="none" stroke="#295487" stroke-width="2.5" marker-end="url(#arr-b)"/>
+<path d="M70 267L192.00 79.14" fill="none" stroke="#a75718" stroke-width="2.5" marker-end="url(#arr-o)" stroke-dasharray="6 4"/>
+<circle cx="70" cy="267" r="4" fill="#26364a" stroke="none" stroke-width="1.7"/>
+<text x="147" y="254" font-size="26" fill="#295487" font-weight="550" text-anchor="middle" >θ</text>
+<text x="130" y="222" font-size="23" fill="#a75718" font-weight="550" text-anchor="middle" >m</text>
+<text x="210" y="87" font-size="19" fill="#a75718" font-weight="650" text-anchor="start" >加入间隔后的角度 θ + m</text>
+<text x="284" y="162" font-size="20" fill="#295487" font-weight="600" text-anchor="start" >人脸特征方向</text>
+<text x="308" y="274" font-size="20" fill="#546579" font-weight="600" text-anchor="start" >本人类别中心</text>
+<text x="259" y="322" font-size="19" fill="#26364a" font-weight="500" text-anchor="middle" >评测用 cos θ，训练对本人类用 cos(θ + m)</text>
+<!-- Attention weight examples -->
+<text x="562" y="38" font-size="26" fill="#166e6a" font-weight="700" text-anchor="start" >CBAM</text>
+<text x="670" y="37" font-size="20" fill="#26364a" font-weight="550" text-anchor="start" >先选特征，再选位置</text>
+<text x="669" y="90" font-size="20" fill="#166e6a" font-weight="650" text-anchor="middle" >通道注意力</text>
+<text x="935" y="90" font-size="20" fill="#166e6a" font-weight="650" text-anchor="middle" >空间注意力</text>
+<rect x="572" y="121" width="33" height="100" rx="3" fill="#eaf6f3" stroke="#82c6be" stroke-width="1.4" />
+<rect x="572" y="189" width="33" height="32" rx="3" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<text x="588" y="247" font-size="17" fill="#546579" font-weight="550" text-anchor="middle" >C1</text>
+<rect x="619" y="121" width="33" height="100" rx="3" fill="#eaf6f3" stroke="#82c6be" stroke-width="1.4" />
+<rect x="619" y="128" width="33" height="93" rx="3" fill="#166e6a" stroke="none" stroke-width="1.6" />
+<text x="635" y="247" font-size="17" fill="#546579" font-weight="550" text-anchor="middle" >C2</text>
+<rect x="666" y="121" width="33" height="100" rx="3" fill="#eaf6f3" stroke="#82c6be" stroke-width="1.4" />
+<rect x="666" y="168" width="33" height="53" rx="3" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<text x="682" y="247" font-size="17" fill="#546579" font-weight="550" text-anchor="middle" >C3</text>
+<rect x="713" y="121" width="33" height="100" rx="3" fill="#eaf6f3" stroke="#82c6be" stroke-width="1.4" />
+<rect x="713" y="200" width="33" height="21" rx="3" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<text x="729" y="247" font-size="17" fill="#546579" font-weight="550" text-anchor="middle" >C4</text>
+<path d="M778 173H834" fill="none" stroke="#166e6a" stroke-width="2" marker-end="url(#arr-t)"/>
+<rect x="866" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="896" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="911" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="926" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="941" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="956" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="971" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="986" y="108" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="123" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="123" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="896" y="123" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="911" y="123" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="926" y="123" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="941" y="123" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="956" y="123" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="971" y="123" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="986" y="123" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="138" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="138" width="14" height="14" rx="1" fill="#87c9c0" stroke="none" stroke-width="1.6" />
+<rect x="896" y="138" width="14" height="14" rx="1" fill="#339489" stroke="none" stroke-width="1.6" />
+<rect x="911" y="138" width="14" height="14" rx="1" fill="#87c9c0" stroke="none" stroke-width="1.6" />
+<rect x="926" y="138" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="941" y="138" width="14" height="14" rx="1" fill="#87c9c0" stroke="none" stroke-width="1.6" />
+<rect x="956" y="138" width="14" height="14" rx="1" fill="#339489" stroke="none" stroke-width="1.6" />
+<rect x="971" y="138" width="14" height="14" rx="1" fill="#87c9c0" stroke="none" stroke-width="1.6" />
+<rect x="986" y="138" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="153" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="153" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="896" y="153" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="911" y="153" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="926" y="153" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="941" y="153" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="956" y="153" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="971" y="153" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="986" y="153" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="896" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="911" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="926" y="168" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="941" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="956" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="971" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="986" y="168" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="183" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="183" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="896" y="183" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="911" y="183" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="926" y="183" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="941" y="183" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="956" y="183" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="971" y="183" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="986" y="183" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="198" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="198" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="896" y="198" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="911" y="198" width="14" height="14" rx="1" fill="#339489" stroke="none" stroke-width="1.6" />
+<rect x="926" y="198" width="14" height="14" rx="1" fill="#105551" stroke="none" stroke-width="1.6" />
+<rect x="941" y="198" width="14" height="14" rx="1" fill="#339489" stroke="none" stroke-width="1.6" />
+<rect x="956" y="198" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="971" y="198" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="986" y="198" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="213" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="213" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="896" y="213" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="911" y="213" width="14" height="14" rx="1" fill="#87c9c0" stroke="none" stroke-width="1.6" />
+<rect x="926" y="213" width="14" height="14" rx="1" fill="#339489" stroke="none" stroke-width="1.6" />
+<rect x="941" y="213" width="14" height="14" rx="1" fill="#87c9c0" stroke="none" stroke-width="1.6" />
+<rect x="956" y="213" width="14" height="14" rx="1" fill="#c4e6e0" stroke="none" stroke-width="1.6" />
+<rect x="971" y="213" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="986" y="213" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="866" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="881" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="896" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="911" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="926" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="941" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="956" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="971" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<rect x="986" y="228" width="14" height="14" rx="1" fill="#eaf4f2" stroke="none" stroke-width="1.6" />
+<text x="665" y="279" font-size="19" fill="#26364a" font-weight="600" text-anchor="middle" >哪些特征更有用？</text>
+<text x="935" y="279" font-size="19" fill="#26364a" font-weight="600" text-anchor="middle" >哪些位置更重要？</text>
+<text x="803" y="322" font-size="17" fill="#546579" font-weight="500" text-anchor="middle" >柱越高，通道权重越大。颜色越深，位置权重越大。</text>
+</g>
+</svg>

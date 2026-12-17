@@ -1,0 +1,62 @@
+/* 逐图浏览：手势由分屏容器接收，避免浏览器拖走图片。 */
+#viewer.split .imgbox { touch-action: pan-y pinch-zoom; }
+#viewer.split .imgbox > * { pointer-events: none; }
+#viewer .side .imgbox { touch-action: auto; }
+
+/* 方法节的补充排版 */
+#method .mitem { padding: 21px 0; scroll-margin-top: 18px; }
+#method .mitem p + p { margin-top: 9px; }
+#method .mitem p:last-child { margin-bottom: 0; }
+#method .mitem sub { line-height: 0; }
+#method .mitem i { font-family: Georgia, "Times New Roman", serif; }
+.terms {
+  --accent: var(--link);
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 14px 28px;
+  margin: 18px 0 0;
+  padding: 16px clamp(16px, 3%, 20px) 18px;
+  background: var(--soft);
+  background: color-mix(in srgb, var(--accent) 4%, white);
+  font-size: 14px;
+  line-height: 1.7;
+}
+#cgan .terms { --accent: #89531b; }
+#anontokyo .terms { --accent: var(--ours); }
+.terms dt { color: var(--accent); font-size: 15px; font-weight: 600; }
+.terms dd { margin: 4px 0 0; color: var(--ink-2); text-wrap: pretty; }
+.terms > div { break-inside: avoid; }
+.terms > div:nth-child(n+3) { border-top: 1px solid var(--rule); padding-top: 12px; }
+/* 两个 270px 宽的词条和 28px 栏距放不下时，第二项也另起一行。 */
+@container (width < 568px) {
+  .terms > div:nth-child(2) { border-top: 1px solid var(--rule); padding-top: 12px; }
+}
+.architecture a { display: block; cursor: zoom-in; }
+.architecture a:focus-visible { outline: 2px solid var(--link); outline-offset: 5px; }
+.architecture + .architecture { padding-top: 24px; border-top: 1px solid var(--rule-2); }
+@media (max-width: 700px) {
+  .architecture a::after {
+    content: "查看大图 ↗";
+    display: block;
+    text-align: right;
+    margin-top: 6px;
+    font-size: 13px;
+  }
+}
+.equation {
+  display: grid;
+  grid-template-columns: 2em 1fr 2em;
+  align-items: center;
+  margin: 18px 0;
+  font-size: clamp(16px, 2vw, 20px);
+}
+.equation math { grid-column: 2; font-size: inherit; }
+.equation span { text-align: right; font: 15px Georgia, serif; color: var(--ink-2); }
+@media (max-width: 420px) {
+  .wrap { padding-inline: 16px; }
+  .qual .h { overflow-wrap: anywhere; }
+  .chart .axt { font-size: 10.5px; }
+  .equation { grid-template-columns: 0 1fr 1.4em; font-size: 15px; }
+  .equation span { font-size: 13px; }
+}

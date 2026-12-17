@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="420" viewBox="0 0 1080 420" role="img" aria-labelledby="title desc">
+<title id="title">M1 与 M3 的冻结评测路径</title>
+<desc id="desc">上方身份特征与 105 个 ArcFace 类中心比较。下方表情识别器比较原图和匿名图的七类预测。每个基本残差块先做通道注意力，再做空间注意力，最后与捷径分支相加。</desc>
+<defs>
+<marker id="arr-k" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#26364a"/></marker>
+<image id="s00-orig" width="256" height="256" href="data:image/webp;base64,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"/>
+<filter id="gray" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>
+</defs>
+<rect width="1080" height="420" fill="white"/>
+<g font-family="Arial, Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<!-- M1 · identity -->
+<text x="11" y="63" font-size="25" fill="#295487" font-weight="700" text-anchor="start" >M1</text>
+<text x="11" y="89" font-size="18" fill="#295487" font-weight="600" text-anchor="start" >身份</text>
+<g transform="translate(77 26)">
+<title>s00 orig</title>
+<clipPath id="crop-117-66"><rect width="80" height="80" rx="7"/></clipPath>
+<g clip-path="url(#crop-117-66)"><g transform="scale(0.3125)">
+<use href="#s00-orig"/>
+<circle cx="97" cy="120" r="6" fill="#a33c36" stroke="white" stroke-width="2.5"/>
+<circle cx="157" cy="130" r="6" fill="#a33c36" stroke="white" stroke-width="2.5"/>
+<circle cx="104" cy="155" r="6" fill="#a33c36" stroke="white" stroke-width="2.5"/>
+<circle cx="98" cy="190" r="6" fill="#a33c36" stroke="white" stroke-width="2.5"/>
+<circle cx="144" cy="199" r="6" fill="#a33c36" stroke="white" stroke-width="2.5"/>
+</g></g>
+<rect width="80" height="80" rx="7" fill="none" stroke="#9dbde4" stroke-width="1.6"/>
+</g>
+<text x="117" y="128" font-size="16" fill="#546579" font-weight="500" text-anchor="middle" >对齐 · 112 × 112</text>
+<path d="M171 66H223" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<g transform="translate(237 69)">
+<path d="M-7 -37l6 -3.3000000000000003h14l-6 3.3000000000000003Z" fill="#eef4fc" stroke="#295487" stroke-width="1.5"/>
+<path d="M7 -37l6 -3.3000000000000003v74l-6 3.3000000000000003Z" fill="#9dbde4" stroke="#295487" stroke-width="1.5"/>
+<rect x="-7" y="-37" width="14" height="74" rx="0" fill="#eef4fc" stroke="#295487" stroke-width="1.5" />
+</g>
+<g transform="translate(280 69)">
+<path d="M-8 -30.5l11 -6.050000000000001h16l-11 6.050000000000001Z" fill="#eef4fc" stroke="#295487" stroke-width="1.5"/>
+<path d="M8 -30.5l11 -6.050000000000001v61l-11 6.050000000000001Z" fill="#9dbde4" stroke="#295487" stroke-width="1.5"/>
+<rect x="-8" y="-30.5" width="16" height="61" rx="0" fill="#eef4fc" stroke="#295487" stroke-width="1.5" />
+</g>
+<g transform="translate(323 69)">
+<path d="M-9 -24l16 -8.8h18l-16 8.8Z" fill="#eef4fc" stroke="#295487" stroke-width="1.5"/>
+<path d="M9 -24l16 -8.8v48l-16 8.8Z" fill="#9dbde4" stroke="#295487" stroke-width="1.5"/>
+<rect x="-9" y="-24" width="18" height="48" rx="0" fill="#eef4fc" stroke="#295487" stroke-width="1.5" />
+</g>
+<g transform="translate(366 69)">
+<path d="M-10 -17.5l21 -11.55h20l-21 11.55Z" fill="#eef4fc" stroke="#295487" stroke-width="1.5"/>
+<path d="M10 -17.5l21 -11.55v35l-21 11.55Z" fill="#9dbde4" stroke="#295487" stroke-width="1.5"/>
+<rect x="-10" y="-17.5" width="20" height="35" rx="0" fill="#eef4fc" stroke="#295487" stroke-width="1.5" />
+</g>
+<text x="307" y="128" font-size="18" fill="#295487" font-weight="650" text-anchor="middle" >ResNet-50</text>
+<path d="M409 66H456" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="467" y="44" width="10" height="44" rx="1" fill="#9dbde4" stroke="#295487" stroke-width="1" />
+<rect x="480" y="44" width="10" height="44" rx="1" fill="#eef4fc" stroke="#295487" stroke-width="1" />
+<rect x="493" y="44" width="10" height="44" rx="1" fill="#295487" stroke="#295487" stroke-width="1" />
+<rect x="506" y="44" width="10" height="44" rx="1" fill="#9dbde4" stroke="#295487" stroke-width="1" />
+<rect x="519" y="44" width="10" height="44" rx="1" fill="#295487" stroke="#295487" stroke-width="1" />
+<rect x="532" y="44" width="10" height="44" rx="1" fill="#9dbde4" stroke="#295487" stroke-width="1" />
+<rect x="545" y="44" width="10" height="44" rx="1" fill="#eef4fc" stroke="#295487" stroke-width="1" />
+<rect x="558" y="44" width="10" height="44" rx="1" fill="#9dbde4" stroke="#295487" stroke-width="1" />
+<rect x="571" y="44" width="10" height="44" rx="1" fill="#eef4fc" stroke="#295487" stroke-width="1" />
+<text x="523" y="128" font-size="16" fill="#546579" font-weight="500" text-anchor="middle" >512 维单位向量</text>
+<path d="M602 66H650" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="655" y="31" width="185" height="70" rx="7" fill="#eef4fc" stroke="#295487" stroke-width="1.6" />
+<text x="747.5" y="62" font-size="19" fill="#295487" font-weight="650" text-anchor="middle" >余弦相似度</text>
+<text x="747.5" y="85" font-size="16" fill="#295487" font-weight="500" text-anchor="middle" >105 个身份中心</text>
+<path d="M847 66H891" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<text x="982" y="65" font-size="24" fill="#295487" font-weight="700" text-anchor="middle" >Top-1 ↓</text>
+<text x="982" y="90" font-size="17" fill="#546579" font-weight="500" text-anchor="middle" >原身份命中率</text>
+<!-- M3 · expression -->
+<text x="11" y="193" font-size="25" fill="#166e6a" font-weight="700" text-anchor="start" >M3</text>
+<text x="11" y="219" font-size="18" fill="#166e6a" font-weight="600" text-anchor="start" >表情</text>
+<g transform="translate(77 156)">
+<title>s00 orig</title>
+<clipPath id="crop-117-196"><rect width="80" height="80" rx="7"/></clipPath>
+<g clip-path="url(#crop-117-196)"><g transform="scale(0.3125)">
+<use href="#s00-orig" filter="url(#gray)"/>
+</g></g>
+<rect width="80" height="80" rx="7" fill="none" stroke="#b1c0ce" stroke-width="1.6"/>
+</g>
+<text x="117" y="258" font-size="16" fill="#546579" font-weight="500" text-anchor="middle" >灰度 · 48 × 48</text>
+<path d="M171 196H223" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<g transform="translate(237 199)">
+<path d="M-7 -37l6 -3.3000000000000003h14l-6 3.3000000000000003Z" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5"/>
+<path d="M7 -37l6 -3.3000000000000003v74l-6 3.3000000000000003Z" fill="#82c6be" stroke="#166e6a" stroke-width="1.5"/>
+<rect x="-7" y="-37" width="14" height="74" rx="0" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5" />
+</g>
+<g transform="translate(280 199)">
+<path d="M-8 -30.5l11 -6.050000000000001h16l-11 6.050000000000001Z" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5"/>
+<path d="M8 -30.5l11 -6.050000000000001v61l-11 6.050000000000001Z" fill="#82c6be" stroke="#166e6a" stroke-width="1.5"/>
+<rect x="-8" y="-30.5" width="16" height="61" rx="0" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5" />
+</g>
+<g transform="translate(323 199)">
+<path d="M-9 -24l16 -8.8h18l-16 8.8Z" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5"/>
+<path d="M9 -24l16 -8.8v48l-16 8.8Z" fill="#82c6be" stroke="#166e6a" stroke-width="1.5"/>
+<rect x="-9" y="-24" width="18" height="48" rx="0" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5" />
+</g>
+<g transform="translate(366 199)">
+<path d="M-10 -17.5l21 -11.55h20l-21 11.55Z" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5"/>
+<path d="M10 -17.5l21 -11.55v35l-21 11.55Z" fill="#82c6be" stroke="#166e6a" stroke-width="1.5"/>
+<rect x="-10" y="-17.5" width="20" height="35" rx="0" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.5" />
+</g>
+<text x="307" y="258" font-size="18" fill="#166e6a" font-weight="650" text-anchor="middle" >ResNet-18 + CBAM</text>
+<path d="M409 196H456" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="469" y="206" width="11" height="13" rx="1" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<rect x="485" y="213" width="11" height="6" rx="1" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<rect x="501" y="207" width="11" height="12" rx="1" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<rect x="517" y="176" width="11" height="43" rx="1" fill="#166e6a" stroke="none" stroke-width="1.6" />
+<rect x="533" y="199" width="11" height="20" rx="1" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<rect x="549" y="209" width="11" height="10" rx="1" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<rect x="565" y="213" width="11" height="6" rx="1" fill="#82c6be" stroke="none" stroke-width="1.6" />
+<path d="M465 221h117" fill="none" stroke="#166e6a" stroke-width="1.4"/>
+<text x="523" y="258" font-size="16" fill="#546579" font-weight="500" text-anchor="middle" >七类概率分布</text>
+<path d="M602 196H650" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="655" y="161" width="185" height="70" rx="7" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.6" />
+<text x="747.5" y="192" font-size="19" fill="#166e6a" font-weight="650" text-anchor="middle" >比较预测类别</text>
+<text x="747.5" y="215" font-size="16" fill="#166e6a" font-weight="500" text-anchor="middle" >原图与匿名图</text>
+<path d="M847 196H891" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<text x="982" y="195" font-size="24" fill="#166e6a" font-weight="700" text-anchor="middle" >ECR ↑</text>
+<text x="982" y="220" font-size="17" fill="#546579" font-weight="500" text-anchor="middle" >前后同判的比例</text>
+<!-- CBAM · residual branch and shortcut -->
+<rect x="6" y="288" width="1068" height="123" rx="8" fill="#f4f9f8" stroke="#bddbd7" stroke-width="1.3" />
+<text x="28" y="332" font-size="22" fill="#166e6a" font-weight="700" text-anchor="start" >CBAM</text>
+<text x="28" y="359" font-size="16" fill="#166e6a" font-weight="500" text-anchor="start" >残差块内部</text>
+<path d="M162 305v87" fill="none" stroke="#bddbd7" stroke-width="1.4"/>
+<text x="206" y="352" font-size="17" fill="#26364a" font-weight="500" text-anchor="middle" >输入</text>
+<path d="M233 346H300" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="305" y="320" width="136" height="52" rx="7" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.6" />
+<text x="373" y="352" font-size="18" fill="#166e6a" font-weight="650" text-anchor="middle" >两层卷积</text>
+<path d="M448 346H494" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="499" y="317" width="156" height="58" rx="7" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.6" />
+<text x="577" y="342" font-size="18" fill="#166e6a" font-weight="650" text-anchor="middle" >通道注意力</text>
+<text x="577" y="365" font-size="16" fill="#166e6a" font-weight="500" text-anchor="middle" >共享 MLP</text>
+<path d="M662 346H701" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<rect x="706" y="317" width="156" height="58" rx="7" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.6" />
+<text x="784" y="342" font-size="18" fill="#166e6a" font-weight="650" text-anchor="middle" >空间注意力</text>
+<text x="784" y="365" font-size="16" fill="#166e6a" font-weight="500" text-anchor="middle" >7 × 7 卷积</text>
+<path d="M869 346H918" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<circle cx="264" cy="346" r="3.6" fill="#26364a" stroke="none" stroke-width="1.7"/>
+<path d="M264 346V393H935V363" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<circle cx="935" cy="346" r="14" fill="white" stroke="#26364a" stroke-width="2"/>
+<path d="M928 346h14 M935 339v14" fill="none" stroke="#26364a" stroke-width="2"/>
+<path d="M953 346H993" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
+<text x="1027" y="352" font-size="18" fill="#26364a" font-weight="650" text-anchor="middle" >ReLU</text>
+</g>
+</svg>

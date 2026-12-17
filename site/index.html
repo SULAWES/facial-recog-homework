@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>面向智能座舱的隐私保护人脸表情识别</title>
+<meta name="description" content="同济大学《人工智能与模式识别》第七组课程项目：在隐藏乘员身份的同时保留面部表情，提出 ANONTOKYO 表情保持人脸匿名化方法。">
+<meta property="og:title" content="面向智能座舱的隐私保护人脸表情识别">
+<meta property="og:description" content="ANONTOKYO: Expression-Preserving Face Anonymization Through Optimized Keypoint Offsets">
+<meta property="og:image" content="figures/overview.png">
+<link rel="stylesheet" href="static/css/style.css">
+<link rel="stylesheet" href="method.css">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="venue">同济大学《人工智能与模式识别》课程项目 · 第七组 · 2026 年秋</p>
+    <h1>面向智能座舱的隐私保护人脸表情识别</h1>
+    <p class="sub">ANONTOKYO: Expression-Preserving Face Anonymization Through Optimized Keypoint Offsets</p>
+    <p class="authors">
+      <span>梁骏<sup>1</sup></span><span>吕俊超<sup>1</sup></span><span>李陶然<sup>2</sup></span><span>任波维<sup>2</sup></span><span>谌志杰<sup>3</sup></span><span>阳华毅<sup>3</sup></span>
+    </p>
+    <p class="affil">同济大学汽车与能源学院</p>
+    <p class="affil"><span><sup>1</sup>身份识别</span><span><sup>2</sup>人脸匿名化</span><span><sup>3</sup>表情识别</span></p>
+    <div class="links">
+      <a href="https://github.com/SULAWES/facial-recog-homework"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>代码</a>
+      <a href="https://github.com/SULAWES/facial-recog-homework/blob/main/docs/proposals/project_proposal.pdf"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h7l3 3v11H3V1zm6.5 1v2.5H12L9.5 2zM5 7v1h6V7H5zm0 2.5v1h6v-1H5zm0 2.5v1h4v-1H5z"/></svg>项目计划书</a>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <a href="#abstract">摘要</a><a href="#method">方法</a><a href="#browse">逐图浏览</a><a href="#qualitative">定性对比</a><a href="#quantitative">定量结果</a><a href="#evaluators">表情评测器</a><a href="#journey">研究过程</a><a href="#team">分工</a>
+</nav>
+
+<main>
+  <section id="teaser-sec" style="padding-top:36px">
+    <div class="wrap">
+      <div class="teaser" id="teaser"></div>
+      <p class="caption"><b>图 1</b>　Pins 验证集上的 ANONTOKYO 样例。上排为原图，下排为匿名图。每组的表情预测保持一致，身份识别器均未命中原身份。</p>
+    </div>
+  </section>
+
+  <section id="abstract">
+    <div class="wrap">
+      <h2>摘要</h2>
+      <div class="abstract">
+        <p>车内摄像头拍到的人脸既能用来识别乘员的表情，也能用来认出这个人。我们从零训练身份识别器和表情识别器，训练完成后冻结模型参数，用同一套标准比较传统模糊、轮廓引导的扩散生成、条件生成对抗网络（cGAN）和关键点运动迁移四种匿名化方案。</p>
+        <p><span class="ours">ANONTOKYO</span> 让代理人脸重现原图的表情，用轻量适配器修正眼睑、嘴角等部位的动作，再将内脸贴回原场景。</p>
+        <p>身份识别器把本人排在第一位的比例，称为<b>原身份 Top-1 识别率</b>。这一比例越低，越难认出本人。对每一对原图和匿名图，表情识别器分别预测表情类别。两次预测相同的图像对占比称为<b>表情一致率（ECR）</b>，越高表示表情保留得越好。</p>
+        <p>在 Pins 验证集的 2,604 张图像上，匿名化后原身份 Top-1 识别率从 <b>86.87%</b> 降至 <b>3.23%</b>，ECR 达到 <b>62.40%</b>，人脸再检测率为 <b>99.92%</b>。相比表情约束 cGAN（α = 1），ANONTOKYO 的 ECR 高出 7.14 个百分点。五套表情评测器给出的平均 ECR 为 <b>64.04%</b>。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="method">
+    <div class="wrap">
+      <h2><span class="no">1</span>方法</h2>
+      <p>图 1 第一列中，原图和匿名图里的人都睁大眼睛、张开嘴。表情识别器将两张图都归为“惊讶”。换一张脸时，怎样保留这些动作，又让身份识别器难以认出原来的人？</p>
+      <figure class="architecture" id="fig-overview">
+        <a href="figures/overview.svg" target="_blank" rel="noopener" aria-label="在新标签页查看匿名化评测流程大图">
+          <img src="figures/overview.svg" width="1080" height="276" alt="M2 匿名化后，M1 不再命中原身份。M3 对原图和匿名图都预测为惊讶，概率分别为 56.82% 和 78.12%。">
+        </a>
+        <figcaption><b>图 2</b>　图 1 第一列的实测结果。M3 给“惊讶”的概率从 56.82% 变为 78.12%，但两次排名第一的类别相同，因此记为一次表情一致。</figcaption>
+      </figure>
+      <div class="mlist">
+        <div class="mitem" id="protocol">
+          <div><h4><i style="background:var(--ink)"></i>1.1　评测协议</h4><div class="en">Identity and expression evaluation</div></div>
+          <div class="prose">
+            <p><b>M1 如何认人？</b>ResNet-50 把人脸编码成一个 512 维单位向量。训练时，<b>ArcFace（加性角度间隔损失）</b>给特征向量与本人类别中心的夹角加上一个额外角度，提高正确分类的难度，促使同一人的特征方向更集中。评测时去掉这个间隔，在 105 个身份中心中找夹角最小的一个。若它仍是本人，就记为一次 Top-1 命中。</p>
+            <p><b>M3 如何判断表情？</b>ResNet-18 的每个残差块都加入了 <b>CBAM（卷积块注意力模块）</b>。它先判断哪些特征通道更有用，再判断图中哪些位置更重要。例如，识别“惊讶”时，能反映嘴部开合的特征和嘴部所在的位置都可能获得较高权重。</p>
+            <figure class="architecture" id="fig-principles">
+              <a href="figures/principles.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ArcFace 与 CBAM 原理大图">
+                <img src="figures/principles.svg" width="1080" height="349" alt="ArcFace 在训练时给正确类别的夹角 θ 增加间隔 m。CBAM 先为特征通道加权，再为空间位置加权。">
+              </a>
+              <figcaption>左图中，θ 是人脸特征与本人类别中心的夹角，<i>m</i> 是训练时增加的角度间隔。右图用四个通道和一张位置权重图示意两次加权。</figcaption>
+            </figure>
+            <dl class="terms">
+              <div>
+                <dt>ResNet · 残差网络</dt>
+                <dd>50 和 18 表示网络深度。残差块让一条捷径传递输入，另一条分支学习修正量，再将两路结果相加。</dd>
+              </div>
+              <div>
+                <dt>余弦相似度</dt>
+                <dd>两个特征向量夹角的余弦值。方向越接近，数值越大。M1 用它给候选身份排序。</dd>
+              </div>
+              <div>
+                <dt>MLP · 多层感知机</dt>
+                <dd>由全连接层和非线性函数组成的网络。图 3 中，通道注意力把平均池化和最大池化的结果送入同一组 MLP，计算各通道的权重。</dd>
+              </div>
+              <div>
+                <dt>ReLU · 线性整流函数</dt>
+                <dd>保留正值，把负值置零。图 3 中，两条分支相加后再经过 ReLU。</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <figure class="architecture" id="fig-evaluators">
+        <a href="figures/evaluators.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 M1 和 M3 评测网络大图">
+          <img src="figures/evaluators.svg" width="1080" height="420" alt="M1 将 512 维身份特征与 105 个类中心比较。M3 对原图和匿名图分别进行七分类。下方展开了 CBAM 残差块。">
+        </a>
+        <figcaption><b>图 3</b>　用同一张原图示意 M1 的五点对齐与 M3 的灰度输入。下方展开了 M3 的一个残差块。通道注意力先为不同特征分配权重，空间注意力再对各位置加权，最后与捷径分支相加。</figcaption>
+      </figure>
+      <div class="mlist">
+        <div class="mitem" id="controlnet">
+          <div><h4><i style="background:var(--cn)"></i>1.2　ControlNet</h4><div class="en">Per-organ conditioning</div></div>
+          <div class="prose">
+            <p><b>用轮廓引导生成。</b>我们用 MediaPipe 提取眉、眼、嘴的轮廓，分别画在三个通道中。这样，即使眉线紧挨眼睑，模型也能区分二者。<b>ControlNet</b> 是接入 Stable Diffusion 1.5 的网络分支，它将轮廓编码成空间特征，在去噪过程中引导五官的位置和形状。</p>
+            <p><b>控制重绘范围和强度。</b>内脸掩码决定重绘哪里，强度 <i>s</i> 决定从 DDIM 的哪一步开始去噪。强度越大，起点的噪声越多，生成结果越少受原图细节的约束。</p>
+            <dl class="terms">
+              <div>
+                <dt>MediaPipe · 人脸关键点检测</dt>
+                <dd>在人脸上定位 478 个关键点。例如，沿上下眼睑分别连接关键点，得到的轮廓就能表示眼睛张开的程度。</dd>
+              </div>
+              <div>
+                <dt>Stable Diffusion · 潜空间扩散模型</dt>
+                <dd>编码器把图像压缩成一组特征。模型在这些特征构成的潜空间中逐步去噪，再把结果解码为图像。图 4 中的 SD 1.5 即 Stable Diffusion 1.5。</dd>
+              </div>
+              <div>
+                <dt>DDIM · 去噪扩散隐式模型</dt>
+                <dd>这里用作采样器。每一步，去噪网络先估计当前特征中的噪声，DDIM 再据此算出下一步噪声更少的特征。</dd>
+              </div>
+              <div>
+                <dt>内脸掩码与边缘融合</dt>
+                <dd>掩码标出要替换的面部区域。生成图从 512 × 512 缩回 256 × 256 后，沿掩码边缘逐渐过渡到原图，减轻接缝。</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <figure class="architecture" id="fig-controlnet">
+        <a href="figures/controlnet.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ControlNet 扩散生成流程大图">
+          <img src="figures/controlnet.svg" width="1080" height="458" loading="lazy" alt="眉、眼、嘴三通道轮廓引导内脸去噪，解码后与原图融合。强度 0.8 执行 16 步，强度 1.0 执行 20 步。">
+        </a>
+        <figcaption><b>图 4</b>　样本 5 的 ControlNet 结果（<i>s</i> = 0.8）。下方每格表示一步去噪。<i>s</i> = 0.8 时跳过前 4 步，从噪声较少的状态开始，<i>s</i> = 1.0 时执行完整的 20 步。</figcaption>
+      </figure>
+      <div class="mlist">
+        <div class="mitem" id="cgan">
+          <div><h4><i style="background:var(--gan)"></i>1.3　表情约束 cGAN</h4><div class="en">Spherical interpolation of identity features</div></div>
+          <div class="prose">
+            <p><b>cGAN 如何控制身份？</b>条件生成对抗网络由生成器和判别器共同训练。生成器按给定的身份和表情画出人脸，判别器学习分辨真实与生成的图像区域。生成器从判别结果中学习改进局部纹理。</p>
+            <p><b>SLERP（球面线性插值）</b>用于调节身份。独立编码器提取原图和代理人脸的单位身份向量 <i>z</i><sub>s</sub>、<i>z</i><sub>p</sub>。设两者夹角为 <i>θ</i>，沿球面圆弧插值得到生成器的身份条件：</p>
+            <div class="equation">
+              <math display="block" aria-label="身份向量沿原身份与代理身份之间的球面圆弧按 α 插值">
+                <msub><mi>z</mi><mi>α</mi></msub><mo>=</mo>
+                <mfrac><mrow><mi>sin</mi><mo>(</mo><mo>(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo>)</mo><mi>θ</mi><mo>)</mo></mrow><mrow><mi>sin</mi><mi>θ</mi></mrow></mfrac>
+                <msub><mi>z</mi><mi>s</mi></msub><mo>+</mo>
+                <mfrac><mrow><mi>sin</mi><mo>(</mo><mi>α</mi><mi>θ</mi><mo>)</mo></mrow><mrow><mi>sin</mi><mi>θ</mi></mrow></mfrac>
+                <msub><mi>z</mi><mi>p</mi></msub>
+              </math>
+              <span>(1)</span>
+            </div>
+            <p>当 <i>α</i> 从 0 增至 1，身份条件沿圆弧从原身份移向代理身份。<b>AdaIN（自适应实例归一化）</b>先对每张图的每个特征通道做标准化，再按身份和表情条件分别计算缩放与偏移，让两种条件共同影响生成结果。</p>
+            <dl class="terms">
+              <div>
+                <dt>U-Net 与跳跃连接</dt>
+                <dd>编码器逐级缩小特征图，解码器逐级恢复分辨率。同一尺度之间的横向连线把细节直接送到解码器，帮助保留眼睑和嘴角的位置。</dd>
+              </div>
+              <div>
+                <dt>PatchGAN · 局部判别器</dt>
+                <dd>对一块块图像区域分别给出真假分数，训练时可对局部纹理施加约束。</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+        <div class="mitem" id="au">
+          <div><h4><i style="background:var(--gan)"></i>AU · 面部动作单元</h4><div class="en">Action Units</div></div>
+          <div class="prose">
+            <p><b>同样是“开心”，笑容有多明显？</b>如果原图中嘴角明显上扬，匿名图中只剩一丝微笑，表情识别器仍可能把两张图都判为“开心”。这对图像在 ECR 中算一次一致。面部动作单元（AU）把表情拆成抬眉、嘴角上扬等局部动作，用每个动作的强度描述这种差异。</p>
+            <p><b>生成时提供动作条件。</b>我们用冻结的 LibreFace 模型从原图估计 12 个 AU 的强度。cGAN 把这 12 个数与七类表情概率、匿名强度 <i>α</i> 一起送入图 5 的表情分支。</p>
+            <p><b>训练时衡量动作误差。</b>同一个模型再估计生成图的 12 个 AU 强度。逐项计算与原图的绝对差，再取平均，得到 AU 损失。嘴角上扬的幅度相差越大，这一项对损失的贡献就越大。</p>
+          </div>
+        </div>
+      </div>
+      <figure class="architecture" id="fig-cgan">
+        <a href="figures/cgan.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 cGAN 生成器大图">
+          <img src="figures/cgan.svg" width="1080" height="582" loading="lazy" alt="U-Net 的四条同尺度跳接传递空间特征。身份和表情两个条件分支通过 AdaIN 调制瓶颈层和五级解码器。">
+        </a>
+        <figcaption><b>图 5</b>　同一样本的表情约束 cGAN 结果（<i>α</i> = 1）。横向连线将各尺度的细节传给解码器。橙色标记表示身份和表情条件调节特征的位置。</figcaption>
+      </figure>
+      <div class="mlist">
+        <div class="mitem" id="anontokyo">
+          <div><h4><i style="background:var(--ours)"></i>1.4　ANONTOKYO</h4><div class="en">Optimized keypoint offsets</div></div>
+          <div class="prose">
+            <p><b>迁移动作。</b>我们把提供新外观的人脸称为<b>代理人脸</b>。<b>LivePortrait</b> 是一个人像驱动模型，它提取原图的头部姿态和表情动作，让代理人脸重现这些动作。由于两张脸的眼形、唇形不同，即使输入同一组运动参数，初稿中的眼睛也可能睁得不够大。</p>
+            <p><b>根据初稿修正。</b>适配器比较原图与初稿的眼睑开合、虹膜位置、嘴角高度等局部特征。动作差异、测量可靠度和两个教师模型的预测分歧等信息组成 328 维输入。适配器据此预测一组有幅度限制的偏移量 <i>ΔE</i>。</p>
+            <div class="equation">
+              <math display="block" aria-label="修正后的表情参数等于初稿表情参数加预测偏移">
+                <msub><mi>E</mi><mtext>refined</mtext></msub><mo>=</mo><msub><mi>E</mi><mn>0</mn></msub>
+                <mo>+</mo><mi>Δ</mi><mi>E</mi>
+              </math>
+              <span>(2)</span>
+            </div>
+            <p>初稿的表情参数 <i>E</i><sub>0</sub> 对应 21 个三维<b>隐式关键点</b>。这些点由 LivePortrait 学习得到，不要求每个点都对应固定的解剖位置。适配器只修正 63 个分量中的 45 个，其余 18 个沿用代理人脸的值。训练时固定 LivePortrait，在 CelebA-HQ 上训练适配器。</p>
+            <p><b>选择代理。</b>每张原图驱动 16 张代理人脸。把修正后的内脸贴回原场景后，独立模型综合比较身份相似度、动作误差和融合缺陷，选出总代价最低的一张。</p>
+            <dl class="terms">
+              <div>
+                <dt>适配器与残差</dt>
+                <dd>适配器是附加在冻结模型上的小网络。这里它学习的是初稿还需要多少修正，即式（2）中的残差 ΔE。</dd>
+              </div>
+              <div>
+                <dt>M3+ 与教师分歧</dt>
+                <dd>M3+ 预测标注者对各类表情的投票比例。它与另一个表情模型共同指导适配器训练。两者对原图的判断差异越大，训练时局部动作的权重越高。</dd>
+              </div>
+              <div>
+                <dt>Linear、LayerNorm 与 SiLU</dt>
+                <dd>Linear 对输入特征做加权组合并加上偏置。LayerNorm 在单个样本内对特征做标准化。SiLU 是平滑的非线性激活函数，使网络能学习更复杂的修正关系。</dd>
+              </div>
+              <div>
+                <dt>tanh · 双曲正切函数</dt>
+                <dd>把输出压到 −1 与 1 之间，再乘以每个分量的幅度上限，防止一次修正过大。</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <figure class="architecture" id="fig-transfer">
+        <a href="figures/transfer.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ANONTOKYO 动作迁移和代理选择大图">
+          <img src="figures/transfer.svg" width="1080" height="404" loading="lazy" alt="D+ 实验样本 027 的原图、16 位候选代理和最终合成图。第三行第一列是选中的代理。">
+        </a>
+        <figcaption><b>图 6</b>　D+ 实验样本 027 的代理选择。网格展示 16 位候选代理的原照，橙框标出选中的代理，最右侧是动作迁移后的合成图。</figcaption>
+      </figure>
+      <figure class="architecture" id="fig-adapter">
+        <a href="figures/adapter.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ANONTOKYO 偏移适配器大图">
+          <img src="figures/adapter.svg" width="1080" height="431" loading="lazy" alt="眼睑开合示意图。245 维基础条件、三组 26 维局部特征和 5 维教师统计组成适配器输入。预测偏移限幅后加到初稿表情参数上。">
+        </a>
+        <figcaption><b>图 7</b>　以眼睑开合为例，初稿的眼睛比原图睁得小。适配器根据动作误差预测 45 个修正量，经 tanh 限幅后填回对应位置，其余位置补零，再与 <i>E</i><sub>0</sub> 相加。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="browse">
+    <div class="wrap">
+      <h2><span class="no">2</span>逐图浏览</h2>
+      <p>选择样本和方法，拖动分界线对比原图与匿名图，查看 M1 的身份判定和 M3 的七类表情概率。</p>
+      <div class="thumbs" id="thumbs" role="group" aria-label="样本"></div>
+      <div class="viewer-wrap">
+        <div>
+          <div id="viewer" class="split"></div>
+          <div class="ctrl"><span class="lab">方法</span><div class="tabs" id="mtabs" role="group" aria-label="方法"></div></div>
+          <div class="ctrl" id="srow"><span class="lab">强度</span><div class="tabs" id="stabs" role="group" aria-label="身份插值强度"></div></div>
+          <div class="ctrl"><span class="lab">视图</span><div class="tabs" id="vtabs" role="group" aria-label="视图"><button type="button" data-view="split">分屏</button><button type="button" data-view="side">并排</button></div></div>
+        </div>
+        <div class="readout" id="readout" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="qualitative">
+    <div class="wrap">
+      <h2><span class="no">3</span>定性对比</h2>
+      <div class="qual" id="qual"></div>
+      <button class="more" id="more" type="button" aria-expanded="false"></button>
+      <p class="caption"><b>图 8</b>　同一原图在各方法下的匿名结果，每行一个样本。传统方法以最强档展示；ControlNet 为 s = 1.0，cGAN 为 α = 1。</p>
+    </div>
+  </section>
+
+  <section id="quantitative">
+    <div class="wrap">
+      <h2><span class="no">4</span>定量结果</h2>
+      <div class="tbl">
+        <table>
+          <caption><b>表 1</b>　Pins 验证集（2,604 张）上的身份识别率与表情一致率。ControlNet <i>s</i> = 1.0 采用 384 张分层样本加权估计。</caption>
+          <thead><tr><th>方法</th><th>设置</th><th>原身份 Top-1 ↓</th><th>ECR ↑</th><th>五模型平均 ECR ↑</th></tr></thead>
+          <tbody>
+            <tr><td>原图</td><td>—</td><td>86.87%</td><td>100%</td><td>100%</td></tr>
+            <tr><td><span class="key" style="background:var(--cn)"></span>ControlNet（分器官 512）</td><td>s = 0.8</td><td>33.95%</td><td>64.44%</td><td>66.51%</td></tr>
+            <tr><td><span class="key" style="background:var(--cn)"></span>ControlNet（分器官 512）</td><td>s = 1.0</td><td>9.52%</td><td>43.15%</td><td>49.01%</td></tr>
+            <tr><td><span class="key" style="background:var(--gan)"></span>表情约束 cGAN</td><td>α = 0.5</td><td>22.27%</td><td>60.18%</td><td>56.29%</td></tr>
+            <tr><td><span class="key" style="background:var(--gan)"></span>表情约束 cGAN</td><td>α = 1</td><td>3.88%</td><td>55.26%</td><td>47.73%</td></tr>
+            <tr class="ours-row"><td><span class="key" style="background:var(--ours)"></span>ANONTOKYO</td><td>—</td><td>3.23%</td><td>62.40%</td><td>64.04%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted">在 Pins 测试集上，高斯模糊（σ = 31）的 Top-1 和 ECR 分别为 6.42% 和 12.11%，马赛克（b = 32）分别为 12.46% 和 14.89%。</p>
+
+      <div class="charts2" style="margin-top:26px">
+        <div class="chart">
+          <div class="legend" aria-hidden="true">
+            <span><svg viewBox="0 0 20 12"><path d="M10 1 L15.5 11 L4.5 11 Z" fill="var(--cn)"/></svg>ControlNet</span>
+            <span><svg viewBox="0 0 20 12"><line x1="0" y1="6" x2="20" y2="6" stroke="var(--gan)" stroke-width="2"/><circle cx="10" cy="6" r="4" fill="var(--gan)" stroke="#fff" stroke-width="1.5"/></svg>表情约束 cGAN</span>
+            <span><svg viewBox="0 0 20 12"><path d="M10 0 L16 6 L10 12 L4 6 Z" fill="var(--ours)"/></svg>ANONTOKYO</span>
+            <span><svg viewBox="0 0 20 12"><circle cx="10" cy="6" r="4" fill="#fff" stroke="var(--ink-3)" stroke-width="1.6"/></svg>原图</span>
+          </div>
+          <svg id="chart-trade" role="img" aria-label="隐私与表情权衡散点图，数据见表 1"></svg>
+          <p class="caption"><b>图 9</b>　隐私与表情的权衡，越靠左上越好。ControlNet 两点对应 s = 0.8、1.0，cGAN 三点对应 α = 0、0.5、1。</p>
+        </div>
+        <div class="chart">
+          <div class="legend" aria-hidden="true">
+            <span><svg viewBox="0 0 20 12"><rect x="3" y="2" width="14" height="8" fill="var(--cn)"/></svg>ControlNet s = 1.0</span>
+            <span><svg viewBox="0 0 20 12"><rect x="3" y="2" width="14" height="8" fill="var(--gan)"/></svg>cGAN α = 1</span>
+            <span><svg viewBox="0 0 20 12"><rect x="3" y="2" width="14" height="8" fill="var(--ours)"/></svg>ANONTOKYO</span>
+          </div>
+          <svg id="chart-class" role="img" aria-label="按原图表情类别分组的表情一致率条形图"></svg>
+          <p class="caption"><b>图 10</b>　按原图表情类别分组的 ECR，n 为该类图片数。三种方法均取最强档。ANONTOKYO 在中性（62.7%）、悲伤（60.2%）与厌恶（24.4%）上领先；开心一类 cGAN 最高，愤怒一类 ControlNet 最高。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="evaluators">
+    <div class="wrap">
+      <h2><span class="no">5</span>表情评测器</h2>
+      <h3 style="margin-top:0">5.1 更换评测器会改变方法排名吗？</h3>
+      <div class="prose">
+        <p>我们固定每张图的人脸框，分别用 M3、预训练 R34 和三个公开模型计算 ECR。每个模型都比较自己对原图和匿名图的预测。</p>
+      </div>
+      <div class="tbl">
+        <table>
+          <caption><b>表 2</b>　五套表情评测器在 FER-2013 测试集（7,178 张）上的分类准确率。</caption>
+          <thead><tr><th>评测器</th><th style="text-align:left">结构</th><th style="text-align:left">训练数据</th><th>FER-2013 准确率</th></tr></thead>
+          <tbody>
+            <tr><td>M3</td><td style="text-align:left">ResNet-18 + CBAM，从零训练</td><td style="text-align:left">FER-2013</td><td>64.91%</td></tr>
+            <tr><td>预训练 R34</td><td style="text-align:left">ImageNet ResNet-34 微调</td><td style="text-align:left">FER-2013</td><td>70.13%</td></tr>
+            <tr><td>EmotiEffLib</td><td style="text-align:left">EfficientNet-B2</td><td style="text-align:left">AffectNet</td><td>57.12%</td></tr>
+            <tr><td>POSTER++</td><td style="text-align:left">IR50 图像分支 + MobileFaceNet 关键点分支</td><td style="text-align:left">AffectNet</td><td>57.62%</td></tr>
+            <tr><td>Py-Feat</td><td style="text-align:left">ConvNeXt-V2 Tiny 多任务（表情、20 个 AU、效价唤醒）</td><td style="text-align:left">AffectNet、RAF-DB、FER+ 等</td><td>62.69%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tbl">
+        <table>
+          <caption><b>表 3</b>　三种方法在强匿名设置下的 ECR。</caption>
+          <thead><tr><th>方法</th><th>M3</th><th>R34</th><th>EmotiEffLib</th><th>POSTER++</th><th>Py-Feat</th><th>平均</th></tr></thead>
+          <tbody>
+            <tr><td><span class="key" style="background:var(--cn)"></span>ControlNet s = 1.0</td><td>43.15%</td><td>41.54%</td><td>50.03%</td><td>47.86%</td><td>62.44%</td><td>49.01%</td></tr>
+            <tr><td><span class="key" style="background:var(--gan)"></span>表情约束 cGAN α = 1</td><td>55.26%</td><td>41.05%</td><td>43.66%</td><td>37.56%</td><td>61.10%</td><td>47.73%</td></tr>
+            <tr class="ours-row"><td><span class="key" style="background:var(--ours)"></span>ANONTOKYO</td><td>62.40%</td><td>51.50%</td><td>65.05%</td><td>66.78%</td><td>74.46%</td><td>64.04%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose" style="margin-top:16px">
+        <p><b>五套评测器都将 ANONTOKYO 排在第一位。</b>第二名随评测器改变。M3 给表情约束 cGAN 的 ECR 为 55.26%，高于 ControlNet 的 43.15%。其余四套评测器都将 ControlNet 排在 cGAN 之前。</p>
+        <p>评测器对原图的判断已有差异。R34 将 24.4% 的 Pins 原图判为悲伤，Py-Feat 将约 87% 判为开心或中性。三个外部模型之间的预测一致率为 75.5%–80.8%，M3 与这三个模型的一致率为 64.9%–66.4%。</p>
+      </div>
+
+      <h3>5.2 M3+ 如何预测标注者的分歧？</h3>
+      <div class="prose">
+        <p>FER-2013 为每张图提供一个表情标签，FER+ 还记录了约 10 位标注者各自的选择。M3+ 预测七种表情、蔑视和“无法判断”这九类的得票比例。投票越分散，标注者的分歧越大。</p>
+        <p><b>训练与测试。</b>我们将 FER+ 投票与 FER-2013 图片配对，剔除至少两人判为“非人脸”的图片，并排除跨集合的重复图片。用九类得票比例作为软标签，以软交叉熵微调 ImageNet 预训练的 ResNet-34。训练 40 轮后，选取验证集软交叉熵最低的第 15 轮权重。测试时对原图与水平翻转图的预测取平均。</p>
+      </div>
+      <div class="tbl">
+        <table>
+          <caption><b>表 4</b>　M3+ 在 FER+ 测试集 6,584 张上的投票分布预测。基线为训练集投票分布的均值。</caption>
+          <thead><tr><th>指标</th><th>训练均值基线</th><th>M3+</th><th>相对下降</th></tr></thead>
+          <tbody>
+            <tr><td>软交叉熵</td><td>1.7994</td><td>0.9277</td><td>48.44%</td></tr>
+            <tr><td>JS 散度</td><td>0.3175</td><td>0.0851</td><td>73.21%</td></tr>
+            <tr><td>均方误差</td><td>0.0514</td><td>0.0107</td><td>79.24%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose" style="margin-top:16px">
+        <p>我们用熵衡量投票的分散程度。预测熵与实际投票熵的相关系数为 <b>0.696</b>，九个类别的均方误差都低于基线。取前七类做分类时，M3+ 的准确率为 59.08%，低于同批图片上的 M3 和 R34。</p>
+        <p><b>在 ANONTOKYO 中的作用。</b>M3+ 与另一个表情模型独立判断原图。在固定首位代理的对照中，开启关键点偏移后，两位教师同判组的 ECR 提高了 15.63 个百分点，异判组提高了 3.91 个百分点。最终版本固定表情语义损失的权重。教师分歧越大，AU 和局部几何误差的权重就越高。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="journey">
+    <div class="wrap">
+      <h2><span class="no">6</span>研究过程</h2>
+      <div class="tbl">
+        <table class="journey">
+          <thead><tr><th>时间</th><th>方案</th><th>主要结果</th><th>结论</th></tr></thead>
+          <tbody>
+            <tr><td>12 月上旬</td><td>评测底座</td><td>三数据集固定划分与几何缓存。从零训练的 M1 在测试集 Top-1 为 88.94%，优于 ImageNet 微调的 63.21%，与从零训练的 M3 一同冻结为评测器。</td><td class="st k">采用</td></tr>
+            <tr><td>12 月上旬</td><td>高斯模糊、马赛克</td><td>测试集上生成 8 档共 20,680 张。最强档身份几乎不可识别，但表情也随之丢失。</td><td class="st">基线</td></tr>
+            <tr><td>12-03 ～ 12-11</td><td>ControlNet（256）</td><td>测试集 s = 1 时 Top-1 9.13%、ECR 39.34%；高强度下容易把眼部轮廓画成墨镜等遮挡物。</td><td class="st">改进</td></tr>
+            <tr><td>至 12-10</td><td>条件 GAN v1 ～ v8</td><td>修复 ADA 统计，加入 AU 监督与随 α 衰减的轮廓约束。v6 在测试集 α = 1 时 Top-1 5.45%、ECR 48.12%。</td><td class="st">改进</td></tr>
+            <tr><td>12-12</td><td>ControlNet（分器官 512）</td><td>眉、眼、嘴分通道条件，内部分辨率 512。与 256 版相比，s = 0.8 时 ECR 从 56.37% 升至 64.44%，原身份 Top-1 识别率也从 20.35% 升至 33.95%。</td><td class="st k">扩散路线采用</td></tr>
+            <tr><td>12-12</td><td>GeoAnon（StyleGAN2 + 三维重演）</td><td>AU 误差高于 cGAN 与 ControlNet。</td><td class="st">放弃</td></tr>
+            <tr><td>12-12</td><td>单帧代理表情迁移</td><td>384 张分层子集上 ECR 达到 56.25%，首次明显超过 cGAN，成为迁移路线的起点。</td><td class="st k">转入主线</td></tr>
+            <tr><td>12-13</td><td>SimSwap 局部换脸</td><td>ECR 68.98%，但 Top-1 高达 27.09%，隐私不达标。</td><td class="st">放弃</td></tr>
+            <tr><td>12-13 ～ 12-14</td><td>表情约束 cGAN</td><td>八组 40 轮对照。expression_balance 在 α = 1 时 ECR 55.26%（v6 为 48.20%），Top-1 由 5.26% 降至 3.88%。</td><td class="st k">GAN 路线采用</td></tr>
+            <tr><td>12-15</td><td>直接回贴、GeoAnon 引导</td><td>直接回贴保留了原场景，但身份泄露增加；GeoAnon 引导的 ECR 只有 53.52%。</td><td class="st">放弃</td></tr>
+            <tr><td>12-15</td><td>关键点偏移 + 独立选代理</td><td>45 维关键点偏移使 ECR 提高 2.69 个百分点；加入 16 选 1 的代理选择后，验证集 Top-1 3.15%、ECR 61.79%。</td><td class="st k">保留</td></tr>
+            <tr><td>12-15</td><td>HyperSwap 同代理换脸</td><td>随机 32 张中，Top-1 命中从 1 张增至 6 张。</td><td class="st">放弃</td></tr>
+            <tr class="ours-row"><td>12-16</td><td>ANONTOKYO</td><td>偏移适配器加入眼眉、虹膜与鼻唇局部反馈和教师分歧加权。验证集 Top-1 3.23%、ECR 62.40%。</td><td class="st">最终方法</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="team">
+    <div class="wrap">
+      <h2><span class="no">7</span>分工</h2>
+      <div class="team">
+        <div>
+          <h4>M1 身份识别</h4>
+          <p><b>梁骏</b>Pins 防泄漏聚类划分、五点对齐管线，从零训练身份识别模型。</p>
+          <p><b>吕俊超</b>预训练微调对照、阈值标定，匿名化前后的隐私指标评测。</p>
+        </div>
+        <div>
+          <h4>M2 人脸匿名化</h4>
+          <p><b>李陶然</b>ControlNet 微调、多强度匿名图生成，画质与耗时分析。</p>
+          <p><b>任波维</b>几何轮廓与掩码缓存、传统基线，从零训练的条件 GAN。</p>
+        </div>
+        <div>
+          <h4>M3 表情识别</h4>
+          <p><b>谌志杰</b>FER-2013 数据与灰度管线，从零训练注意力表情模型。</p>
+          <p><b>阳华毅</b>预训练表情识别对照、表情一致性评测，演示与报告统稿。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">同济大学《人工智能与模式识别》课程项目 · 第七组　|　样例图像来自 Pins Face Recognition 数据集</div>
+</footer>
+
+<div class="tip" id="tip" role="tooltip"></div>
+<script src="static/showcase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
