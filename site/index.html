@@ -31,14 +31,14 @@
 </header>
 
 <nav class="toc" aria-label="目录">
-  <a href="#abstract">摘要</a><a href="#method">方法</a><a href="#browse">逐图浏览</a><a href="#qualitative">定性对比</a><a href="#quantitative">定量结果</a><a href="#evaluators">表情评测器</a><a href="#journey">研究过程</a><a href="#team">分工</a>
+  <a href="#abstract">摘要</a><a href="#method">方法</a><a href="#browse">逐图浏览</a><a href="#qualitative">定性对比</a><a href="#quantitative">定量结果</a><a href="#evaluators">表情评测器</a><a href="#journey">研究过程</a><a href="#team">分工</a><a href="#sources">数据集与文献</a>
 </nav>
 
 <main>
   <section id="teaser-sec" style="padding-top:36px">
     <div class="wrap">
       <div class="teaser" id="teaser"></div>
-      <p class="caption"><b>图 1</b>　Pins 验证集上的 ANONTOKYO 样例。上排为原图，下排为匿名图。每组的表情预测保持一致，身份识别器均未命中原身份。</p>
+      <p class="caption"><b>图 1</b>　Pins<a class="cite" id="cite-D1" title="Pins Face Recognition" href="#ref-D1" aria-label="查看Pins来源">[D1]</a> 验证集上的 ANONTOKYO 样例。上排为原图，下排为匿名图。每组的表情预测保持一致，身份识别器均未命中原身份。</p>
     </div>
   </section>
 
@@ -68,8 +68,8 @@
         <div class="mitem" id="protocol">
           <div><h4><i style="background:var(--ink)"></i>1.1　评测协议</h4><div class="en">Identity and expression evaluation</div></div>
           <div class="prose">
-            <p><b>M1 如何认人？</b>ResNet-50 把人脸编码成一个 512 维单位向量。训练时，<b>ArcFace（加性角度间隔损失）</b>给特征向量与本人类别中心的夹角加上一个额外角度，提高正确分类的难度，促使同一人的特征方向更集中。评测时去掉这个间隔，在 105 个身份中心中找夹角最小的一个。若它仍是本人，就记为一次 Top-1 命中。</p>
-            <p><b>M3 如何判断表情？</b>ResNet-18 的每个残差块都加入了 <b>CBAM（卷积块注意力模块）</b>。它先判断哪些特征通道更有用，再判断图中哪些位置更重要。例如，识别“惊讶”时，能反映嘴部开合的特征和嘴部所在的位置都可能获得较高权重。</p>
+            <p><b>M1 如何认人？</b>ResNet-50<a class="cite" id="cite-1" title="Deep Residual Learning for Image Recognition · He et al. · CVPR 2016" href="#ref-1" aria-label="查看ResNet来源">[1]</a> 把人脸编码成一个 512 维单位向量。训练时，<b>ArcFace（加性角度间隔损失）</b><a class="cite" id="cite-2" title="ArcFace: Additive Angular Margin Loss for Deep Face Recognition · Deng et al. · CVPR 2019" href="#ref-2" aria-label="查看ArcFace来源">[2]</a>给特征向量与本人类别中心的夹角加上一个额外角度，提高正确分类的难度，促使同一人的特征方向更集中。评测时去掉这个间隔，在 105 个身份中心中找夹角最小的一个。若它仍是本人，就记为一次 Top-1 命中。</p>
+            <p><b>M3 如何判断表情？</b>我们在 FER-2013<a class="cite" id="cite-D2" title="FER-2013" href="#ref-D2" aria-label="查看FER-2013来源">[D2]</a> 上训练七类表情识别器。ResNet-18 的每个残差块都加入了 <b>CBAM（卷积块注意力模块）</b><a class="cite" id="cite-3" title="CBAM: Convolutional Block Attention Module · Woo et al. · ECCV 2018" href="#ref-3" aria-label="查看CBAM来源">[3]</a>。它先判断哪些特征通道更有用，再判断图中哪些位置更重要。例如，识别“惊讶”时，能反映嘴部开合的特征和嘴部所在的位置都可能获得较高权重。</p>
             <figure class="architecture" id="fig-principles">
               <a href="figures/principles.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ArcFace 与 CBAM 原理大图">
                 <img src="figures/principles.svg" width="1080" height="349" alt="ArcFace 在训练时给正确类别的夹角 θ 增加间隔 m。CBAM 先为特征通道加权，再为空间位置加权。">
@@ -107,8 +107,8 @@
         <div class="mitem" id="controlnet">
           <div><h4><i style="background:var(--cn)"></i>1.2　ControlNet</h4><div class="en">Per-organ conditioning</div></div>
           <div class="prose">
-            <p><b>用轮廓引导生成。</b>我们用 MediaPipe 提取眉、眼、嘴的轮廓，分别画在三个通道中。这样，即使眉线紧挨眼睑，模型也能区分二者。<b>ControlNet</b> 是接入 Stable Diffusion 1.5 的网络分支，它将轮廓编码成空间特征，在去噪过程中引导五官的位置和形状。</p>
-            <p><b>控制重绘范围和强度。</b>内脸掩码决定重绘哪里，强度 <i>s</i> 决定从 DDIM 的哪一步开始去噪。强度越大，起点的噪声越多，生成结果越少受原图细节的约束。</p>
+            <p><b>用轮廓引导生成。</b>我们用 MediaPipe<a class="cite" id="cite-4" title="MediaPipe Face Landmarker · Google AI Edge · 人脸关键点检测文档" href="#ref-4" aria-label="查看MediaPipe来源">[4]</a> 提取眉、眼、嘴的轮廓，分别画在三个通道中。这样，即使眉线紧挨眼睑，模型也能区分二者。<b>ControlNet</b><a class="cite" id="cite-5" title="Adding Conditional Control to Text-to-Image Diffusion Models · Zhang et al. · ICCV 2023" href="#ref-5" aria-label="查看ControlNet来源">[5]</a> 是接入 Stable Diffusion 1.5<a class="cite" id="cite-6" title="High-Resolution Image Synthesis with Latent Diffusion Models · Rombach et al. · CVPR 2022 · SD 1.5 模型卡" href="#ref-6" aria-label="查看Stable Diffusion来源">[6]</a> 的网络分支，它将轮廓编码成空间特征，在去噪过程中引导五官的位置和形状。</p>
+            <p><b>控制重绘范围和强度。</b>内脸掩码决定重绘哪里，强度 <i>s</i> 决定从 DDIM<a class="cite" id="cite-7" title="Denoising Diffusion Implicit Models · Song et al. · ICLR 2021" href="#ref-7" aria-label="查看DDIM来源">[7]</a> 的哪一步开始去噪。强度越大，起点的噪声越多，生成结果越少受原图细节的约束。</p>
             <dl class="terms">
               <div>
                 <dt>MediaPipe · 人脸关键点检测</dt>
@@ -140,8 +140,8 @@
         <div class="mitem" id="cgan">
           <div><h4><i style="background:var(--gan)"></i>1.3　表情约束 cGAN</h4><div class="en">Spherical interpolation of identity features</div></div>
           <div class="prose">
-            <p><b>cGAN 如何控制身份？</b>条件生成对抗网络由生成器和判别器共同训练。生成器按给定的身份和表情画出人脸，判别器学习分辨真实与生成的图像区域。生成器从判别结果中学习改进局部纹理。</p>
-            <p><b>SLERP（球面线性插值）</b>用于调节身份。独立编码器提取原图和代理人脸的单位身份向量 <i>z</i><sub>s</sub>、<i>z</i><sub>p</sub>。设两者夹角为 <i>θ</i>，沿球面圆弧插值得到生成器的身份条件：</p>
+            <p><b>cGAN 如何控制身份？</b>条件生成对抗网络<a class="cite" id="cite-8" title="Conditional Generative Adversarial Nets · Mirza &amp; Osindero · arXiv 2014" href="#ref-8" aria-label="查看cGAN来源">[8]</a>由生成器和判别器共同训练。生成器按给定的身份和表情画出人脸，判别器学习分辨真实与生成的图像区域。生成器从判别结果中学习改进局部纹理。</p>
+            <p><b>SLERP（球面线性插值）</b><a class="cite" id="cite-9" title="Animating Rotation with Quaternion Curves · Shoemake · SIGGRAPH 1985" href="#ref-9" aria-label="查看SLERP来源">[9]</a>用于调节身份。独立编码器提取原图和代理人脸的单位身份向量 <i>z</i><sub>s</sub>、<i>z</i><sub>p</sub>。设两者夹角为 <i>θ</i>，沿球面圆弧插值得到生成器的身份条件：</p>
             <div class="equation">
               <math display="block" aria-label="身份向量沿原身份与代理身份之间的球面圆弧按 α 插值">
                 <msub><mi>z</mi><mi>α</mi></msub><mo>=</mo>
@@ -152,14 +152,14 @@
               </math>
               <span>(1)</span>
             </div>
-            <p>当 <i>α</i> 从 0 增至 1，身份条件沿圆弧从原身份移向代理身份。<b>AdaIN（自适应实例归一化）</b>先对每张图的每个特征通道做标准化，再按身份和表情条件分别计算缩放与偏移，让两种条件共同影响生成结果。</p>
+            <p>当 <i>α</i> 从 0 增至 1，身份条件沿圆弧从原身份移向代理身份。<b>AdaIN（自适应实例归一化）</b><a class="cite" id="cite-10" title="Arbitrary Style Transfer in Real-time with Adaptive Instance Normalization · Huang &amp; Belongie · ICCV 2017" href="#ref-10" aria-label="查看AdaIN来源">[10]</a>先对每张图的每个特征通道做标准化，再按身份和表情条件分别计算缩放与偏移，让两种条件共同影响生成结果。</p>
             <dl class="terms">
               <div>
-                <dt>U-Net 与跳跃连接</dt>
+                <dt>U-Net 与跳跃连接<a class="cite" id="cite-11" title="U-Net: Convolutional Networks for Biomedical Image Segmentation · Ronneberger et al. · MICCAI 2015" href="#ref-11" aria-label="查看U-Net来源">[11]</a></dt>
                 <dd>编码器逐级缩小特征图，解码器逐级恢复分辨率。同一尺度之间的横向连线把细节直接送到解码器，帮助保留眼睑和嘴角的位置。</dd>
               </div>
               <div>
-                <dt>PatchGAN · 局部判别器</dt>
+                <dt>PatchGAN · 局部判别器<a class="cite" id="cite-12" title="Image-to-Image Translation with Conditional Adversarial Networks · Isola et al. · CVPR 2017" href="#ref-12" aria-label="查看PatchGAN来源">[12]</a></dt>
                 <dd>对一块块图像区域分别给出真假分数，训练时可对局部纹理施加约束。</dd>
               </div>
             </dl>
@@ -168,8 +168,8 @@
         <div class="mitem" id="au">
           <div><h4><i style="background:var(--gan)"></i>AU · 面部动作单元</h4><div class="en">Action Units</div></div>
           <div class="prose">
-            <p><b>同样是“开心”，笑容有多明显？</b>如果原图中嘴角明显上扬，匿名图中只剩一丝微笑，表情识别器仍可能把两张图都判为“开心”。这对图像在 ECR 中算一次一致。面部动作单元（AU）把表情拆成抬眉、嘴角上扬等局部动作，用每个动作的强度描述这种差异。</p>
-            <p><b>生成时提供动作条件。</b>我们用冻结的 LibreFace 模型从原图估计 12 个 AU 的强度。cGAN 把这 12 个数与七类表情概率、匿名强度 <i>α</i> 一起送入图 5 的表情分支。</p>
+            <p><b>同样是“开心”，笑容有多明显？</b>如果原图中嘴角明显上扬，匿名图中只剩一丝微笑，表情识别器仍可能把两张图都判为“开心”。这对图像在 ECR 中算一次一致。面部动作单元（AU）<a class="cite" id="cite-13" title="Facial Action Coding System · Ekman &amp; Friesen · 1978 · Paul Ekman Group" href="#ref-13" aria-label="查看AU来源">[13]</a>把表情拆成抬眉、嘴角上扬等局部动作，用每个动作的强度描述这种差异。</p>
+            <p><b>生成时提供动作条件。</b>我们用冻结的 LibreFace<a class="cite" id="cite-14" title="LibreFace 2.0: A Generalizable Facial Expression Analysis Toolkit Leveraging Synthetic Data · Guan et al. · FG 2026 · 模型仓库" href="#ref-14" aria-label="查看LibreFace来源">[14]</a> 模型从原图估计 12 个 AU 的强度。cGAN 把这 12 个数与七类表情概率、匿名强度 <i>α</i> 一起送入图 5 的表情分支。</p>
             <p><b>训练时衡量动作误差。</b>同一个模型再估计生成图的 12 个 AU 强度。逐项计算与原图的绝对差，再取平均，得到 AU 损失。嘴角上扬的幅度相差越大，这一项对损失的贡献就越大。</p>
           </div>
         </div>
@@ -184,7 +184,7 @@
         <div class="mitem" id="anontokyo">
           <div><h4><i style="background:var(--ours)"></i>1.4　ANONTOKYO</h4><div class="en">Optimized keypoint offsets</div></div>
           <div class="prose">
-            <p><b>迁移动作。</b>我们把提供新外观的人脸称为<b>代理人脸</b>。<b>LivePortrait</b> 是一个人像驱动模型，它提取原图的头部姿态和表情动作，让代理人脸重现这些动作。由于两张脸的眼形、唇形不同，即使输入同一组运动参数，初稿中的眼睛也可能睁得不够大。</p>
+            <p><b>迁移动作。</b>我们把提供新外观的人脸称为<b>代理人脸</b>。<b>LivePortrait</b><a class="cite" id="cite-15" title="LivePortrait: Efficient Portrait Animation with Stitching and Retargeting Control · Guo et al. · arXiv 2024 · 项目主页" href="#ref-15" aria-label="查看LivePortrait来源">[15]</a> 是一个人像驱动模型，它提取原图的头部姿态和表情动作，让代理人脸重现这些动作。由于两张脸的眼形、唇形不同，即使输入同一组运动参数，初稿中的眼睛也可能睁得不够大。</p>
             <p><b>根据初稿修正。</b>适配器比较原图与初稿的眼睑开合、虹膜位置、嘴角高度等局部特征。动作差异、测量可靠度和两个教师模型的预测分歧等信息组成 328 维输入。适配器据此预测一组有幅度限制的偏移量 <i>ΔE</i>。</p>
             <div class="equation">
               <math display="block" aria-label="修正后的表情参数等于初稿表情参数加预测偏移">
@@ -193,7 +193,7 @@
               </math>
               <span>(2)</span>
             </div>
-            <p>初稿的表情参数 <i>E</i><sub>0</sub> 对应 21 个三维<b>隐式关键点</b>。这些点由 LivePortrait 学习得到，不要求每个点都对应固定的解剖位置。适配器只修正 63 个分量中的 45 个，其余 18 个沿用代理人脸的值。训练时固定 LivePortrait，在 CelebA-HQ 上训练适配器。</p>
+            <p>初稿的表情参数 <i>E</i><sub>0</sub> 对应 21 个三维<b>隐式关键点</b>。这些点由 LivePortrait 学习得到，不要求每个点都对应固定的解剖位置。适配器只修正 63 个分量中的 45 个，其余 18 个沿用代理人脸的值。训练时固定 LivePortrait，在 CelebA-HQ<a class="cite" id="cite-D3" title="CelebA-HQ" href="#ref-D3" aria-label="查看CelebA-HQ来源">[D3]</a> 上训练适配器。</p>
             <p><b>选择代理。</b>每张原图驱动 16 张代理人脸。把修正后的内脸贴回原场景后，独立模型综合比较身份相似度、动作误差和融合缺陷，选出总代价最低的一张。</p>
             <dl class="terms">
               <div>
@@ -313,10 +313,10 @@
           <thead><tr><th>评测器</th><th style="text-align:left">结构</th><th style="text-align:left">训练数据</th><th>FER-2013 准确率</th></tr></thead>
           <tbody>
             <tr><td>M3</td><td style="text-align:left">ResNet-18 + CBAM，从零训练</td><td style="text-align:left">FER-2013</td><td>64.91%</td></tr>
-            <tr><td>预训练 R34</td><td style="text-align:left">ImageNet ResNet-34 微调</td><td style="text-align:left">FER-2013</td><td>70.13%</td></tr>
-            <tr><td>EmotiEffLib</td><td style="text-align:left">EfficientNet-B2</td><td style="text-align:left">AffectNet</td><td>57.12%</td></tr>
-            <tr><td>POSTER++</td><td style="text-align:left">IR50 图像分支 + MobileFaceNet 关键点分支</td><td style="text-align:left">AffectNet</td><td>57.62%</td></tr>
-            <tr><td>Py-Feat</td><td style="text-align:left">ConvNeXt-V2 Tiny 多任务（表情、20 个 AU、效价唤醒）</td><td style="text-align:left">AffectNet、RAF-DB、FER+ 等</td><td>62.69%</td></tr>
+            <tr><td>预训练 R34</td><td style="text-align:left"><a href="https://www.image-net.org/challenges/LSVRC/" target="_blank" rel="noopener">ImageNet</a> ResNet-34 微调</td><td style="text-align:left">FER-2013</td><td>70.13%</td></tr>
+            <tr><td><a href="https://github.com/sb-ai-lab/EmotiEffLib" target="_blank" rel="noopener">EmotiEffLib</a></td><td style="text-align:left">EfficientNet-B2</td><td style="text-align:left"><a href="https://mohammadmahoor.com/pages/databases/affectnet/" target="_blank" rel="noopener">AffectNet</a></td><td>57.12%</td></tr>
+            <tr><td><a href="https://github.com/Talented-Q/POSTER_V2" target="_blank" rel="noopener">POSTER++</a></td><td style="text-align:left">IR50 图像分支 + MobileFaceNet 关键点分支</td><td style="text-align:left"><a href="https://mohammadmahoor.com/pages/databases/affectnet/" target="_blank" rel="noopener">AffectNet</a></td><td>57.62%</td></tr>
+            <tr><td><a href="https://huggingface.co/py-feat/face_multitask_v2" target="_blank" rel="noopener">Py-Feat</a></td><td style="text-align:left">ConvNeXt-V2 Tiny 多任务（表情、20 个 AU、效价唤醒）</td><td style="text-align:left"><a href="https://mohammadmahoor.com/pages/databases/affectnet/" target="_blank" rel="noopener">AffectNet</a>、<a href="https://openaccess.thecvf.com/content_cvpr_2017/papers/Li_Reliable_Crowdsourcing_and_CVPR_2017_paper.pdf" target="_blank" rel="noopener">RAF-DB</a>、<a href="#ref-D4">FER+</a> 等</td><td>62.69%</td></tr>
           </tbody>
         </table>
       </div>
@@ -338,7 +338,7 @@
 
       <h3>5.2 M3+ 如何预测标注者的分歧？</h3>
       <div class="prose">
-        <p>FER-2013 为每张图提供一个表情标签，FER+ 还记录了约 10 位标注者各自的选择。M3+ 预测七种表情、蔑视和“无法判断”这九类的得票比例。投票越分散，标注者的分歧越大。</p>
+        <p>FER-2013 为每张图提供一个表情标签，FER+<a class="cite" id="cite-D4" title="FER+" href="#ref-D4" aria-label="查看FER+来源">[D4]</a> 还记录了约 10 位标注者各自的选择。M3+ 预测七种表情、蔑视和“无法判断”这九类的得票比例。投票越分散，标注者的分歧越大。</p>
         <p><b>训练与测试。</b>我们将 FER+ 投票与 FER-2013 图片配对，剔除至少两人判为“非人脸”的图片，并排除跨集合的重复图片。用九类得票比例作为软标签，以软交叉熵微调 ImageNet 预训练的 ResNet-34。训练 40 轮后，选取验证集软交叉熵最低的第 15 轮权重。测试时对原图与水平翻转图的预测取平均。</p>
       </div>
       <div class="tbl">
@@ -407,10 +407,41 @@
       </div>
     </div>
   </section>
+
+  <section id="sources">
+    <div class="wrap">
+      <h2>数据集与参考文献</h2>
+      <h3>实验数据集</h3>
+      <ul class="datasets">
+        <li id="ref-D1"><a class="backref" href="#cite-D1" title="返回正文" aria-label="返回正文中的Pins Face Recognition">[D1]</a><b>Pins Face Recognition</b><span>105 个身份。用于训练 M1、联合评测和逐图展示。验证集中有 2,604 张图具备人脸几何信息。</span><span class="origins"><a href="https://www.kaggle.com/datasets/hereisburak/pins-face-recognition" target="_blank" rel="noopener">数据</a></span></li>
+        <li id="ref-D2"><a class="backref" href="#cite-D2" title="返回正文" aria-label="返回正文中的FER-2013">[D2]</a><b>FER-2013</b><span>48 × 48 灰度图，七类表情。用于训练 M3，并在同一测试集上比较五套表情评测器。</span><span class="origins"><a href="https://www.kaggle.com/datasets/msambare/fer2013" target="_blank" rel="noopener">数据</a> · <a href="https://arxiv.org/abs/1307.0414" target="_blank" rel="noopener">论文</a></span></li>
+        <li id="ref-D3"><a class="backref" href="#cite-D3" title="返回正文" aria-label="返回正文中的CelebA-HQ">[D3]</a><b>CelebA-HQ</b><span>30,000 张人脸图像，采用 256 × 256 版本。用于训练匿名化模型和关键点偏移适配器。</span><span class="origins"><a href="https://www.kaggle.com/datasets/badasstechie/celebahq-resized-256x256" target="_blank" rel="noopener">数据</a> · <a href="https://arxiv.org/abs/1710.10196" target="_blank" rel="noopener">论文</a></span></li>
+        <li id="ref-D4"><a class="backref" href="#cite-D4" title="返回正文" aria-label="返回正文中的FER+">[D4]</a><b>FER+</b><span>为 FER-2013 图像补充多人投票标注。M3+ 用这些投票学习各类表情的得票比例。</span><span class="origins"><a href="https://github.com/microsoft/FERPlus" target="_blank" rel="noopener">标注</a> · <a href="https://arxiv.org/abs/1608.01041" target="_blank" rel="noopener">论文</a></span></li>
+      </ul>
+      <h3>参考文献与技术资料</h3>
+      <ol class="bibliography">
+        <li id="ref-1"><a class="backref" href="#cite-1" title="返回正文" aria-label="返回正文中的ResNet">[1]</a><div><a href="https://arxiv.org/abs/1512.03385" target="_blank" rel="noopener">Deep Residual Learning for Image Recognition</a><span class="credit">He et al. · CVPR 2016</span></div></li>
+        <li id="ref-2"><a class="backref" href="#cite-2" title="返回正文" aria-label="返回正文中的ArcFace">[2]</a><div><a href="https://arxiv.org/abs/1801.07698" target="_blank" rel="noopener">ArcFace: Additive Angular Margin Loss for Deep Face Recognition</a><span class="credit">Deng et al. · CVPR 2019</span></div></li>
+        <li id="ref-3"><a class="backref" href="#cite-3" title="返回正文" aria-label="返回正文中的CBAM">[3]</a><div><a href="https://arxiv.org/abs/1807.06521" target="_blank" rel="noopener">CBAM: Convolutional Block Attention Module</a><span class="credit">Woo et al. · ECCV 2018</span></div></li>
+        <li id="ref-4"><a class="backref" href="#cite-4" title="返回正文" aria-label="返回正文中的MediaPipe">[4]</a><div><a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener">MediaPipe Face Landmarker</a><span class="credit">Google AI Edge · 人脸关键点检测文档</span></div></li>
+        <li id="ref-5"><a class="backref" href="#cite-5" title="返回正文" aria-label="返回正文中的ControlNet">[5]</a><div><a href="https://arxiv.org/abs/2302.05543" target="_blank" rel="noopener">Adding Conditional Control to Text-to-Image Diffusion Models</a><span class="credit">Zhang et al. · ICCV 2023</span></div></li>
+        <li id="ref-6"><a class="backref" href="#cite-6" title="返回正文" aria-label="返回正文中的Stable Diffusion">[6]</a><div><a href="https://arxiv.org/abs/2112.10752" target="_blank" rel="noopener">High-Resolution Image Synthesis with Latent Diffusion Models</a><span class="credit">Rombach et al. · CVPR 2022 · <a href="https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5" target="_blank" rel="noopener">SD 1.5 模型卡</a></span></div></li>
+        <li id="ref-7"><a class="backref" href="#cite-7" title="返回正文" aria-label="返回正文中的DDIM">[7]</a><div><a href="https://arxiv.org/abs/2010.02502" target="_blank" rel="noopener">Denoising Diffusion Implicit Models</a><span class="credit">Song et al. · ICLR 2021</span></div></li>
+        <li id="ref-8"><a class="backref" href="#cite-8" title="返回正文" aria-label="返回正文中的cGAN">[8]</a><div><a href="https://arxiv.org/abs/1411.1784" target="_blank" rel="noopener">Conditional Generative Adversarial Nets</a><span class="credit">Mirza &amp; Osindero · arXiv 2014</span></div></li>
+        <li id="ref-9"><a class="backref" href="#cite-9" title="返回正文" aria-label="返回正文中的SLERP">[9]</a><div><a href="https://dl.acm.org/doi/10.1145/325334.325242" target="_blank" rel="noopener">Animating Rotation with Quaternion Curves</a><span class="credit">Shoemake · SIGGRAPH 1985</span></div></li>
+        <li id="ref-10"><a class="backref" href="#cite-10" title="返回正文" aria-label="返回正文中的AdaIN">[10]</a><div><a href="https://arxiv.org/abs/1703.06868" target="_blank" rel="noopener">Arbitrary Style Transfer in Real-time with Adaptive Instance Normalization</a><span class="credit">Huang &amp; Belongie · ICCV 2017</span></div></li>
+        <li id="ref-11"><a class="backref" href="#cite-11" title="返回正文" aria-label="返回正文中的U-Net">[11]</a><div><a href="https://arxiv.org/abs/1505.04597" target="_blank" rel="noopener">U-Net: Convolutional Networks for Biomedical Image Segmentation</a><span class="credit">Ronneberger et al. · MICCAI 2015</span></div></li>
+        <li id="ref-12"><a class="backref" href="#cite-12" title="返回正文" aria-label="返回正文中的PatchGAN">[12]</a><div><a href="https://arxiv.org/abs/1611.07004" target="_blank" rel="noopener">Image-to-Image Translation with Conditional Adversarial Networks</a><span class="credit">Isola et al. · CVPR 2017</span></div></li>
+        <li id="ref-13"><a class="backref" href="#cite-13" title="返回正文" aria-label="返回正文中的AU">[13]</a><div><a href="https://www.paulekman.com/facial-action-coding-system/" target="_blank" rel="noopener">Facial Action Coding System</a><span class="credit">Ekman &amp; Friesen · 1978 · Paul Ekman Group</span></div></li>
+        <li id="ref-14"><a class="backref" href="#cite-14" title="返回正文" aria-label="返回正文中的LibreFace">[14]</a><div><a href="https://libreface.github.io/" target="_blank" rel="noopener">LibreFace 2.0: A Generalizable Facial Expression Analysis Toolkit Leveraging Synthetic Data</a><span class="credit">Guan et al. · FG 2026 · <a href="https://github.com/ihp-lab/LibreFace" target="_blank" rel="noopener">模型仓库</a></span></div></li>
+        <li id="ref-15"><a class="backref" href="#cite-15" title="返回正文" aria-label="返回正文中的LivePortrait">[15]</a><div><a href="https://arxiv.org/abs/2407.03168" target="_blank" rel="noopener">LivePortrait: Efficient Portrait Animation with Stitching and Retargeting Control</a><span class="credit">Guo et al. · arXiv 2024 · <a href="https://liveportrait.github.io/" target="_blank" rel="noopener">项目主页</a></span></div></li>
+      </ol>
+    </div>
+  </section>
 </main>
 
 <footer>
-  <div class="wrap">同济大学《人工智能与模式识别》课程项目　|　样例图像来自 Pins Face Recognition 数据集</div>
+  <div class="wrap">同济大学《人工智能与模式识别》课程项目　|　逐图浏览样本来自 <a href="#ref-D1">Pins Face Recognition</a></div>
 </footer>
 
 <div class="tip" id="tip" role="tooltip"></div>
