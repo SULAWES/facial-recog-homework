@@ -94,7 +94,7 @@
 <path d="M398 241H444" fill="none" stroke="#26364a" stroke-width="2" marker-end="url(#arr-k)"/>
 <!-- Adapter and correction -->
 <rect x="449" y="140" width="357" height="199" rx="9" fill="#fffaf4" stroke="#d7a16c" stroke-width="1.5" />
-<text x="627" y="173" font-size="19" fill="#a75718" font-weight="650" text-anchor="middle" >可训练的偏移适配器</text>
+<text x="627" y="173" font-size="19" fill="#a75718" font-weight="650" text-anchor="middle" >可训练的残差 MLP</text>
 <rect x="463" y="204" width="82" height="73" rx="7" fill="#fff4e5" stroke="#a75718" stroke-width="1.6" />
 <text x="504" y="236.5" font-size="17" fill="#a75718" font-weight="650" text-anchor="middle" >Linear</text>
 <text x="504" y="259.5" font-size="16" fill="#a75718" font-weight="500" text-anchor="middle" >256 维</text>
@@ -123,6 +123,6 @@
 <text x="937" y="376" font-size="16" fill="#a33c36" font-weight="500" text-anchor="middle" >仅训练时</text>
 <rect x="9" y="363" width="844" height="55" rx="7" fill="#fff2ef" stroke="#dfa7a1" stroke-width="1.2" />
 <text x="29" y="397" font-size="18" fill="#a33c36" font-weight="650" text-anchor="start" >训练损失</text>
-<text x="489" y="397" font-size="17" fill="#26364a" font-weight="500" text-anchor="middle" >表情语义　 +　 AU 动作　 +　 局部几何　 +　 身份约束　 +　 偏移与图像稳定性</text>
+<text x="489" y="397" font-size="17" fill="#26364a" font-weight="500" text-anchor="middle" >ViT 语义　 +　 AU 动作　 +　 局部几何　 +　 身份约束　 +　 偏移与图像稳定性</text>
 </g>
 </svg>

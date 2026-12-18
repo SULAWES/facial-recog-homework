@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="362" viewBox="0 0 1080 362" role="img" aria-labelledby="title desc">
+<title id="title">ViT 与 M3+ 的分歧如何影响训练</title>
+<desc id="desc">同一原图经两个冻结的表情模型得到预测。七类分布对齐后计算分歧系数 g。分歧调节 AU 与局部几何监督，并作为五维教师统计的一部分输入残差 MLP。</desc>
+<defs>
+<marker id="arr-k" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#26364a"/></marker>
+<marker id="arr-b" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#295487"/></marker>
+<marker id="arr-t" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#166e6a"/></marker>
+<marker id="arr-o" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#a75718"/></marker>
+<marker id="arr-r" markerWidth="9" markerHeight="9" refX="8.4" refY="4.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#a33c36"/></marker>
+</defs>
+<rect width="1080" height="362" fill="white"/>
+<g font-family="Arial, Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<image x="11" y="82" width="124" height="124" href="data:image/webp;base64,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"/>
+<text x="73" y="234" font-size="19" text-anchor="middle" fill="#26364a" font-weight="650">原图</text>
+<path d="M141 144H165V80H190" fill="none" stroke="#295487" stroke-width="2" marker-end="url(#arr-b)"/>
+<path d="M165 144V208H190" fill="none" stroke="#166e6a" stroke-width="2" marker-end="url(#arr-t)"/>
+<circle cx="165" cy="144" r="3.5" fill="#26364a"/>
+<text x="300" y="21" font-size="17" text-anchor="middle" fill="#546579" font-weight="600">冻结的表情模型</text>
+<rect x="195" y="39" width="210" height="82" rx="6" fill="#eef4fc" stroke="#295487" stroke-width="1.65"/>
+<text x="300.0" y="75.0" font-size="19" text-anchor="middle" fill="#295487" font-weight="700">ViT</text>
+<text x="300.0" y="101.0" font-size="17" text-anchor="middle" fill="#295487" font-weight="500">七类表情概率</text>
+<rect x="195" y="167" width="210" height="82" rx="6" fill="#eaf6f3" stroke="#166e6a" stroke-width="1.65"/>
+<text x="300.0" y="203.0" font-size="19" text-anchor="middle" fill="#166e6a" font-weight="700">M3+</text>
+<text x="300.0" y="229.0" font-size="17" text-anchor="middle" fill="#166e6a" font-weight="500">九类投票比例</text>
+<path d="M410 80H461" fill="none" stroke="#295487" stroke-width="2" marker-end="url(#arr-b)"/>
+<path d="M410 208H461" fill="none" stroke="#166e6a" stroke-width="2" marker-end="url(#arr-t)"/>
+<rect x="466" y="36" width="228" height="216" rx="6" fill="#f7f9fc" stroke="#91a3b7" stroke-width="1.65"/>
+<text x="580" y="67" font-size="19" text-anchor="middle" fill="#26364a" font-weight="650">对齐七个共同类别</text>
+<text x="580" y="95" font-size="16" text-anchor="middle" fill="#546579" font-weight="500">M3+ 七类重新归一化</text>
+<path d="M580 107V130" fill="none" stroke="#26364a" stroke-width="1.8" marker-end="url(#arr-k)"/>
+<text x="580" y="155" font-size="19" text-anchor="middle" fill="#26364a" font-weight="650">计算 JS 散度</text>
+<text x="580" y="182" font-size="16" text-anchor="middle" fill="#546579" font-weight="500">结合置信度与七类票占比</text>
+<rect x="496" y="197" width="168" height="40" rx="6" fill="#fff4e5" stroke="#a75718" stroke-width="1.65"/>
+<text x="580" y="224" font-size="19" text-anchor="middle" fill="#a75718" font-weight="700">分歧系数  g</text>
+<path d="M700 147H743" fill="none" stroke="#a75718" stroke-width="2.3" marker-end="url(#arr-o)"/>
+<text x="911" y="21" font-size="18" text-anchor="middle" fill="#26364a" font-weight="650">训练权重相对 g = 0 的倍数</text>
+<path d="M805 60H974" fill="none" stroke="#ced8e3" stroke-width="1.3" stroke-dasharray="5 5"/>
+<text x="794" y="66" font-size="16" text-anchor="end" fill="#546579" font-weight="500">1.40</text>
+<path d="M805 132H974" fill="none" stroke="#ced8e3" stroke-width="1.3" stroke-dasharray="5 5"/>
+<text x="794" y="138" font-size="16" text-anchor="end" fill="#546579" font-weight="500">1.20</text>
+<path d="M805 204H974" fill="none" stroke="#ced8e3" stroke-width="1.3" stroke-dasharray="5 5"/>
+<text x="794" y="210" font-size="16" text-anchor="end" fill="#546579" font-weight="500">1.00</text>
+<path d="M805 47V204H974" fill="none" stroke="#546579" stroke-width="1.6"/>
+<path d="M805 205v6" fill="none" stroke="#546579" stroke-width="1.5"/>
+<text x="805" y="230" font-size="16" text-anchor="middle" fill="#546579" font-weight="500">0</text>
+<path d="M889.5 205v6" fill="none" stroke="#546579" stroke-width="1.5"/>
+<text x="889.5" y="230" font-size="16" text-anchor="middle" fill="#546579" font-weight="500">0.5</text>
+<path d="M974 205v6" fill="none" stroke="#546579" stroke-width="1.5"/>
+<text x="974" y="230" font-size="16" text-anchor="middle" fill="#546579" font-weight="500">1</text>
+<text x="889" y="258" font-size="17" text-anchor="middle" fill="#26364a" font-weight="600">分歧系数  g</text>
+<path d="M805 204L974 60" fill="none" stroke="#166e6a" stroke-width="3"/>
+<circle cx="974" cy="60" r="4" fill="#166e6a"/>
+<text x="987" y="66" font-size="17" text-anchor="start" fill="#166e6a" font-weight="650">局部几何</text>
+<path d="M805 204L974 139.2" fill="none" stroke="#a75718" stroke-width="3"/>
+<circle cx="974" cy="139.2" r="4" fill="#a75718"/>
+<text x="987" y="145.2" font-size="17" text-anchor="start" fill="#a75718" font-weight="650">AU 动作</text>
+<path d="M805 204L974 204" fill="none" stroke="#295487" stroke-width="3"/>
+<circle cx="974" cy="204" r="4" fill="#295487"/>
+<text x="987" y="210" font-size="17" text-anchor="start" fill="#295487" font-weight="650">ViT 语义</text>
+<circle cx="805" cy="204" r="4" fill="#26364a"/>
+<path d="M580 254V284" fill="none" stroke="#a75718" stroke-width="2" marker-end="url(#arr-o)"/>
+<rect x="11" y="289" width="1058" height="62" rx="6" fill="#eef4fc" stroke="#9dbde4" stroke-width="1.65"/>
+<text x="34" y="327" font-size="19" text-anchor="start" fill="#295487" font-weight="700">5 维教师统计</text>
+<path d="M192 303V337" fill="none" stroke="#9dbde4" stroke-width="1.5"/>
+<text x="511" y="327" font-size="16" text-anchor="middle" fill="#295487" font-weight="500">分歧系数 g　·　JS 散度　·　七类投票熵　·　蔑视票占比　·　无法判断票占比</text>
+<path d="M835 320H890" fill="none" stroke="#295487" stroke-width="2" marker-end="url(#arr-b)"/>
+<text x="978" y="327" font-size="19" text-anchor="middle" fill="#295487" font-weight="700">残差 MLP</text>
+</g>
+</svg>

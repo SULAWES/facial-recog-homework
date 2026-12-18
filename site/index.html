@@ -47,7 +47,7 @@
       <h2>摘要</h2>
       <div class="abstract">
         <p>车内摄像头拍到的人脸既能用来识别乘员的表情，也能用来认出这个人。我们从零训练身份识别器和表情识别器，训练完成后冻结模型参数，用同一套标准比较传统模糊、轮廓引导的扩散生成、条件生成对抗网络（cGAN）和关键点运动迁移四种匿名化方案。</p>
-        <p><span class="ours">ANONTOKYO</span> 让代理人脸重现原图的表情，用轻量适配器修正眼睑、嘴角等部位的动作，再将内脸贴回原场景。</p>
+        <p><span class="ours">ANONTOKYO</span> 让代理人脸重现原图的表情。我们根据两个表情模型的预测分歧调整训练权重，让轻量残差网络学会修正眼睑、嘴角等部位的动作，再从 16 张候选图中选出最终结果。</p>
         <p>身份识别器把本人排在第一位的比例，称为<b>原身份 Top-1 识别率</b>。这一比例越低，越难认出本人。对每一对原图和匿名图，表情识别器分别预测表情类别。两次预测相同的图像对占比称为<b>表情一致率（ECR）</b>，越高表示表情保留得越好。</p>
         <p>在 Pins 验证集的 2,604 张图像上，匿名化后原身份 Top-1 识别率从 <b>86.87%</b> 降至 <b>3.23%</b>，ECR 达到 <b>62.40%</b>，人脸再检测率为 <b>99.92%</b>。相比表情约束 cGAN（α = 1），ANONTOKYO 的 ECR 高出 7.14 个百分点。五套表情评测器给出的平均 ECR 为 <b>64.04%</b>。</p>
       </div>
@@ -180,12 +180,32 @@
         </a>
         <figcaption><b>图 5</b>　同一样本的表情约束 cGAN 结果（<i>α</i> = 1）。横向连线将各尺度的细节传给解码器。橙色标记表示身份和表情条件调节特征的位置。</figcaption>
       </figure>
-      <div class="mlist">
-        <div class="mitem" id="anontokyo">
+      <div id="anontokyo" class="mlist">
+        <div class="mitem">
           <div><h4><i style="background:var(--ours)"></i>1.4　ANONTOKYO</h4><div class="en">Optimized keypoint offsets</div></div>
           <div class="prose">
-            <p><b>迁移动作。</b>我们把提供新外观的人脸称为<b>代理人脸</b>。<b>LivePortrait</b><a class="cite" id="cite-15" title="LivePortrait: Efficient Portrait Animation with Stitching and Retargeting Control · Guo et al. · arXiv 2024 · 项目主页" href="#ref-15" aria-label="查看LivePortrait来源">[15]</a> 是一个人像驱动模型，它提取原图的头部姿态和表情动作，让代理人脸重现这些动作。由于两张脸的眼形、唇形不同，即使输入同一组运动参数，初稿中的眼睛也可能睁得不够大。</p>
-            <p><b>根据初稿修正。</b>适配器比较原图与初稿的眼睑开合、虹膜位置、嘴角高度等局部特征。动作差异、测量可靠度和两个教师模型的预测分歧等信息组成 328 维输入。适配器据此预测一组有幅度限制的偏移量 <i>ΔE</i>。</p>
+            <p><b>LivePortrait</b><a class="cite" id="cite-15" title="LivePortrait: Efficient Portrait Animation with Stitching and Retargeting Control · Guo et al. · arXiv 2024 · 项目主页" href="#ref-15" aria-label="查看LivePortrait来源">[15]</a> 将原图的姿态和表情迁移到另一张脸上。我们把这张提供新外观的脸称为<b>代理人脸</b>。两张脸的眼形和唇形不同，迁移后的初稿可能保留了张嘴的动作，眼睛却睁得不够大。</p>
+            <p>我们设计了一个<b>残差 MLP 适配器</b>，让它根据原图与初稿的动作差异预测关键点偏移量。训练时，我们利用 <b>ViT 与 M3+ 的预测分歧</b>，逐张调整局部动作损失的权重。</p>
+          </div>
+        </div>
+        <div class="mitem" id="dual-teachers">
+          <div><h4>双教师协同监督</h4><div class="en">ViT × M3+</div></div>
+          <div class="prose">
+            <p><b>两位教师各自预测什么？</b>视觉 Transformer（ViT）<a class="cite" id="cite-16" title="An Image is Worth 16x16 Words · Dosovitskiy et al. · ICLR 2021" href="#ref-16" aria-label="查看 ViT 来源">[16]</a> 将图像分块，用注意力整合各区域的信息，给出七类表情的概率。我们训练的 <b>M3+</b> 预测标注者的投票比例，除了这七类，还包含“蔑视”和“无法判断”。</p>
+            <p><b>分歧如何影响训练？</b>我们将 M3+ 在共同七类上的票数占比重新归一化，用 <b>JS 散度</b>衡量两个概率分布的差异。当两个模型都很有把握，却对表情判断不一时，分歧系数 <i>g</i> 较大。此时训练会更严格地约束眼睑开合、嘴角上扬等动作。</p>
+          </div>
+        </div>
+        <figure class="architecture" id="fig-teachers">
+          <a href="figures/teachers.svg" target="_blank" rel="noopener" aria-label="在新标签页查看双教师协同监督原理图">
+            <img src="figures/teachers.svg" width="1080" height="362" loading="lazy" alt="ViT 与 M3+ 分别预测同一张原图。分歧系数 g 从 0 增到 1 时，局部几何和 AU 损失的系数分别增至原来的 1.40 倍和 1.18 倍，ViT 语义系数不变。">
+          </a>
+          <figcaption><b>图 6</b>　当分歧系数 <i>g</i> 从 0 增至 1，局部几何损失的权重提高 40%，AU 损失的权重提高 18%，ViT 语义损失的权重保持不变。<i>g</i> 还与另外四项统计量一起输入 MLP。</figcaption>
+        </figure>
+        <div class="mitem" id="offset-mlp">
+          <div><h4>残差 MLP 适配器</h4><div class="en">Residual MLP</div></div>
+          <div class="prose">
+            <p><b>初稿和原图差在哪里？</b>我们测量眼睑、虹膜、眉、鼻和嘴的 26 项局部动作。每项记录原图动作量、与初稿的差值和测量可靠度，共 78 维。加上 245 维基础运动与表情条件、5 维教师统计，得到 <b>328 维输入</b>。</p>
+            <p><b>学习修正量。</b>我们冻结 LivePortrait 和辅助模型，在 CelebA-HQ<a class="cite" id="cite-D3" title="CelebA-HQ" href="#ref-D3" aria-label="查看CelebA-HQ来源">[D3]</a> 上训练自己设计的残差多层感知机（MLP），共 360,493 个可训练参数。MLP 预测偏移量 <i>ΔE</i>，将它加到初稿的表情参数 <i>E</i><sub>0</sub> 上，再由 LivePortrait 重新渲染人脸。</p>
             <div class="equation">
               <math display="block" aria-label="修正后的表情参数等于初稿表情参数加预测偏移">
                 <msub><mi>E</mi><mtext>refined</mtext></msub><mo>=</mo><msub><mi>E</mi><mn>0</mn></msub>
@@ -193,41 +213,57 @@
               </math>
               <span>(2)</span>
             </div>
-            <p>初稿的表情参数 <i>E</i><sub>0</sub> 对应 21 个三维<b>隐式关键点</b>。这些点由 LivePortrait 学习得到，不要求每个点都对应固定的解剖位置。适配器只修正 63 个分量中的 45 个，其余 18 个沿用代理人脸的值。训练时固定 LivePortrait，在 CelebA-HQ<a class="cite" id="cite-D3" title="CelebA-HQ" href="#ref-D3" aria-label="查看CelebA-HQ来源">[D3]</a> 上训练适配器。</p>
-            <p><b>选择代理。</b>每张原图驱动 16 张代理人脸。把修正后的内脸贴回原场景后，独立模型综合比较身份相似度、动作误差和融合缺陷，选出总代价最低的一张。</p>
+          </div>
+        </div>
+        <figure class="architecture" id="fig-adapter">
+          <a href="figures/adapter.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ANONTOKYO 偏移适配器大图">
+            <img src="figures/adapter.svg" width="1080" height="431" loading="lazy" alt="眼睑开合示意图。245 维基础条件、三组 26 维局部特征和 5 维教师统计组成适配器输入。预测偏移限幅后加到初稿表情参数上。">
+          </a>
+          <figcaption><b>图 7</b>　以眼睑开合为例，初稿的眼睛比原图睁得小。适配器根据动作误差预测 45 个修正量，经 tanh 限幅后填回对应位置，其余位置补零，再与 <i>E</i><sub>0</sub> 相加。</figcaption>
+        </figure>
+        <div class="mitem" id="offset-components">
+          <div><h4>偏移量如何作用于人脸？</h4><div class="en">Bounded offsets</div></div>
+          <div class="prose">
+            <p>LivePortrait 用 21 个三维隐式关键点表示运动，每个点有 <i>x</i>、<i>y</i>、<i>z</i> 三个分量。MLP 只修正其中 <b>45 个分量</b>，其余 18 个沿用代理人脸的值。例如，图 8 中编号为 3 的点只调整 <i>y</i> 分量。</p>
             <dl class="terms">
               <div>
-                <dt>适配器与残差</dt>
-                <dd>适配器是附加在冻结模型上的小网络。这里它学习的是初稿还需要多少修正，即式（2）中的残差 ΔE。</dd>
+                <dt>残差块 · 保留输入再叠加修正</dt>
+                <dd>每个残差块保留输入 <i>h</i>，另一条分支依次经过层归一化、线性层、SiLU 激活和线性层，得到 <i>F</i>(<i>h</i>)。两路相加后传给下一层。</dd>
               </div>
               <div>
-                <dt>M3+ 与教师分歧</dt>
-                <dd>M3+ 预测标注者对各类表情的投票比例。它与另一个表情模型共同指导适配器训练。两者对原图的判断差异越大，训练时局部动作的权重越高。</dd>
+                <dt>LayerNorm · 层归一化</dt>
+                <dd>在单个样本内计算特征的均值和方差，再用它们把特征标准化。图 8 中，每个残差块都先对 256 维输入做这一步。</dd>
               </div>
               <div>
-                <dt>Linear、LayerNorm 与 SiLU</dt>
-                <dd>Linear 对输入特征做加权组合并加上偏置。LayerNorm 在单个样本内对特征做标准化。SiLU 是平滑的非线性激活函数，使网络能学习更复杂的修正关系。</dd>
+                <dt>Linear 与 SiLU</dt>
+                <dd>Linear 对输入特征做加权组合并加上偏置。SiLU 是平滑的非线性激活函数，让模型可以学习多个动作之间的复杂关系。</dd>
               </div>
               <div>
-                <dt>tanh · 双曲正切函数</dt>
-                <dd>把输出压到 −1 与 1 之间，再乘以每个分量的幅度上限，防止一次修正过大。</dd>
+                <dt>tanh · 限制偏移幅度</dt>
+                <dd>双曲正切函数把每个输出压到 −1 与 1 之间，再乘以对应分量的幅度上限。即使初稿的动作误差很大，修正量也有界。</dd>
               </div>
             </dl>
           </div>
         </div>
+        <figure class="architecture" id="fig-residual-mlp">
+          <a href="figures/residual-mlp.svg" target="_blank" rel="noopener" aria-label="在新标签页查看残差 MLP 和关键点偏移原理图">
+            <img src="figures/residual-mlp.svg" width="1080" height="392" loading="lazy" alt="328 维输入映射到 256 维，经过两个残差块，再输出 45 个数。下方矩阵按编号 0 到 20 展示各关键点的可调分量。">
+          </a>
+          <figcaption><b>图 8</b>　残差 MLP 的内部结构与偏移位置。上方的加法发生在 256 维特征空间中。下方每一列对应一个关键点，绿色位置写入限幅后的偏移量，灰色位置填零，组成式（2）中的 <i>ΔE</i>。</figcaption>
+        </figure>
+        <div class="mitem" id="proxy-selection">
+          <div><h4>多代理选择</h4><div class="en">Proxy selection</div></div>
+          <div class="prose">
+            <p>每张原图驱动 16 张代理人脸。我们逐一修正动作，把内脸贴回原场景，再用独立模型比较身份相似度、动作误差和融合缺陷，选择总代价最低的一张。</p>
+          </div>
+        </div>
+        <figure class="architecture" id="fig-transfer">
+          <a href="figures/transfer.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ANONTOKYO 动作迁移和代理选择大图">
+            <img src="figures/transfer.svg" width="1080" height="404" loading="lazy" alt="D+ 实验样本 027 的原图、16 位候选代理和最终合成图。第三行第一列是选中的代理。">
+          </a>
+          <figcaption><b>图 9</b>　D+ 实验样本 027 的代理选择。网格展示 16 位候选代理的原照，橙框标出选中的代理，最右侧是动作迁移后的合成图。</figcaption>
+        </figure>
       </div>
-      <figure class="architecture" id="fig-transfer">
-        <a href="figures/transfer.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ANONTOKYO 动作迁移和代理选择大图">
-          <img src="figures/transfer.svg" width="1080" height="404" loading="lazy" alt="D+ 实验样本 027 的原图、16 位候选代理和最终合成图。第三行第一列是选中的代理。">
-        </a>
-        <figcaption><b>图 6</b>　D+ 实验样本 027 的代理选择。网格展示 16 位候选代理的原照，橙框标出选中的代理，最右侧是动作迁移后的合成图。</figcaption>
-      </figure>
-      <figure class="architecture" id="fig-adapter">
-        <a href="figures/adapter.svg" target="_blank" rel="noopener" aria-label="在新标签页查看 ANONTOKYO 偏移适配器大图">
-          <img src="figures/adapter.svg" width="1080" height="431" loading="lazy" alt="眼睑开合示意图。245 维基础条件、三组 26 维局部特征和 5 维教师统计组成适配器输入。预测偏移限幅后加到初稿表情参数上。">
-        </a>
-        <figcaption><b>图 7</b>　以眼睑开合为例，初稿的眼睛比原图睁得小。适配器根据动作误差预测 45 个修正量，经 tanh 限幅后填回对应位置，其余位置补零，再与 <i>E</i><sub>0</sub> 相加。</figcaption>
-      </figure>
     </div>
   </section>
 
@@ -253,7 +289,7 @@
       <h2><span class="no">3</span>定性对比</h2>
       <div class="qual" id="qual"></div>
       <button class="more" id="more" type="button" aria-expanded="false"></button>
-      <p class="caption"><b>图 8</b>　同一原图在各方法下的匿名结果，每行一个样本。传统方法以最强档展示；ControlNet 为 s = 1.0，cGAN 为 α = 1。</p>
+      <p class="caption"><b>图 10</b>　同一原图在各方法下的匿名结果，每行一个样本。传统方法以最强档展示；ControlNet 为 s = 1.0，cGAN 为 α = 1。</p>
     </div>
   </section>
 
@@ -285,7 +321,7 @@
             <span><svg viewBox="0 0 20 12"><circle cx="10" cy="6" r="4" fill="#fff" stroke="var(--ink-3)" stroke-width="1.6"/></svg>原图</span>
           </div>
           <svg id="chart-trade" role="img" aria-label="隐私与表情权衡散点图，数据见表 1"></svg>
-          <p class="caption"><b>图 9</b>　隐私与表情的权衡，越靠左上越好。ControlNet 两点对应 s = 0.8、1.0，cGAN 三点对应 α = 0、0.5、1。</p>
+          <p class="caption"><b>图 11</b>　隐私与表情的权衡，越靠左上越好。ControlNet 两点对应 s = 0.8、1.0，cGAN 三点对应 α = 0、0.5、1。</p>
         </div>
         <div class="chart">
           <div class="legend" aria-hidden="true">
@@ -294,7 +330,7 @@
             <span><svg viewBox="0 0 20 12"><rect x="3" y="2" width="14" height="8" fill="var(--ours)"/></svg>ANONTOKYO</span>
           </div>
           <svg id="chart-class" role="img" aria-label="按原图表情类别分组的表情一致率条形图"></svg>
-          <p class="caption"><b>图 10</b>　按原图表情类别分组的 ECR，n 为该类图片数。三种方法均取最强档。ANONTOKYO 在中性（62.7%）、悲伤（60.2%）与厌恶（24.4%）上领先；开心一类 cGAN 最高，愤怒一类 ControlNet 最高。</p>
+          <p class="caption"><b>图 12</b>　按原图表情类别分组的 ECR，n 为该类图片数。三种方法均取最强档。ANONTOKYO 在中性（62.7%）、悲伤（60.2%）与厌恶（24.4%）上领先；开心一类 cGAN 最高，愤怒一类 ControlNet 最高。</p>
         </div>
       </div>
     </div>
@@ -354,7 +390,7 @@
       </div>
       <div class="prose" style="margin-top:16px">
         <p>我们用熵衡量投票的分散程度。预测熵与实际投票熵的相关系数为 <b>0.696</b>，九个类别的均方误差都低于基线。取前七类做分类时，M3+ 的准确率为 59.08%，低于同批图片上的 M3 和 R34。</p>
-        <p><b>在 ANONTOKYO 中的作用。</b>M3+ 与另一个表情模型独立判断原图。在固定首位代理的对照中，开启关键点偏移后，两位教师同判组的 ECR 提高了 15.63 个百分点，异判组提高了 3.91 个百分点。最终版本固定表情语义损失的权重。教师分歧越大，AU 和局部几何误差的权重就越高。</p>
+        <p><b>在 ANONTOKYO 中的作用。</b>M3+ 与 ViT 分别判断原图。在固定首位代理的对照中，开启关键点偏移后，两位教师同判组的 ECR 提高了 15.63 个百分点，异判组提高了 3.91 个百分点。我们据此用教师分歧提示修正难度，具体加权方式见<a href="#fig-teachers">图 6</a>。</p>
       </div>
     </div>
   </section>
@@ -435,6 +471,7 @@
         <li id="ref-13"><a class="backref" href="#cite-13" title="返回正文" aria-label="返回正文中的AU">[13]</a><div><a href="https://www.paulekman.com/facial-action-coding-system/" target="_blank" rel="noopener">Facial Action Coding System</a><span class="credit">Ekman &amp; Friesen · 1978 · Paul Ekman Group</span></div></li>
         <li id="ref-14"><a class="backref" href="#cite-14" title="返回正文" aria-label="返回正文中的LibreFace">[14]</a><div><a href="https://libreface.github.io/" target="_blank" rel="noopener">LibreFace 2.0: A Generalizable Facial Expression Analysis Toolkit Leveraging Synthetic Data</a><span class="credit">Guan et al. · FG 2026 · <a href="https://github.com/ihp-lab/LibreFace" target="_blank" rel="noopener">模型仓库</a></span></div></li>
         <li id="ref-15"><a class="backref" href="#cite-15" title="返回正文" aria-label="返回正文中的LivePortrait">[15]</a><div><a href="https://arxiv.org/abs/2407.03168" target="_blank" rel="noopener">LivePortrait: Efficient Portrait Animation with Stitching and Retargeting Control</a><span class="credit">Guo et al. · arXiv 2024 · <a href="https://liveportrait.github.io/" target="_blank" rel="noopener">项目主页</a></span></div></li>
+        <li id="ref-16"><a class="backref" href="#cite-16" title="返回正文" aria-label="返回正文中的 ViT">[16]</a><div><a href="https://arxiv.org/abs/2010.11929" target="_blank" rel="noopener">An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale</a><span class="credit">Dosovitskiy et al. · ICLR 2021 · <a href="https://huggingface.co/trpakov/vit-face-expression" target="_blank" rel="noopener">表情模型</a></span></div></li>
       </ol>
     </div>
   </section>
