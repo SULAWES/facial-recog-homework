@@ -182,7 +182,10 @@
       </figure>
       <div id="anontokyo" class="mlist">
         <div class="mitem">
-          <div><h4><i style="background:var(--ours)"></i>1.4　ANONTOKYO</h4><div class="en">Optimized keypoint offsets</div></div>
+          <div>
+            <h4><i style="background:var(--ours)"></i>1.4　ANONTOKYO</h4>
+            <div class="en" lang="en" style="text-wrap:balance">Expression-Preserving Face Anonymization Through Optimized Keypoint Offsets</div>
+          </div>
           <div class="prose">
             <p><b>LivePortrait</b><a class="cite" id="cite-15" title="LivePortrait: Efficient Portrait Animation with Stitching and Retargeting Control · Guo et al. · arXiv 2024 · 项目主页" href="#ref-15" aria-label="查看LivePortrait来源">[15]</a> 将原图的姿态和表情迁移到另一张脸上。我们把这张提供新外观的脸称为<b>代理人脸</b>。两张脸的眼形和唇形不同，迁移后的初稿可能保留了张嘴的动作，眼睛却睁得不够大。</p>
             <p>我们设计了一个<b>残差 MLP 适配器</b>，让它根据原图与初稿的动作差异预测关键点偏移量。训练时，我们利用 <b>ViT 与 M3+ 的预测分歧</b>，逐张调整局部动作损失的权重。</p>
