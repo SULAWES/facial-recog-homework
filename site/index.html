@@ -194,7 +194,7 @@
         <div class="mitem" id="dual-teachers">
           <div><h4>双教师协同监督</h4><div class="en">ViT × M3+</div></div>
           <div class="prose">
-            <p><b>两位教师各自预测什么？</b>视觉 Transformer（ViT）<a class="cite" id="cite-16" title="An Image is Worth 16x16 Words · Dosovitskiy et al. · ICLR 2021" href="#ref-16" aria-label="查看 ViT 来源">[16]</a> 将图像分块，用注意力整合各区域的信息，给出七类表情的概率。我们训练的 <b>M3+</b> 预测标注者的投票比例，除了这七类，还包含“蔑视”和“无法判断”。</p>
+            <p><b>两位教师各自预测什么？</b>视觉 Transformer（ViT）<a class="cite" id="cite-16" title="An Image is Worth 16x16 Words · Dosovitskiy et al. · ICLR 2021" href="#ref-16" aria-label="查看 ViT 来源">[16]</a> 将图像分块，用注意力整合各区域的信息，给出七类表情的概率。我们训练的 <a href="#m3-plus"><b>M3+</b></a> 预测标注者的投票比例，除了这七类，还包含“蔑视”和“无法判断”。</p>
             <p><b>分歧如何影响训练？</b>我们将 M3+ 在共同七类上的票数占比重新归一化，用 <b>JS 散度</b>衡量两个概率分布的差异。当两个模型都很有把握，却对表情判断不一时，分歧系数 <i>g</i> 较大。此时训练会更严格地约束眼睑开合、嘴角上扬等动作。</p>
           </div>
         </div>
@@ -267,6 +267,30 @@
           <figcaption><b>图 9</b>　D+ 实验样本 027 的代理选择。网格展示 16 位候选代理的原照，橙框标出选中的代理，最右侧是动作迁移后的合成图。</figcaption>
         </figure>
       </div>
+      <div class="mlist" id="m3-plus">
+        <div class="mitem">
+          <div><h4><i style="background:var(--ours)"></i>1.5　M3+</h4><div class="en">Expression vote distribution</div></div>
+          <div class="prose">
+            <p><b>图 6 中的 M3+ 如何预测标注者的分歧？</b>FER-2013 为每张图提供一个表情标签，FER+<a class="cite" id="cite-D4" title="FER+" href="#ref-D4" aria-label="查看FER+来源">[D4]</a> 还记录了约 10 位标注者各自的选择。我们让 M3+ 学习七种表情、蔑视和“无法判断”这九类的得票比例。投票越分散，标注者的分歧越大。</p>
+            <p><b>训练与测试。</b>我们将 FER+ 投票与 FER-2013 图片配对，剔除至少两人判为“非人脸”的图片，并排除跨集合的重复图片。用九类得票比例作为软标签，以软交叉熵微调 ImageNet 预训练的 ResNet-34。训练 40 轮后，选取验证集软交叉熵最低的第 15 轮权重。测试时对原图与水平翻转图的预测取平均。</p>
+          </div>
+        </div>
+        <div class="tbl">
+          <table>
+            <caption><b>表 1</b>　M3+ 在 FER+ 测试集 6,584 张上的投票分布预测。基线为训练集投票分布的均值。</caption>
+            <thead><tr><th>指标</th><th>训练均值基线</th><th>M3+</th><th>相对下降</th></tr></thead>
+            <tbody>
+              <tr><td>软交叉熵</td><td>1.7994</td><td>0.9277</td><td>48.44%</td></tr>
+              <tr><td>JS 散度</td><td>0.3175</td><td>0.0851</td><td>73.21%</td></tr>
+              <tr><td>均方误差</td><td>0.0514</td><td>0.0107</td><td>79.24%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose" style="margin-top:16px">
+          <p>我们用熵衡量投票的分散程度。预测熵与实际投票熵的相关系数为 <b>0.696</b>，九个类别的均方误差都低于基线。取前七类做分类时，M3+ 的准确率为 59.08%，低于同批图片上的 M3 和 R34。</p>
+          <p><b>在 ANONTOKYO 中的作用。</b>M3+ 与 ViT 分别判断原图。在固定首位代理的对照中，开启关键点偏移后，两位教师同判组的 ECR 提高了 15.63 个百分点，异判组提高了 3.91 个百分点。我们据此用教师分歧提示修正难度，具体加权方式见<a href="#fig-teachers">图 6</a>。</p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -301,7 +325,7 @@
       <h2><span class="no">4</span>定量结果</h2>
       <div class="tbl">
         <table>
-          <caption><b>表 1</b>　Pins 验证集（2,604 张）上的身份识别率与表情一致率。ControlNet <i>s</i> = 1.0 采用 384 张分层样本加权估计。</caption>
+          <caption><b>表 2</b>　Pins 验证集（2,604 张）上的身份识别率与表情一致率。ControlNet <i>s</i> = 1.0 采用 384 张分层样本加权估计。</caption>
           <thead><tr><th>方法</th><th>设置</th><th>原身份 Top-1 ↓</th><th>ECR ↑</th><th>五模型平均 ECR ↑</th></tr></thead>
           <tbody>
             <tr><td>原图</td><td>—</td><td>86.87%</td><td>100%</td><td>100%</td></tr>
@@ -323,7 +347,7 @@
             <span><svg viewBox="0 0 20 12"><path d="M10 0 L16 6 L10 12 L4 6 Z" fill="var(--ours)"/></svg>ANONTOKYO</span>
             <span><svg viewBox="0 0 20 12"><circle cx="10" cy="6" r="4" fill="#fff" stroke="var(--ink-3)" stroke-width="1.6"/></svg>原图</span>
           </div>
-          <svg id="chart-trade" role="img" aria-label="隐私与表情权衡散点图，数据见表 1"></svg>
+          <svg id="chart-trade" role="img" aria-label="隐私与表情权衡散点图，数据见表 2"></svg>
           <p class="caption"><b>图 11</b>　隐私与表情的权衡，越靠左上越好。ControlNet 两点对应 s = 0.8、1.0，cGAN 三点对应 α = 0、0.5、1。</p>
         </div>
         <div class="chart">
@@ -342,13 +366,13 @@
   <section id="evaluators">
     <div class="wrap">
       <h2><span class="no">5</span>表情评测器</h2>
-      <h3 style="margin-top:0">5.1 更换评测器会改变方法排名吗？</h3>
+      <h3 style="margin-top:0">更换评测器会改变方法排名吗？</h3>
       <div class="prose">
         <p>我们固定每张图的人脸框，分别用 M3、预训练 R34 和三个公开模型计算 ECR。每个模型都比较自己对原图和匿名图的预测。</p>
       </div>
       <div class="tbl">
         <table>
-          <caption><b>表 2</b>　五套表情评测器在 FER-2013 测试集（7,178 张）上的分类准确率。</caption>
+          <caption><b>表 3</b>　五套表情评测器在 FER-2013 测试集（7,178 张）上的分类准确率。</caption>
           <thead><tr><th>评测器</th><th style="text-align:left">结构</th><th style="text-align:left">训练数据</th><th>FER-2013 准确率</th></tr></thead>
           <tbody>
             <tr><td>M3</td><td style="text-align:left">ResNet-18 + CBAM，从零训练</td><td style="text-align:left">FER-2013</td><td>64.91%</td></tr>
@@ -361,7 +385,7 @@
       </div>
       <div class="tbl">
         <table>
-          <caption><b>表 3</b>　三种方法在强匿名设置下的 ECR。</caption>
+          <caption><b>表 4</b>　三种方法在强匿名设置下的 ECR。</caption>
           <thead><tr><th>方法</th><th>M3</th><th>R34</th><th>EmotiEffLib</th><th>POSTER++</th><th>Py-Feat</th><th>平均</th></tr></thead>
           <tbody>
             <tr><td><span class="key" style="background:var(--cn)"></span>ControlNet s = 1.0</td><td>43.15%</td><td>41.54%</td><td>50.03%</td><td>47.86%</td><td>62.44%</td><td>49.01%</td></tr>
@@ -373,27 +397,6 @@
       <div class="prose" style="margin-top:16px">
         <p><b>五套评测器都将 ANONTOKYO 排在第一位。</b>第二名随评测器改变。M3 给表情约束 cGAN 的 ECR 为 55.26%，高于 ControlNet 的 43.15%。其余四套评测器都将 ControlNet 排在 cGAN 之前。</p>
         <p>评测器对原图的判断已有差异。R34 将 24.4% 的 Pins 原图判为悲伤，Py-Feat 将约 87% 判为开心或中性。三个外部模型之间的预测一致率为 75.5%–80.8%，M3 与这三个模型的一致率为 64.9%–66.4%。</p>
-      </div>
-
-      <h3>5.2 M3+ 如何预测标注者的分歧？</h3>
-      <div class="prose">
-        <p>FER-2013 为每张图提供一个表情标签，FER+<a class="cite" id="cite-D4" title="FER+" href="#ref-D4" aria-label="查看FER+来源">[D4]</a> 还记录了约 10 位标注者各自的选择。M3+ 预测七种表情、蔑视和“无法判断”这九类的得票比例。投票越分散，标注者的分歧越大。</p>
-        <p><b>训练与测试。</b>我们将 FER+ 投票与 FER-2013 图片配对，剔除至少两人判为“非人脸”的图片，并排除跨集合的重复图片。用九类得票比例作为软标签，以软交叉熵微调 ImageNet 预训练的 ResNet-34。训练 40 轮后，选取验证集软交叉熵最低的第 15 轮权重。测试时对原图与水平翻转图的预测取平均。</p>
-      </div>
-      <div class="tbl">
-        <table>
-          <caption><b>表 4</b>　M3+ 在 FER+ 测试集 6,584 张上的投票分布预测。基线为训练集投票分布的均值。</caption>
-          <thead><tr><th>指标</th><th>训练均值基线</th><th>M3+</th><th>相对下降</th></tr></thead>
-          <tbody>
-            <tr><td>软交叉熵</td><td>1.7994</td><td>0.9277</td><td>48.44%</td></tr>
-            <tr><td>JS 散度</td><td>0.3175</td><td>0.0851</td><td>73.21%</td></tr>
-            <tr><td>均方误差</td><td>0.0514</td><td>0.0107</td><td>79.24%</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="prose" style="margin-top:16px">
-        <p>我们用熵衡量投票的分散程度。预测熵与实际投票熵的相关系数为 <b>0.696</b>，九个类别的均方误差都低于基线。取前七类做分类时，M3+ 的准确率为 59.08%，低于同批图片上的 M3 和 R34。</p>
-        <p><b>在 ANONTOKYO 中的作用。</b>M3+ 与 ViT 分别判断原图。在固定首位代理的对照中，开启关键点偏移后，两位教师同判组的 ECR 提高了 15.63 个百分点，异判组提高了 3.91 个百分点。我们据此用教师分歧提示修正难度，具体加权方式见<a href="#fig-teachers">图 6</a>。</p>
       </div>
     </div>
   </section>
