@@ -1297,7 +1297,7 @@ python -m "$pkg.viewer" "$run/inspection" 1b3eaed76896aa093c93a84c56e55e485c94a3
 本地目录已就绪。核验程序只使用 Python、Pillow 和 NumPy，逐项验证新导出、历史图块、原生掩码与混合、盲看图条、图库排序、逐图事件和按身份重采样的区间。`checks/` 保存复核摘要、两个分组 CSV 和眼镜失败对照图。遇到同名不同内容文件会停止。
 
 ```bash
-cd /home/sulawesi/facial-m2
+cd /home/sulawesi/facial-/facial-m2
 umask 077
 run=outputs/reports/val/hyperswap_e0/paired52
 python -m scripts.portrait_val.e0.verify "$run" outputs/reports/val/liveportrait_anon/clean
