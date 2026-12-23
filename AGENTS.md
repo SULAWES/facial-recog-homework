@@ -12,13 +12,18 @@
 
 ## Git Worktree 与源码隔离
 
+本机项目根目录为 `~/facial-/`，各工作树与提交材料并列存放。算力机仍使用 `/root/autodl-tmp/`，连接后核对实际分支。
+
 | 用途 | 本地 | 算力机 | 当前分支 |
 |---|---|---|---|
-| M2（非 cGAN）开发 | `~/facial-m2` | `/root/autodl-tmp/facial-m2` | `codex/m2` |
-| M2-cGAN 开发 | `~/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
-| M3 / M3+ 开发 | `~/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
+| M2（非 cGAN）开发 | `~/facial-/facial-m2` | `/root/autodl-tmp/facial-m2` | `codex/geoanon` |
+| M2-cGAN 开发 | `~/facial-/facial-m2-cGAN` | `/root/autodl-tmp/facial-m2-cGAN` | `codex/m2-cgan-expression-scale` |
+| M3 / M3+ 开发 | `~/facial-/facial-m3` | `/root/autodl-tmp/facial-m3` | `codex/m3-plus` |
+| 提交版 | `~/facial-/facial-submission` | 仅本地 | `submission/final` |
 
-- 本机 `~/facial-recog-homework` 与算力机 `/root/autodl-tmp/facial-recog-homework` 当前均检出 `main`。算力机原项目继续提供共享输入和历史归档。同步前用 `git -C /root/autodl-tmp/facial-recog-homework rev-parse refs/heads/main` 核对主分支，并确认实际检出的分支。
+- 本机 `~/facial-/ANONTOKYO-submit/` 保存提交包和验收记录，`~/facial-/ANONTOKYO-report/` 保存含人脸的私有备课材料。不要把备课目录打入提交包。
+- 网站、压缩包与备份分别位于 `~/facial-/site/`、`~/facial-/site.zip`、`~/facial-/facial-recog-site-backups/`。两份 `Group07_*.pptx`、项目计划书和技术方案对比报告在 `~/facial-/` 根目录。
+- 本机 `~/facial-/facial-recog-homework` 与算力机 `/root/autodl-tmp/facial-recog-homework` 当前均检出 `main`。算力机原项目继续提供共享输入和历史归档。同步前用 `git -C /root/autodl-tmp/facial-recog-homework rev-parse refs/heads/main` 核对主分支，并确认实际检出的分支。
 - 传统匿名化、ControlNet 和后续非 cGAN 的 M2 开发使用 `facial-m2`，cGAN 使用 `facial-m2-cGAN`，M3 / M3+ 使用 `facial-m3`。源码修改、提交、测试、训练和评测均在两端对应的专用工作树内进行。目录名区分大小写。各工作树共享 Git 对象和分支引用，工作目录、暂存区和忽略文件各自独立。
 - 开始前用 `git worktree list`、`git status -sb`、`git rev-parse --show-toplevel HEAD` 确认位置和版本。使用 `git -C <工作树>` 明确操作对象。不要为了切分支而改动其他会话的工作树。移动前检查进程和未提交内容，使用 `git worktree move`，之后复核软链接和环境变量。
 - 算力端仅按需链接原项目的原始数据、固定划分、几何缓存及冻结权重。软链接可写，按只读输入使用，禁止就地重建、覆盖或清理。用 `readlink -f` 检查目标。新实验使用独立目录，禁止整体链接 `checkpoints/`、`outputs/` 或复用已冻结的实验名。模型下载缓存沿用下节的数据盘环境变量。
@@ -40,7 +45,7 @@
 set -e
 cd /root/autodl-tmp/facial-m2
 test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
-test "$(git branch --show-current)" = codex/m2
+test "$(git branch --show-current)" = codex/geoanon
 git status -sb
 git rev-parse HEAD
 export PATH="/root/miniconda3/bin:$PATH"

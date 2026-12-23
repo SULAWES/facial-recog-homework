@@ -64,7 +64,7 @@ GeoAnon（Geometry-guided Face Anonymization）首版使用 32 个 StyleGAN2-FFH
 
 项目支持 Python 3.10–3.12；当前算力远端验证环境为 Python 3.12.3。环境与缓存配置详见[远端运行备忘](docs/implementation/REMOTE_RUNBOOK.md#环境)。
 
-M2-cGAN 日常开发使用本地 `~/facial-m2-cGAN` 与算力机 `/root/autodl-tmp/facial-m2-cGAN`。共享环境保留原有可编辑安装。切换工作树后重设 `PYTHONPATH`，每次训练前按[工作树说明](AGENTS.md#m2-cgan-训练前检查)核对实际导入路径。以下安装步骤仅用于首次准备独立环境。
+M2-cGAN 日常开发使用本地 `~/facial-/facial-m2-cGAN` 与算力机 `/root/autodl-tmp/facial-m2-cGAN`。共享环境保留原有可编辑安装。切换工作树后重设 `PYTHONPATH`，每次训练前按[工作树说明](AGENTS.md#m2-cgan-训练前检查)核对实际导入路径。以下安装步骤仅用于首次准备独立环境。
 
 ```bash
 cd /root/autodl-tmp/facial-recog-homework

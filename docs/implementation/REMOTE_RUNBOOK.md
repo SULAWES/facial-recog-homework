@@ -48,7 +48,7 @@ data/processed/
 
 ## cGAN 表情引导扩容
 
-本地 `~/facial-m2-cGAN` 与算力机同名工作树使用 `codex/m2-cgan-expression-scale`。在已配置的算力机上，只需导出本页开头的缓存和临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。每次启动先从本工作树实际导入训练模块。以下两项检查只核对源码和数据，不启动训练。
+本地 `~/facial-/facial-m2-cGAN` 与算力机同名工作树使用 `codex/m2-cgan-expression-scale`。在已配置的算力机上，只需导出本页开头的缓存和临时目录变量。主环境需要 `generative`、`eval`、`expression` 三组依赖，以及[已登记的教师文件](reference/EXTERNAL_DEPENDENCIES.yaml)。训练同时加载 LibreFace、CASIA、ViT 和 Glint，生成时无需 Glint。运行前检查工作树、空闲显存与磁盘。每次启动先从本工作树实际导入训练模块。以下两项检查只核对源码和数据，不启动训练。
 
 ```bash
 set -e
@@ -150,7 +150,7 @@ sha256sum files.csv
 
 - `index.html` 为完整图册入口，配合相邻的 `inputs/`、`stages/`、`plates/` 和 `profiles/`。例如 `stages/F01/balance/a1/rgb.npz` 内含原始生成、未截断的调色值、截断值、正式融合及无调色融合。
 - `selection.json`、`samples.csv`、`capture.json` 和 `color_and_parity.csv` 记录样本与代理、配置和权重哈希、重放精度及原归档核对。统计表在 `metrics/`，取点坐标与亮度在 `profiles/scanlines.csv`。
-- 已配置诊断查看器的本地工作树可运行 `python3 ~/facial-m2-cGAN/outputs/reports/diagnostics/cgan_artifacts_6fc3c56_seed42/code/view.py`，打开打印的本机网址，按 Ctrl+C 关闭。该脚本位于两端的独立归档，普通 Git 检出不含此脚本。
+- 已配置诊断查看器的本地工作树可运行 `python3 ~/facial-/facial-m2-cGAN/outputs/reports/diagnostics/cgan_artifacts_6fc3c56_seed42/code/view.py`，打开打印的本机网址，按 Ctrl+C 关闭。该脚本位于两端的独立归档，普通 Git 检出不含此脚本。
 
 ## 常用命令
 
